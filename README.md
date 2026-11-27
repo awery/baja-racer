@@ -63,7 +63,7 @@ lines. Its on/off state is remembered.
 | `js/autopilot.js`     | Centreline-following driver (menu attract mode, headless tests) |
 | `js/race.js`          | Laps, checkpoints, splits, records, ghost recording |
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
-| `js/truckModel.js`    | Procedural truck model, livery textures, articulated suspension |
+| `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
 | `js/particles.js`     | Dust |

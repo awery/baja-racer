@@ -144,11 +144,117 @@ function makeTopTexture() {
   return t;
 }
 
+// Tailgate, seen from behind: canvas left = the truck's left (+x)
+const TG_X = 0.9, TG_Y0 = -0.2, TG_Y1 = 0.55;
+function makeTailgateTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  const X = (x) => ((TG_X - x) / (2 * TG_X)) * W, Y = (y) => ((TG_Y1 - y) / (TG_Y1 - TG_Y0)) * H;
+  const rr = (x0, y1, x1, y0, r) => { ctx.beginPath(); ctx.roundRect(X(x0), Y(y1), X(x1) - X(x0), Y(y0) - Y(y1), r); };
+  // paint: the same top-to-bottom blend and lower bands as the sides, so the corners line up
+  const g = ctx.createLinearGradient(0, Y(Y_MAX), 0, Y(Y_MIN));
+  g.addColorStop(0, PAINT); g.addColorStop(1, PAINT_DARK);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = ACCENT; ctx.fillRect(0, Y(0.02), W, Y(-0.06) - Y(0.02));
+  ctx.fillStyle = BLACK; ctx.fillRect(0, Y(-0.06), W, H);
+  // pressed-in centre panel: dark line on the upper/left edge, light line on the lower/right
+  rr(0.54, 0.455, -0.54, 0.075, 16); ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+  ctx.save(); ctx.translate(2.5, 3); rr(0.54, 0.455, -0.54, 0.075, 16); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(190,220,255,0.3)'; ctx.stroke(); ctx.restore();
+  // race number plate
+  rr(0.2, 0.41, -0.2, 0.12, 12); ctx.fillStyle = WHITE; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = BLACK; ctx.stroke();
+  ctx.fillStyle = BLACK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.save(); ctx.translate(X(0), Y(0.262)); ctx.transform(1, 0, -0.18, 1, 0, 0);
+  ctx.font = '900 168px "Arial Black", "Helvetica Neue", Arial, sans-serif'; ctx.fillText(NUMBER, 0, 4); ctx.restore();
+  // stickers either side of it
+  const label = (str, x, y, size, fill, stroke) => {
+    ctx.save(); ctx.translate(X(x), Y(y)); ctx.transform(1, 0, -0.2, 1, 0, 0);
+    ctx.font = `900 ${size}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+    if (stroke) { ctx.lineWidth = size * 0.16; ctx.lineJoin = 'round'; ctx.strokeStyle = stroke; ctx.strokeText(str, 0, 0); }
+    ctx.fillStyle = fill; ctx.fillText(str, 0, 0); ctx.restore();
+  };
+  label('DUSTLINE', 0.375, 0.31, 34, WHITE, BLACK); label('RACING', 0.375, 0.24, 22, ACCENT, BLACK);
+  label('RATTLER', -0.375, 0.31, 34, WHITE, BLACK); label('SHOCKS', -0.375, 0.24, 22, WHITE);
+  label('MESA TIRE CO.', 0.375, 0.15, 15, WHITE); label('CANYON FUEL', -0.375, 0.15, 15, ACCENT);
+  // latch handle
+  rr(0.09, 0.447, -0.09, 0.425, 6); ctx.fillStyle = '#0d0e10'; ctx.fill();
+  rr(0.075, 0.442, -0.075, 0.431, 4); ctx.fillStyle = '#2b2d31'; ctx.fill();
+  // tow points low down
+  for (const sx of [-1, 1]) { ctx.fillStyle = '#c9c9c9'; ctx.beginPath(); ctx.arc(X(sx * 0.3), Y(-0.1), 12, 0, 7); ctx.fill(); ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.arc(X(sx * 0.3), Y(-0.1), 6, 0, 7); ctx.fill(); }
+  // the back of a truck collects the most dust: heavy low down, streaked upwards behind each wheel
+  const dg = ctx.createLinearGradient(0, Y(0.5), 0, Y(-0.2));
+  dg.addColorStop(0, 'rgba(196,164,122,0.1)'); dg.addColorStop(0.5, 'rgba(196,164,122,0.3)'); dg.addColorStop(1, 'rgba(190,156,112,0.82)');
+  ctx.fillStyle = dg; ctx.fillRect(0, 0, W, H);
+  for (const sx of [-1, 1]) {
+    const rg = ctx.createRadialGradient(X(sx * 0.72), Y(-0.15), 8, X(sx * 0.72), Y(-0.05), 190);
+    rg.addColorStop(0, 'rgba(188,154,110,0.6)'); rg.addColorStop(1, 'rgba(188,154,110,0)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  }
+  let seed = 23;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 1100; i++) {
+    const yy = Math.pow(rnd(), 1.8);
+    ctx.fillStyle = `rgba(172,142,102,${0.1 + 0.3 * rnd()})`;
+    ctx.fillRect(rnd() * W, H - yy * H * 0.85, 1 + rnd() * 3, 1 + rnd() * 2.5);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// One cell of a lamp: an LED behind a faceted lens. `map` shades the lens, `glow` is where it
+// lights up. Tiled across the tail lamps (one cell per LED), used whole on the round lamps.
+function makeLensTextures() {
+  const mk = (draw) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    draw(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    return t;
+  };
+  const map = mk((ctx) => {
+    ctx.fillStyle = '#8f8f8f'; ctx.fillRect(0, 0, 128, 128);
+    // prism ribs
+    for (let i = 0; i < 128; i += 8) { ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(i, 0, 3, 128); ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(i + 5, 0, 2, 128); }
+    // reflector bowl around the LED
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.16, 'rgba(255,255,255,0.9)'); g.addColorStop(0.3, 'rgba(70,70,70,0.6)');
+    g.addColorStop(0.62, 'rgba(215,215,215,0.5)'); g.addColorStop(1, 'rgba(40,40,40,0.75)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 5; ctx.strokeRect(0, 0, 128, 128);
+  });
+  map.colorSpace = THREE.SRGBColorSpace;
+  const glow = mk((ctx) => {
+    ctx.fillStyle = '#242424'; ctx.fillRect(0, 0, 128, 128);
+    const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.2, '#f4f4f4'); g.addColorStop(0.5, '#8a8a8a'); g.addColorStop(1, '#2a2a2a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#101010'; ctx.lineWidth = 5; ctx.strokeRect(0, 0, 128, 128);
+  });
+  glow.colorSpace = THREE.SRGBColorSpace;
+  return { map, glow };
+}
+
+function makeGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,0.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0.13)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function makeTireTexture() {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#262524'; ctx.fillRect(0, 0, c.width, c.height);
   // sidewall lettering sits in two bands (v ~0.12-0.3 and mirrored)
   ctx.fillStyle = '#d8d4c8';
   ctx.font = '900 34px "Arial Black", Arial, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
@@ -156,7 +262,7 @@ function makeTireTexture() {
   ctx.font = '700 15px Arial, sans-serif'; ctx.fillStyle = '#8f8b80';
   for (const y of [52, 204]) for (const x of [0, 512, 1024]) ctx.fillText('39x13.50 R17', x, y);
   // dust
-  ctx.fillStyle = 'rgba(170,142,104,0.28)'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(170,142,104,0.36)'; ctx.fillRect(0, 0, c.width, c.height);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
@@ -269,6 +375,30 @@ function quadGeo(p0, p1, p2, p3) {
   return g;
 }
 
+function roundedRect(w, h, r) {
+  const sh = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r);
+  sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r);
+  sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y);
+  return sh;
+}
+// Rear-facing rounded slab: centre (cx, cy), outer face at z = zFace, `depth` thick (into the truck)
+function rearSlab(w, h, r, depth, cx, cy, zFace) {
+  const g = new THREE.ExtrudeGeometry(roundedRect(w, h, r), { depth, bevelEnabled: false, curveSegments: 4 });
+  g.translate(cx, cy, zFace);
+  return g;
+}
+// Rear-facing lens: a rounded plate whose texture repeats once every `cell` metres (one LED each)
+function rearLens(w, h, r, cell, cx, cy, z) {
+  const g = new THREE.ShapeGeometry(roundedRect(w, h, r), 4);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + w / 2) / cell, (p.getY(i) + h / 2) / cell);
+  g.rotateY(Math.PI);                 // face backwards
+  g.translate(cx, cy, z);
+  return g;
+}
+
 // ---------------------------------------------------------------------------------------
 // Body
 // ---------------------------------------------------------------------------------------
@@ -377,9 +507,11 @@ function buildBody(mats) {
     const ring = bodyRingAt(zs[zi]);
     const P = [], U = [], I = [];
     let cy = 0; ring.forEach((p) => (cy += p[1])); cy /= ring.length;
-    const zc = zs[zi] + sign * 0.03;
-    P.push(0, cy, zc); U.push(...sideUV(-1, cy, zc));
-    ring.forEach((p) => { P.push(p[0], p[1], p[2]); U.push(...sideUV(-1, p[1], p[2])); });
+    const zc = zs[zi] + (sign > 0 ? 0.03 : -0.012);
+    // the nose takes its colour from the side art; the tail is its own panel (tailgate texture)
+    const capUV = sign > 0 ? (x, y, z) => sideUV(-1, y, z) : (x, y) => [(TG_X - x) / (2 * TG_X), (y - TG_Y0) / (TG_Y1 - TG_Y0)];
+    P.push(0, cy, zc); U.push(...capUV(0, cy, zc));
+    ring.forEach((p) => { P.push(p[0], p[1], p[2]); U.push(...capUV(p[0], p[1], p[2])); });
     for (let j = 1; j < ring.length; j++) (sign > 0 ? I.push(0, j + 1, j) : I.push(0, j, j + 1));
     // close the bottom edge
     (sign > 0 ? I.push(0, 1, ring.length) : I.push(0, ring.length, 1));
@@ -387,7 +519,11 @@ function buildBody(mats) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
     g.setIndex(I); g.computeVertexNormals();
-    group.add(new THREE.Mesh(g, mats.paintSide));
+    if (g.attributes.normal.getZ(0) * sign < 0) {          // facing inwards: reverse the winding
+      for (let k = 0; k < I.length; k += 3) { const t = I[k + 1]; I[k + 1] = I[k + 2]; I[k + 2] = t; }
+      g.setIndex(I); g.computeVertexNormals();
+    }
+    group.add(new THREE.Mesh(g, sign > 0 ? mats.paintSide : mats.tailgate));
   }
 
   // --- cab
@@ -486,11 +622,47 @@ function buildBody(mats) {
   for (const s of [1, -1]) lamps.push(boxGeo(0.2, 0.07, 0.012, s * 0.34, 0.04, 2.672));
   group.add(new THREE.Mesh(mergeGeometries(lamps), mats.lamp));
 
-  const tails = [];
-  for (const s of [1, -1]) tails.push(boxGeo(0.07, 0.26, 0.02, s * 0.7, 0.3, -2.652));
-  tails.push(boxGeo(0.5, 0.035, 0.02, 0, 0.44, -2.652));
-  const tail = new THREE.Mesh(mergeGeometries(tails), mats.tail);
-  group.add(tail);
+  // --- rear lights. Each corner: a black housing in a bright bezel holding three lenses
+  // (stop/tail, indicator, reverse), one LED per texture cell. A high stop-lamp bar hangs under
+  // the rear cage bar, with the amber and blue dust lights desert racers carry on top of it.
+  const ZT = -2.628;                                   // tailgate surface
+  const CELL = 0.0228, LW = 4 * CELL, GAP = 0.0105;
+  const segs = [['red', 7], ['amber', 2], ['white', 2]];
+  const lensH = segs.reduce((a, [, n]) => a + n * CELL, 0) + GAP * (segs.length - 1);
+  const HW_ = LW + 0.026, HH = lensH + 0.026, LY = 0.305;
+  const housings = [], bezels = [], lens = { red: [], amber: [], white: [] };
+  for (const s of [1, -1]) {
+    const cx = s * 0.69;
+    bezels.push(rearSlab(HW_ + 0.018, HH + 0.018, 0.024, 0.03, cx, LY, ZT - 0.012));
+    housings.push(rearSlab(HW_, HH, 0.017, 0.03, cx, LY, ZT - 0.02));
+    let top = LY + lensH / 2;
+    for (const [kind, n] of segs) {
+      const h = n * CELL;
+      lens[kind].push(rearLens(LW, h, 0.006, CELL, cx, top - h / 2, ZT - 0.0215));
+      top -= h + GAP;
+    }
+  }
+  // high stop lamp
+  const BAR_Y = 0.6, BAR_Z = -2.5;
+  housings.push(boxGeo(0.44, 0.05, 0.04, 0, BAR_Y - 0.052, BAR_Z - 0.012));
+  lens.red.push(rearLens(16 * 0.0255, 0.0255, 0.004, 0.0255, 0, BAR_Y - 0.052, BAR_Z - 0.0335));
+  // dust lights
+  const pods = { amber: [], blue: [] };
+  const POD_Y = ROOF_Y + 0.105, POD_Z = ROOF_R - 0.03;
+  for (const [kind, x] of [['amber', 0.3], ['blue', -0.3]]) {
+    const pod = new THREE.CylinderGeometry(0.058, 0.05, 0.075, 18); pod.rotateX(Math.PI / 2); pod.translate(x, POD_Y, POD_Z);
+    housings.push(pod, boxGeo(0.03, 0.04, 0.03, x, POD_Y - 0.06, POD_Z + 0.02));
+    const disc = new THREE.CircleGeometry(0.049, 22); disc.rotateY(Math.PI); disc.translate(x, POD_Y, POD_Z - 0.039);
+    pods[kind].push(disc);
+  }
+  group.add(new THREE.Mesh(mergeGeometries(bezels), mats.alu));
+  group.add(new THREE.Mesh(mergeGeometries(housings.map((g) => (g.index ? g.toNonIndexed() : g))), mats.black));
+  group.add(new THREE.Mesh(mergeGeometries(lens.red), mats.lensRed));
+  group.add(new THREE.Mesh(mergeGeometries(lens.amber), mats.lensAmber));
+  group.add(new THREE.Mesh(mergeGeometries(lens.white), mats.lensWhite));
+  group.add(new THREE.Mesh(pods.amber[0], mats.dustAmber));
+  group.add(new THREE.Mesh(pods.blue[0], mats.dustBlue));
+  group.userData.rearLights = { lampX: 0.69, lampY: LY + 0.035, lampZ: ZT - 0.07, barY: BAR_Y - 0.052, barZ: BAR_Z - 0.07, podX: 0.3, podY: POD_Y, podZ: POD_Z - 0.09 };
 
   // exhausts
   const ex = [];
@@ -517,22 +689,23 @@ function buildWheelGeometries() {
   ].map((p) => new THREE.Vector2(p[0] * (R / 0.5), p[1]));
   const carcass = new THREE.LatheGeometry(prof, 48);
   const parts = [carcass];
-  // tread blocks
-  const NB = 22;
+  // tread blocks and shoulder lugs. Their texture coordinates all point at the plain rubber in
+  // the middle of the tyre texture, away from the sidewall lettering.
+  const plain = (g) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.37, 0.5); return g; };
+  const NB = 28;
   for (let row = -1; row <= 1; row++) {
     for (let i = 0; i < NB; i++) {
       const a = ((i + (row === 0 ? 0.5 : 0)) / NB) * Math.PI * 2;
-      const b = new THREE.BoxGeometry(0.034, row === 0 ? 0.085 : 0.1, 0.085);
+      const b = plain(new THREE.BoxGeometry(0.03, row === 0 ? 0.08 : 0.092, 0.066));
       b.rotateY(row * 0.25);
-      b.translate(R - 0.002, row * HW * 0.62, 0);
+      b.translate(R - 0.004, row * HW * 0.62, 0);
       b.rotateY(a);
       parts.push(b);
     }
   }
-  // shoulder lugs
   for (const side of [-1, 1]) for (let i = 0; i < NB; i++) {
     const a = ((i + 0.25) / NB) * Math.PI * 2;
-    const b = new THREE.BoxGeometry(0.05, 0.035, 0.06);
+    const b = plain(new THREE.BoxGeometry(0.044, 0.035, 0.05));
     b.rotateZ(side * -0.7);
     b.translate(R - 0.03, side * HW * 0.93, 0);
     b.rotateY(a);
@@ -589,9 +762,13 @@ function buildWheel(geos, mats) {
 // ---------------------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------------------
+const TAIL_GLOW = 0.75, BRAKE_GLOW = 4.2;        // stop-lamp emissive: running / braking
+
 export function createMaterials() {
   const side = makeSideTexture(), top = makeTopTexture();
   const paint = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 };
+  const lensTex = makeLensTextures();
+  const lensLook = { map: lensTex.map, emissiveMap: lensTex.glow, roughness: 0.22, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.3 };
   const mats = {
     paintSide: new THREE.MeshPhysicalMaterial({ map: side, ...paint, side: THREE.DoubleSide }),
     paintTop: new THREE.MeshPhysicalMaterial({ map: top, ...paint }),
@@ -600,16 +777,23 @@ export function createMaterials() {
     steel: new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.45, metalness: 0.75 }),
     alu: new THREE.MeshStandardMaterial({ color: 0xb9bbbd, roughness: 0.38, metalness: 0.9 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.7, metalness: 0.1 }),
-    lamp: new THREE.MeshStandardMaterial({ color: 0xfafcff, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.2 }),
-    tail: new THREE.MeshStandardMaterial({ color: 0x8c0c0c, emissive: 0xff1a10, emissiveIntensity: 0.5, roughness: 0.3 }),
+    lamp: new THREE.MeshStandardMaterial({ color: 0xfafcff, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.2, map: lensTex.map, emissiveMap: lensTex.glow }),
+    tailgate: new THREE.MeshPhysicalMaterial({ map: makeTailgateTexture(), ...paint }),
+    // lenses: clear-coated plastic over an LED pattern; update() drives the intensities
+    lensRed: new THREE.MeshPhysicalMaterial({ color: 0xc41a16, emissive: 0xff1608, emissiveIntensity: TAIL_GLOW, ...lensLook }),
+    lensAmber: new THREE.MeshPhysicalMaterial({ color: 0xd9861a, emissive: 0xff8a00, emissiveIntensity: 0.1, ...lensLook }),
+    lensWhite: new THREE.MeshPhysicalMaterial({ color: 0xe9e9e6, emissive: 0xffffff, emissiveIntensity: 0.05, ...lensLook }),
+    dustAmber: new THREE.MeshPhysicalMaterial({ color: 0xe09018, emissive: 0xff9a10, emissiveIntensity: 3.0, ...lensLook }),
+    dustBlue: new THREE.MeshPhysicalMaterial({ color: 0x3a6ee0, emissive: 0x2a66ff, emissiveIntensity: 3.6, ...lensLook }),
     chrome: new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.25, metalness: 1, side: THREE.DoubleSide }),
-    tyre: new THREE.MeshStandardMaterial({ color: 0x2c2823, roughness: 0.93, metalness: 0 }),
+    tyre: new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeTireTexture(), roughness: 0.93, metalness: 0 }),
     rim: new THREE.MeshStandardMaterial({ color: 0x8d9094, roughness: 0.32, metalness: 0.9 }),
     disc: new THREE.MeshStandardMaterial({ color: 0x8a8c8e, roughness: 0.4, metalness: 0.9 }),
     arm: new THREE.MeshStandardMaterial({ color: 0xc9cbce, roughness: 0.35, metalness: 0.85 }),
     shock: new THREE.MeshStandardMaterial({ color: 0xd9dbdd, roughness: 0.2, metalness: 1 }),
     shockBody: new THREE.MeshStandardMaterial({ color: 0x1e4fae, roughness: 0.3, metalness: 0.8 }),
     spring: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45, metalness: 0.3 }),
+    strap: new THREE.MeshStandardMaterial({ color: 0xe0a614, roughness: 0.85, metalness: 0 }),
   };
   for (const m of Object.values(mats)) addSunVisibility(m);
   return mats;
@@ -632,7 +816,26 @@ export function createTruck(opts = {}) {
   root.name = 'truck';
   const body = buildBody(mats);
   root.add(body);
-  const tailMat = mats.tail;
+  // soft halos around the rear lights (additive sprites; the stop-lamp ones swell under braking)
+  const rl = body.userData.rearLights;
+  const halos = { brake: [], reverse: [] };
+  if (!opts.ghost) {
+    const glowTex = makeGlowTexture();
+    const halo = (x, y, z, color, size, opacity) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity, fog: false }));
+      sp.position.set(x, y, z); sp.scale.setScalar(size); sp.userData.size = size;
+      root.add(sp);
+      return sp;
+    };
+    for (const sx of [1, -1]) {
+      halos.brake.push(halo(sx * rl.lampX, rl.lampY, rl.lampZ, 0xff2408, 0.55, 0.14));
+      halos.reverse.push(halo(sx * rl.lampX, rl.lampY - 0.13, rl.lampZ, 0xfff4e0, 0.4, 0));
+    }
+    halos.brake.push(halo(0, rl.barY, rl.barZ, 0xff2408, 0.5, 0.1));
+    halo(rl.podX, rl.podY, rl.podZ, 0xff9a1a, 0.42, 0.55);
+    halo(-rl.podX, rl.podY, rl.podZ, 0x3070ff, 0.46, 0.7);
+  }
+  let brakeLevel = 0, reverseLevel = 0;
 
   // spare tyres in the bed
   const wgeo = buildWheelGeometries();
@@ -641,6 +844,17 @@ export function createTruck(opts = {}) {
     sp.rotation.set(0, 0, Math.PI / 2);     // axle vertical
     const holder = new THREE.Group();
     holder.add(sp);
+    {
+      // two ratchet straps crossing over the tyre (which lies with its axle along the holder's y)
+      const R = SPEC.wheelRadius, HW = SPEC.wheelWidth / 2, parts = [];
+      for (const a of [0.5, -0.62]) {
+        const st = [boxGeo(2 * R + 0.02, 0.006, 0.05, 0, HW + 0.012, 0)];
+        for (const e of [-1, 1]) st.push(boxGeo(0.006, 2 * HW + 0.02, 0.05, e * (R + 0.012), 0, 0));
+        st.push(boxGeo(0.09, 0.03, 0.06, R * 0.45, HW + 0.03, 0));          // ratchet
+        for (const g of st) { g.rotateY(a); parts.push(g); }
+      }
+      holder.add(new THREE.Mesh(mergeGeometries(parts), mats.strap));
+    }
     holder.rotation.x = -tilt + Math.PI / 2;
     holder.position.set(0, y, z);
     root.add(holder);
@@ -757,7 +971,14 @@ export function createTruck(opts = {}) {
     if (vehicle) {
       root.position.set(vehicle.pos.x, vehicle.pos.y, vehicle.pos.z);
       root.quaternion.set(vehicle.quat.x, vehicle.quat.y, vehicle.quat.z, vehicle.quat.w);
-      tailMat.emissiveIntensity = vehicle.brake > 0.05 ? 3.2 : 0.5;
+      // lamps switch at once; the halos ease in and out
+      const braking = vehicle.brake > 0.05, reversing = vehicle.gear < 0;
+      mats.lensRed.emissiveIntensity = braking ? BRAKE_GLOW : TAIL_GLOW;
+      mats.lensWhite.emissiveIntensity = reversing ? 3.4 : 0.05;
+      brakeLevel += ((braking ? 1 : 0) - brakeLevel) * 0.4;
+      reverseLevel += ((reversing ? 1 : 0) - reverseLevel) * 0.4;
+      for (const h of halos.brake) { h.material.opacity = 0.14 + 0.76 * brakeLevel; h.scale.setScalar(h.userData.size * (1 + 0.7 * brakeLevel)); }
+      for (const h of halos.reverse) h.material.opacity = 0.6 * reverseLevel;
     }
   }
   update(null);
