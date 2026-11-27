@@ -40,7 +40,7 @@ network access, accounts or external services are needed.
 | Steer             | `A` `D` / `←` `→`   | Left stick   |
 | Handbrake         | `Space`             | A / RB       |
 | Reset to track    | `R`                 | Y            |
-| Camera            | `C`                 | X            |
+| Camera: chase / far chase / low / helicopter | `C` | X |
 | View the truck's left / right side (hold) | `Q` / `E` | Right stick, half way |
 | View the truck's front (hold) | `B`, or `Q` + `E` | Right stick, fully over |
 | Pause             | `P` / `Esc`         | Back         |
@@ -90,7 +90,8 @@ The whole lake bed counts as a driving surface, so there is no off-track drag. T
 the rock climb are solid; the small stones and the lumps in its surface are there to drive over. The read-out at the
 bottom left has one bar per wheel showing how far its suspension is compressed (the tick is the
 ride height; the bar turns red when it bottoms out and dims when the wheel is off the ground),
-plus air time, the length and height of the last jump, and the body's pitch and roll. `G` shows
+plus air time, the last jump, the highest jump so far on that course (kept between sessions), and
+the body's pitch and roll. `G` shows
 or hides it on any course. `X` runs the world at quarter speed so you can watch the suspension
 work, `R` puts the truck back on its wheels where it stands, and the look keys work as usual.
 

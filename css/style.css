@@ -120,7 +120,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .telemetry .w span { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; font-size: 10px; font-weight: 700; padding-top: 2px; text-shadow: 0 1px 2px #000; }
 .telemetry .w.max i { background: #ff3b30; }
 .telemetry .w.air { opacity: 0.45; }
-.telemetry .rows { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 215px; font-size: 15px; }
+.telemetry .rows { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 300px; font-size: 15px; }
 .telemetry .rows > div { display: flex; justify-content: space-between; gap: 14px; }
 .telemetry .rows span { opacity: 0.66; font-weight: 600; letter-spacing: 0.08em; font-size: 0.8em; }
 .telemetry .rows b { font-weight: 700; }
