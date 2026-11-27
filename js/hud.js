@@ -152,7 +152,7 @@ export class Hud {
   }
 
   update(dt, v, race, ghostPose) {
-    if (this._msgTimer > 0) { this._msgTimer -= dt; if (this._msgTimer <= 0) this.msg.className = 'msg'; }
+    if (this._msgTimer > 0) { this._msgTimer -= dt; if (this._msgTimer <= 0) this.msg.classList.remove('show'); }      // keep its size class while it fades
     if (!this.play) {
       this._set('lap', `${Math.min(race.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`);
       this._set('time', formatTime(race.state === 'racing' ? race.lapTime : 0));
