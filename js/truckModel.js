@@ -240,12 +240,13 @@ function makeLensTextures() {
 
 // Exhaust tip: colour along the pipe (v = 0 at the lip). Stainless that has been run hot goes
 // straw, then purple, then blue a hand's width back from the end; further forward it is dull.
+// Kept faint: a tint on the steel, not a rainbow.
 function makeExhaustTexture() {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 256;
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 256, 0, 0);          // canvas bottom = lip
-  for (const [t, col] of [[0, '#3a332c'], [0.012, '#b8935a'], [0.05, '#c9a056'], [0.09, '#8a5a8f'], [0.14, '#3f67ad'], [0.2, '#8aa0b4'], [0.27, '#b9bcc0'], [0.44, '#a7a9ad'], [0.52, '#6f6f72'], [1, '#4c4a48']]) g.addColorStop(t, col);
+  for (const [t, col] of [[0, '#4a443d'], [0.012, '#b3a182'], [0.045, '#b9a684'], [0.075, '#9c8f9d'], [0.11, '#8494ad'], [0.16, '#a3adb7'], [0.22, '#b9bcc0'], [0.44, '#a7a9ad'], [0.52, '#6f6f72'], [1, '#4c4a48']]) g.addColorStop(t, col);
   ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 256);
   // brushed finish: faint streaks along the pipe
   let seed = 5;
