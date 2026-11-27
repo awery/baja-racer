@@ -103,14 +103,14 @@ export const TRACKS = [
   {
     id: 'proving',
     name: 'Proving Ground',
-    blurb: 'Bumps, jumps, steps, climbs and a skid pad to try the suspension on',
+    blurb: 'Bumps, jumps, climbs and a skid pad to test the suspension',
     playground: true,
     spawn: [-205, 30, 90],
     // a perimeter road round the lake (the autopilot laps it in the menu); the obstacles are inside
     points: [
-      [-60, 170], [60, 170], [190, 170], [239.5, 149.5], [260, 100], [260, 0],
-      [260, -100], [239.5, -149.5], [190, -170], [60, -170], [-60, -170], [-190, -170],
-      [-239.5, -149.5], [-260, -100], [-260, 0], [-260, 100], [-239.5, 149.5], [-190, 170],
+      [-60, 170], [60, 170], [190, 170], [239.5, 149.5], [260, 100], [260, 0], [260, -75],
+      [260, -150], [239.5, -199.5], [190, -220], [60, -220], [-60, -220], [-190, -220],
+      [-239.5, -199.5], [-260, -150], [-260, -75], [-260, 0], [-260, 100], [-239.5, 149.5], [-190, 170],
     ],
     features: [],
     autopilot: { aLat: 7.5, vMax: 34 },
@@ -124,7 +124,7 @@ export const TRACKS = [
         [120, -430, 140, 60, -5, 58, 0.5], [-250, -420, 100, 70, 15, 50, 0.3], [640, -480, 110, 90, 0, 66, 0.4],
         [-640, 460, 100, 100, 25, 64, 0.5], [-650, -420, 90, 110, -15, 60, 0.3], [620, 500, 100, 90, 10, 60, 0.4],
       ],
-      playa: [0, 0, 370, 270],
+      playa: [0, -25, 370, 300],
       freeRoam: true,
       stamps: [
         { type: 'whoops', label: 'WHOOPS', x0: -170, x1: -62, z: 100, w: 12, h: 0.7, wl: 9 },
@@ -143,7 +143,8 @@ export const TRACKS = [
         { type: 'hill', label: 'CLIMB 40%', x0: -85, up: 20, top: 10, down: 20, z: -100, w: 14, h: 8 },
         { type: 'hill', label: 'CLIMB 70%', x0: -10, up: 11.5, top: 10, down: 22, z: -100, w: 14, h: 8 },
         {
-          type: 'rockclimb', label: 'ROCK CLIMB', x0: 55, up: 84, top: 12, down: 26, z: -102, w: 18, h: 12, seed: 7,
+          // in a lane of its own, so the hill climbs keep a clear run-up from both ends
+          type: 'rockclimb', label: 'ROCK CLIMB', x0: -60, up: 84, top: 12, down: 26, z: -160, w: 18, h: 12, seed: 7,
           // boulders to thread between: [metres up the lane, metres across from its centre line, size]
           boulders: [
             [10, -6.5, 1.3], [10, 6.8, 1.2], [19, 1.5, 1.4], [27, -5.0, 1.5], [29, 7.2, 1.1], [36, 3.5, 1.3], [37, -8, 1.0],
