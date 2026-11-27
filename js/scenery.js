@@ -9,6 +9,7 @@ import { HALF } from './terrain.js';
 import { Noise2D, mulberry32, smoothstep } from './noise.js';
 import { ColliderGrid } from './vehicle.js';
 import { addSkyAmbient } from './lighting.js';
+import { stampBounds } from './stamps.js';
 
 const lambert = (o, ambientOpts) => addSkyAmbient(new THREE.MeshLambertMaterial(o), ambientOpts);
 
@@ -373,6 +374,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const nrm = { x: 0, y: 1, z: 0 }, surf = {};
   const q = new THREE.Quaternion(), e = new THREE.Euler();
   const edge = track.halfWidth;
+  const freeRoam = !!track.def.terrain.freeRoam;
 
   // ---- rocks: scanned boulders and stones. Model footprints are normalised to a radius of
   // about 1 with the base at y = 0, so `size` below is roughly the rock's radius in metres.
@@ -463,7 +465,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 2.2) continue;
     terrain.surfaceAt(x, z, surf);
-    if (surf.playa > 0.35 && rnd() > 0.04) continue;
+    if (surf.playa > 0.35 && (rnd() > 0.04 || freeRoam)) continue;       // free-drive lake beds stay clear
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.22) continue;
     const like = 0.25 + 0.75 * smoothstep(0.3, 0.75, dens.fbm(x / 90 - 11, z / 90 + 2, 3) * 0.5 + 0.5);
@@ -618,6 +620,45 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       flag.rotateY(side > 0 ? Math.PI - 0.25 : 0.25);
       colliders.add({ x: P.x, z: P.z, r: 0.12, top: P.y + 5 });
     }
+  }
+
+  // proving ground: a name board at the entry of each obstacle (lanes run towards +x)
+  const stamps = (track.def.terrain.stamps || []).filter((st) => st.label);
+  if (stamps.length) {
+    const ROW = 96, W = 512;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = ROW * stamps.length;
+    const ctx = c.getContext('2d');
+    stamps.forEach((st, i) => {
+      ctx.fillStyle = '#111214'; ctx.fillRect(0, i * ROW, W, ROW);
+      ctx.fillStyle = '#ff7a1a'; ctx.fillRect(0, i * ROW, W, 8); ctx.fillRect(0, (i + 1) * ROW - 8, W, 8);
+      ctx.fillStyle = '#f4f2ec'; ctx.font = 'italic 900 54px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(st.label, W / 2, i * ROW + ROW / 2 + 3, W - 36);
+    });
+    const tex2 = new THREE.CanvasTexture(c); tex2.colorSpace = THREE.SRGBColorSpace; tex2.anisotropy = 8;
+    const signMat = lambert({ map: tex2, ...lit(0.35, tex2) });
+    const postMat = lambert({ color: 0x6b5a45 });
+    const BW = 3.6, BH = BW * (ROW / W), postGeo2 = new THREE.BoxGeometry(0.07, 2.1, 0.07);
+    stamps.forEach((st, i) => {
+      const b = stampBounds(st);
+      const x = st.type === 'ring' ? st.cx - st.r - 6 : b.x0 - 5;
+      const z = st.type === 'ring' ? st.cz : st.z - st.w / 2 - 4.5;
+      const y = terrain.heightAt(x, z);
+      const geo = new THREE.PlaneGeometry(BW, BH);
+      const uv = geo.attributes.uv, v0 = 1 - (i + 1) / stamps.length, v1 = 1 - i / stamps.length;
+      for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) > 0.5 ? v1 : v0);
+      for (const [ry, dx] of [[-Math.PI / 2, -0.04], [Math.PI / 2, 0.04]]) {       // readable from both directions
+        const m = new THREE.Mesh(geo, signMat);
+        m.position.set(x + dx, y + 1.75, z); m.rotation.y = ry; m.castShadow = true;
+        group.add(m);
+      }
+      for (const dz of [-BW / 2 + 0.2, BW / 2 - 0.2]) {
+        const p = new THREE.Mesh(postGeo2, postMat);
+        p.position.set(x, y + 1.0, z + dz); p.castShadow = true;
+        group.add(p);
+        colliders.add({ x, z: z + dz, r: 0.16, top: y + 2.1 });
+      }
+    });
   }
 
   // start / finish gantry

@@ -5,6 +5,7 @@
 //   info   : Uint8Array(N*N*4)  r,g = surface normal x,z (packed), b = lateral distance to the
 //            track centreline (0..LAT_RANGE m), a = dry-lake (playa) mask
 import { Noise2D, clamp, lerp, smoothstep } from './noise.js';
+import { stampAt, stampBounds } from './stamps.js';
 
 export const N = 2048;
 export const CELL = 0.75;
@@ -277,6 +278,22 @@ export class Terrain {
         H[o] = h;
       }
     }
+    // 5b. test obstacles (proving ground): pressed in on top, and marked as driving surface
+    if (P.stamps) {
+      const so = {};
+      for (const st of P.stamps) {
+        const b = stampBounds(st);
+        const ix0 = Math.max(0, Math.floor((b.x0 + HALF) / CELL)), ix1 = Math.min(N - 1, Math.ceil((b.x1 + HALF) / CELL));
+        const iz0 = Math.max(0, Math.floor((b.z0 + HALF) / CELL)), iz1 = Math.min(N - 1, Math.ceil((b.z1 + HALF) / CELL));
+        for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
+          const dh = stampAt(st, -HALF + ix * CELL, -HALF + iz * CELL, so);
+          if (so.w <= 0) continue;
+          const o = iz * N + ix;
+          H[o] += dh;
+          lat[o] = Math.min(lat[o], LAT_RANGE * (1 - so.w));
+        }
+      }
+    }
     await onProgress(0.82, 'Laying out the desert');
 
     // 6. normals + info
@@ -399,6 +416,7 @@ export class Terrain {
     out.lat = d;
     out.off = smoothstep(this.track.halfWidth - 0.5, this.track.halfWidth + 3.5, d);
     out.playa = this.info[o + 3] / 255;
+    if (this.p.freeRoam) out.off *= 1 - out.playa;       // the whole lake bed is fair game
     return out;
   }
 

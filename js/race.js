@@ -46,7 +46,7 @@ export class Race {
   }
 
   resetState() {
-    this.state = 'idle';            // idle | countdown | racing | finished
+    this.state = 'idle';            // idle | countdown | racing | finished | free
     this.countdown = 0;
     this.lap = 1;
     this.lapTime = 0; this.raceTime = 0;
@@ -66,6 +66,12 @@ export class Race {
     this.resetState();
     this.state = 'countdown';
     this.countdown = 3.6;
+  }
+
+  // Proving ground: no countdown, laps or clock. update() then only tracks where the truck is.
+  startFree() {
+    this.resetState();
+    this.state = 'free';
   }
 
   emit(type, data) { this.events.push({ type, ...data }); }

@@ -19,6 +19,7 @@ import { GameAudio } from './audio.js';
 import { Race, formatTime, TOTAL_LAPS, bestLapFor } from './race.js';
 import { Hud } from './hud.js';
 import { PerfMeter } from './perfMeter.js';
+import { Telemetry } from './telemetry.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (params.get('cam') || '').split(',').filter(Boolean).map(Number), ff: Number(params.get('ff') || 0), s: params.get('s'), freeze: params.has('freeze'), nohud: params.has('nohud') };
@@ -57,8 +58,9 @@ addEventListener('resize', resize);
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 const trackDef = trackById(params.get('track') || stored('bajadust.track') || TRACKS[0].id);
 const track = new Track(trackDef);
+const PLAY = !!trackDef.playground;         // proving ground: free drive, no race
 const trackList = TRACKS.map((def) => ({
-  id: def.id, name: def.name, blurb: def.blurb,
+  id: def.id, name: def.name, blurb: def.blurb, playground: !!def.playground,
   length: def === trackDef ? track.length : new Track(def).length,
   best: bestLapFor(def.id),
 }));
@@ -66,8 +68,10 @@ const trackList = TRACKS.map((def) => ({
 const lightDef = lightingById(params.get('light') || stored('bajadust.light'));
 installGrading(renderer, lightDef.grade, lightDef.exposure);
 const lightList = Object.values(LIGHTING).map((l) => ({ id: l.id, name: l.name, sel: l === lightDef }));
-const hud = new Hud(document.getElementById('ui'), track, trackList, lightList);
+const hud = new Hud(document.getElementById('ui'), track, trackList, lightList, trackDef);
 const perf = new PerfMeter(document.getElementById('ui'));
+const telemetry = new Telemetry(document.getElementById('ui'));
+let timeScale = 1;                          // slow motion (proving ground only)
 if (params.has('fps') || stored('bajadust.fps') === '1') perf.setVisible(true);
 hud.show('loading');
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -98,7 +102,7 @@ const race = new Race(track);
 const terrainView = createTerrainMesh(terrain, tex, renderer);
 scene.add(terrainView.mesh, terrainView.farMesh);
 hud.setLoading(0.93, 'Planting cacti'); await tick();
-const scenery = createScenery(terrain, track, tex, race.cpS, sky, props);
+const scenery = createScenery(terrain, track, tex, PLAY ? [] : race.cpS, sky, props);
 scene.add(scenery.group);
 hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
@@ -163,21 +167,50 @@ function toMenu() {
   race.resetState();
   placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : 40);
   hud.setRecords(race);
+  setSlowMotion(false); telemetry.setVisible(false);
   hud.show('menu'); hud.showHud(false);
   ghostTruck.group.visible = false;
   chase.mode = 0;
 }
 
+function setSlowMotion(on) {
+  timeScale = on ? 0.25 : 1;
+  telemetry.setSlow(on);
+}
+
 function startRace() {
   audio.start();
   mode = 'race';
+  setSlowMotion(false);
+  hud.show(null); hud.showHud(!DEBUG.nohud);
+  if (PLAY) {
+    // free drive: start in the middle of the obstacles, no countdown
+    if (DEBUG.s != null) placeOnGrid(Number(DEBUG.s));
+    else {
+      const [x, z, deg] = trackDef.spawn;
+      placeOnGrid();
+      vehicle.reset(x, z, (deg * Math.PI) / 180);
+    }
+    race.startFree();
+    telemetry.setVisible(!DEBUG.nohud);
+    hud.message('FREE DRIVE', 'no clock: go anywhere', 2.4, 'small');
+    return;
+  }
   placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : undefined);
   race.startCountdown();
-  hud.show(null); hud.showHud(!DEBUG.nohud);
   hud.message('', '', 0);
 }
 
 function resetToTrack() {
+  if (PLAY) {
+    // back on its wheels where it stands (or at the start point if it has left the map)
+    const p = vehicle.pos;
+    if (isFinite(p.x + p.z) && Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40) vehicle.reset(p.x, p.z, Math.atan2(vehicle.R[2], vehicle.R[8]));
+    else vehicle.reset(trackDef.spawn[0], trackDef.spawn[1], (trackDef.spawn[2] * Math.PI) / 180);
+    chase.reset(); tyreTracks.cut();
+    hud.message('RESET', '', 0.9, 'small');
+    return;
+  }
   track.sample(race.lastSafeS, smp);
   vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
   race.hint = -1; autopilot.hint = -1;
@@ -224,7 +257,9 @@ function handleKeys() {
     if (input.hit('KeyL')) { const ids = Object.keys(LIGHTING); selectLighting(ids[(ids.indexOf(lightDef.id) + 1) % ids.length]); }
   } else if (mode === 'race') {
     if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
-    if (input.hit('KeyR') && race.state === 'racing') resetToTrack();
+    if (input.hit('KeyR') && (race.state === 'racing' || PLAY)) resetToTrack();
+    if (input.hit('KeyG')) telemetry.toggle();
+    if (PLAY && input.hit('KeyX')) { setSlowMotion(timeScale === 1); hud.message(timeScale === 1 ? 'NORMAL SPEED' : 'SLOW MOTION', '', 0.9, 'small'); }
     if (input.hit('KeyC')) { chase.nextMode(); hud.message(chase.modeName.toUpperCase(), '', 0.8, 'small'); }
   } else if (mode === 'paused') {
     if (input.hit('KeyP', 'Escape', 'Enter')) { mode = 'race'; hud.show(null); }
@@ -287,7 +322,7 @@ function safety() {
   const p = vehicle.pos;
   const out = Math.abs(p.x) > HALF - 30 || Math.abs(p.z) > HALF - 30;
   if (vehicle.upsideDownTime > 2.2 || out || !isFinite(p.x + p.y + p.z)) {
-    if (mode === 'race' && race.state === 'racing') resetToTrack();
+    if (mode === 'race' && (race.state === 'racing' || PLAY)) resetToTrack();
     else { placeOnGrid(race.lastSafeS); }
   }
 }
@@ -318,14 +353,16 @@ function frame(now) {
 
   if (mode !== 'paused' && !DEBUG.freeze) {
     const inp = currentInput(dt);
-    acc += dt;
+    const sdt = dt * timeScale;                 // the world's clock; the camera and controls keep real time
+    acc += sdt;
     while (acc >= PHYS_DT) {
       vehicle.step(PHYS_DT, inp);
       acc -= PHYS_DT;
     }
-    if (mode !== 'menu') { race.update(dt, vehicle); handleRaceEvents(); }
+    if (mode !== 'menu') { race.update(sdt, vehicle); handleRaceEvents(); }
     safety();
-    effects(dt);
+    effects(sdt);
+    telemetry.update(vehicle, terrain);
   } else input.update(dt);
 
   truck.update(vehicle);
@@ -402,6 +439,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

@@ -3,11 +3,13 @@
 A Baja-style desert time-trial racer that runs in the browser. Realistic-looking trophy truck with
 working long-travel suspension, arcade handling, third-person chase camera.
 
-Two tracks, one truck, one player:
+Two tracks and a test area, one truck, one player:
 
 - **Mesa Loop** — 3.4 km, fast and flowing, out across a dry lake bed.
 - **Rattlesnake Ridge** — 2.1 km, hilly and rough: natural crests with grades up to 30%, three
   whoops sections and eight jumps.
+- **Proving Ground** — no race, no clock: a flat lake bed to drive anywhere on, laid out with
+  marked obstacles for trying the truck and its suspension (see below).
 
 Pick the track in the menu (click a card, or press `T`). Switching reloads the page, because the
 whole landscape is regenerated for each course.
@@ -45,6 +47,8 @@ network access, accounts or external services are needed.
 | Mute              | `M`                 |              |
 | Headlights on/off | `H`                 | LB           |
 | FPS counter + plot| `F`                 |              |
+| Suspension gauges | `G`                 |              |
+| Slow motion (Proving Ground) | `X`      |              |
 | Switch track (menu)| `T`                |              |
 | Time of day (menu) | `L`                |              |
 
@@ -66,6 +70,31 @@ The FPS overlay shows the frame rate, average / 1%-low / worst frame times, the 
 resolution, draw calls and triangles, plus a rolling frame-time plot with 60 and 30 fps guide
 lines. Its on/off state is remembered.
 
+## Proving Ground
+
+Free drive starts in the middle of the obstacles, which run west to east in lanes, each with a
+name board at its entry and an orange mark on the minimap:
+
+| Lane | Obstacles |
+|---|---|
+| 1 | Whoops (0.7 m rollers every 9 m), big whoops (1.1 m every 14 m) |
+| 2 | Offset bumps (left and right wheels half a wave apart), washboard, speed bumps |
+| 3 | Jumps: 1.0 m and 1.7 m kickers, then a 2.6 m tabletop |
+| 4 | Three 0.8 m ledges (drop off them one way, climb them the other), diagonal ditches |
+| 5 | Side slopes of 20° and 30° |
+| 6 | Hill climbs at 25%, 40% and 70% |
+| East end | Skid pad: two marked circles on open ground |
+
+The whole lake bed counts as a driving surface, so there is no off-track drag. The read-out at the
+bottom left has one bar per wheel showing how far its suspension is compressed (the tick is the
+ride height; the bar turns red when it bottoms out and dims when the wheel is off the ground),
+plus air time, the length and height of the last jump, and the body's pitch and roll. `G` shows
+or hides it on any course. `X` runs the world at quarter speed so you can watch the suspension
+work, `R` puts the truck back on its wheels where it stands, and the look keys work as usual.
+
+The obstacles are entries in the course's `terrain.stamps` list in `js/track.js`; the shapes are
+in `js/stamps.js`.
+
 ## How it is put together
 
 | File                  | What it does |
@@ -82,13 +111,15 @@ lines. Its on/off state is remembered.
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
 | `js/sky.js`, `js/lighting.js` | HDRI sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading |
+| `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain |
+| `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
 | `js/chaseCamera.js`, `js/input.js`, `js/audio.js`, `js/hud.js`, `js/main.js` | Camera, input, synthesised sound, HUD/menus, game loop |
 
-`track.js`, `terrain.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
+`track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 

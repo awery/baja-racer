@@ -16,6 +16,10 @@ export const TRACK_HALF_WIDTH = 7.5;
 // terrain:  landscape parameters (see terrain.js)
 //             mesas  - [x, z, rx, rz, rotation (deg), height, upper tier (0..1)]
 //             playa  - dry lake bed [x, z, rx, rz], or null
+// A course with `playground: true` has no race: it is a free-drive area. Its extras:
+// spawn:    where free drive starts [x, z, heading in degrees (90 = towards +x)]
+// terrain.freeRoam - the lake bed counts as a driving surface everywhere (no off-track drag)
+// terrain.stamps   - test obstacles pressed into the lake bed (see stamps.js), all lanes along +x
 export const TRACKS = [
   {
     id: 'mesa',
@@ -94,6 +98,53 @@ export const TRACKS = [
         [-40, -430, 230, 50, 6, 55, 0.4],
       ],
       playa: null,
+    },
+  },
+  {
+    id: 'proving',
+    name: 'Proving Ground',
+    blurb: 'Bumps, jumps, steps, climbs and a skid pad to try the suspension on',
+    playground: true,
+    spawn: [-205, 30, 90],
+    // a perimeter road round the lake (the autopilot laps it in the menu); the obstacles are inside
+    points: [
+      [-60, 170], [60, 170], [190, 170], [239.5, 149.5], [260, 100], [260, 0],
+      [260, -100], [239.5, -149.5], [190, -170], [60, -170], [-60, -170], [-190, -170],
+      [-239.5, -149.5], [-260, -100], [-260, 0], [-260, 100], [-239.5, 149.5], [-190, 170],
+    ],
+    features: [],
+    autopilot: { aLat: 7.5, vMax: 34 },
+    terrain: {
+      seed: 20271127,
+      hillAmp: 22, hillScale: 330, midAmp: 4, midScale: 90, badlands: 8,
+      profileWindow: 22, trackRough: 0.6,
+      mesas: [
+        [-470, -120, 70, 110, 10, 58, 0.5], [-430, 250, 90, 70, -20, 52, 0.4], [-120, 420, 130, 60, 5, 50, 0.5],
+        [250, 400, 100, 70, 20, 56, 0.3], [480, 120, 70, 120, -10, 62, 0.6], [450, -260, 90, 80, 30, 54, 0.4],
+        [120, -430, 140, 60, -5, 58, 0.5], [-250, -420, 100, 70, 15, 50, 0.3], [640, -480, 110, 90, 0, 66, 0.4],
+        [-640, 460, 100, 100, 25, 64, 0.5], [-650, -420, 90, 110, -15, 60, 0.3], [620, 500, 100, 90, 10, 60, 0.4],
+      ],
+      playa: [0, 0, 370, 270],
+      freeRoam: true,
+      stamps: [
+        { type: 'whoops', label: 'WHOOPS', x0: -170, x1: -62, z: 100, w: 12, h: 0.7, wl: 9 },
+        { type: 'whoops', label: 'BIG WHOOPS', x0: -20, x1: 120, z: 100, w: 12, h: 1.1, wl: 14 },
+        { type: 'whoops', label: 'OFFSET BUMPS', stagger: true, x0: -170, x1: -74, z: 70, w: 10, h: 0.55, wl: 8 },
+        { type: 'whoops', label: 'WASHBOARD', x0: -40, x1: 41, z: 70, w: 10, h: 0.12, wl: 3 },
+        { type: 'humps', label: 'SPEED BUMPS', x0: 75, n: 6, gap: 14, len: 3.2, z: 70, w: 10, h: 0.35 },
+        { type: 'kicker', label: 'JUMP 1.0 m', x0: -150, len: 12, z: 30, w: 14, h: 1.0 },
+        { type: 'kicker', label: 'JUMP 1.7 m', x0: -80, len: 16, z: 30, w: 14, h: 1.7 },
+        { type: 'table', label: 'TABLETOP 2.6 m', x0: 10, up: 22, top: 16, down: 26, z: 30, w: 16, h: 2.6 },
+        { type: 'steps', label: 'STEPS 0.8 m', x0: -170, ramp: 46, flat: 12, n: 3, drop: 0.8, tread: 12, z: -10, w: 12 },
+        { type: 'ditches', label: 'DITCHES', x0: -50, x1: 60, z: -10, w: 12, depth: 0.6, width: 5, gap: 13, skew: 0.7 },
+        { type: 'camber', label: 'SIDE SLOPE 20°', x0: -170, x1: -60, z: -48, w: 13, angle: 20, back: 8 },
+        { type: 'camber', label: 'SIDE SLOPE 30°', x0: -20, x1: 100, z: -48, w: 12, angle: 30, back: 9 },
+        { type: 'hill', label: 'CLIMB 25%', x0: -170, up: 32, top: 10, down: 20, z: -100, w: 14, h: 8 },
+        { type: 'hill', label: 'CLIMB 40%', x0: -85, up: 20, top: 10, down: 20, z: -100, w: 14, h: 8 },
+        { type: 'hill', label: 'CLIMB 70%', x0: -10, up: 11.5, top: 10, down: 22, z: -100, w: 14, h: 8 },
+        { type: 'ring', label: 'SKID PAD', cx: 165, cz: 0, r: 38, t: 1.6 },
+        { type: 'ring', cx: 165, cz: 0, r: 15, t: 1.6 },
+      ],
     },
   },
 ];

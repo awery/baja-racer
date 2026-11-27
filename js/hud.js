@@ -1,6 +1,7 @@
 // DOM heads-up display, menus and the minimap.
 import { formatTime, TOTAL_LAPS } from './race.js';
 import { HALF } from './terrain.js';
+import { stampBounds } from './stamps.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
@@ -18,14 +19,19 @@ const CONTROLS_HTML = `
     <div><kbd>M</kbd><span>Mute</span></div>
     <div><kbd>H</kbd><span>Headlights</span></div>
     <div><kbd>F</kbd><span>FPS graph</span></div>
+    <div><kbd>G</kbd><span>Suspension gauges</span></div>
+    <div><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights · right stick look around</p>`;
 
 export class Hud {
   // tracks: [{ id, name, blurb, length, best }] for the menu's course picker
   // lights: [{ id, name, sel }] for the time-of-day picker
-  constructor(root, track, tracks = [], lights = []) {
+  // def: the selected course's definition (a `playground` course gets a free-drive HUD and menu)
+  constructor(root, track, tracks = [], lights = [], def = {}) {
     this.root = root; this.track = track; this.tracks = tracks; this.lights = lights;
+    const play = (this.play = !!def.playground);
+    this.stamps = (def.terrain && def.terrain.stamps) || [];
     root.innerHTML = '';
 
     // --- loading
@@ -34,7 +40,10 @@ export class Hud {
 
     // --- in-race HUD
     const hud = (this.hud = el('div', 'hud hidden'));
-    this.lapBox = el('div', 'panel tl', `
+    this.lapBox = el('div', 'panel tl', play ? `
+      <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
+      <div class="row big"><span class="val">FREE DRIVE</span></div>
+      <div class="row"><span class="lbl">NO CLOCK · GO ANYWHERE</span></div>` : `
       <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
       <div class="row big"><span class="lbl">LAP</span><span class="val" data-k="lap">1/${TOTAL_LAPS}</span></div>
       <div class="row time"><span class="val" data-k="time">0:00.00</span></div>
@@ -48,7 +57,9 @@ export class Hud {
     this.mapBox.append(this.map);
     this.msg = el('div', 'msg', '<div class="main"></div><div class="sub"></div>');
     this.warn = el('div', 'warn hidden', 'WRONG WAY');
-    this.hint = el('div', 'hint', '<kbd>R</kbd> reset &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause');
+    this.hint = el('div', 'hint', play
+      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
+      : '<kbd>R</kbd> reset &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>P</kbd> pause');
     hud.append(this.lapBox, this.speedBox, this.mapBox, this.msg, this.warn, this.hint);
     root.append(hud);
     this.k = {};
@@ -60,7 +71,7 @@ export class Hud {
         <div class="title">BAJA <em>DUST</em></div>
         <div class="tag">Desert time trial &nbsp;·&nbsp; ${TOTAL_LAPS} laps</div>
         <div class="tracks" data-k="tracks"></div>
-        <button class="go" data-act="start">START RACE <small>Enter</small></button>
+        <button class="go" data-act="start">${play ? 'FREE DRIVE' : 'START RACE'} <small>Enter</small></button>
         <div class="records" data-k="records"></div>
         ${CONTROLS_HTML}
       </div>`);
@@ -68,7 +79,7 @@ export class Hud {
       <div class="card small">
         <div class="h">PAUSED</div>
         <button class="go" data-act="resume">RESUME <small>P</small></button>
-        <button data-act="restart">RESTART RACE</button>
+        <button data-act="restart">${play ? 'BACK TO THE START POINT' : 'RESTART RACE'}</button>
         <button data-act="menu">QUIT TO MENU</button>
         ${CONTROLS_HTML}
       </div>`);
@@ -108,9 +119,10 @@ export class Hud {
     this.tracksEl.innerHTML = this.tracks.map((t) => {
       const best = t.id === this.track.id ? race.bestLap : t.best;
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
-        <b>${t.name}</b><span>${(t.length / 1000).toFixed(1)} km · ${t.blurb}</span>
-        <i>${best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
+        <b>${t.name}</b><span>${t.playground ? '' : (t.length / 1000).toFixed(1) + ' km · '}${t.blurb}</span>
+        <i>${t.playground ? 'Free drive, no clock' : best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
     }).join('') + `<div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
+    if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing.</span>'; return; }
     this.recordsEl.innerHTML = race.bestLap != null
       ? `<span>Best lap <b>${formatTime(race.bestLap)}</b></span>${race.bestRace != null ? `<span>Best race <b>${formatTime(race.bestRace)}</b></span>` : ''}<a data-act="clear">clear</a>`
       : '<span>No lap set yet — your best lap will race you as a ghost.</span>';
@@ -141,10 +153,12 @@ export class Hud {
 
   update(dt, v, race, ghostPose) {
     if (this._msgTimer > 0) { this._msgTimer -= dt; if (this._msgTimer <= 0) this.msg.className = 'msg'; }
-    this._set('lap', `${Math.min(race.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`);
-    this._set('time', formatTime(race.state === 'racing' ? race.lapTime : 0));
-    this._set('last', formatTime(race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : null));
-    this._set('best', formatTime(race.bestLap));
+    if (!this.play) {
+      this._set('lap', `${Math.min(race.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`);
+      this._set('time', formatTime(race.state === 'racing' ? race.lapTime : 0));
+      this._set('last', formatTime(race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : null));
+      this._set('best', formatTime(race.bestLap));
+    }
     this._set('speed', String(Math.round(Math.abs(v.speed) * 3.6)));
     this._set('gear', v.gear < 0 ? 'R' : String(v.gear));
     const r = Math.min(1, v.rpm / 7200);
@@ -175,6 +189,14 @@ export class Hud {
       ctx.closePath();
     };
     ctx.lineJoin = 'round';
+    // proving ground: the obstacles
+    for (const st of this.stamps) {
+      ctx.fillStyle = 'rgba(255,122,26,0.55)'; ctx.strokeStyle = 'rgba(255,122,26,0.8)'; ctx.lineWidth = 1.5;
+      if (st.type === 'ring') { const [x, y] = this._mapXY(st.cx, st.cz); ctx.beginPath(); ctx.arc(x, y, st.r * this._mapScale, 0, 7); ctx.stroke(); continue; }
+      const b = stampBounds(st), hw = (st.w || 10) / 2;
+      const [x0, y0] = this._mapXY(b.x0, st.z - hw), [x1, y1] = this._mapXY(b.x1, st.z + hw);
+      ctx.fillRect(x0, y0, x1 - x0, Math.max(2, y1 - y0));
+    }
     path(); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.stroke();
     path(); ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3.5; ctx.stroke();
     // start line
