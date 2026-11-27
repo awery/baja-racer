@@ -15,13 +15,16 @@ whole landscape is regenerated for each course.
 ## Run it
 
 The game is plain ES modules with no build step, but browsers will not load modules from
-`file://`, so serve the folder with any static file server:
+`file://`, so it needs a local web server. One is included:
 
 ```sh
 cd ~/1_repos/baja-racer
-python3 -m http.server 8080
-# then open http://localhost:8080
+python3 serve.py          # then open http://localhost:8080
 ```
+
+Any static file server works too (`python3 -m http.server 8080`), but `serve.py` also tells the
+browser not to cache, so an updated game is never run as a mix of old and new files. If something
+that should be there is missing after an update, hard-reload the page (`Ctrl+Shift+R`).
 
 Everything is local: three.js is vendored and the textures and models are in `assets/`. No
 network access, accounts or external services are needed.
