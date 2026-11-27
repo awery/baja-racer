@@ -238,6 +238,24 @@ function makeLensTextures() {
   return { map, glow };
 }
 
+// Exhaust tip: colour along the pipe (v = 0 at the lip). Stainless that has been run hot goes
+// straw, then purple, then blue a hand's width back from the end; further forward it is dull.
+function makeExhaustTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 256, 0, 0);          // canvas bottom = lip
+  for (const [t, col] of [[0, '#3a332c'], [0.012, '#b8935a'], [0.05, '#c9a056'], [0.09, '#8a5a8f'], [0.14, '#3f67ad'], [0.2, '#8aa0b4'], [0.27, '#b9bcc0'], [0.44, '#a7a9ad'], [0.52, '#6f6f72'], [1, '#4c4a48']]) g.addColorStop(t, col);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 256);
+  // brushed finish: faint streaks along the pipe
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 90; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.03 + 0.06 * rnd()})`; ctx.fillRect(rnd() * 64, 0, 1, 256); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+
 function makeGlowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -664,14 +682,38 @@ function buildBody(mats) {
   group.add(new THREE.Mesh(pods.blue[0], mats.dustBlue));
   group.userData.rearLights = { lampX: 0.69, lampY: LY + 0.035, lampZ: ZT - 0.07, barY: BAR_Y - 0.052, barZ: BAR_Z - 0.07, podX: 0.3, podY: POD_Y, podZ: POD_Z - 0.09 };
 
-  // exhausts
-  const ex = [];
-  for (const s of [1, -1]) {
-    const c = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 12, 1, true); c.rotateX(Math.PI / 2); c.translate(s * 0.3, -0.16, -2.5);
-    ex.push(c);
+  // --- exhausts: two megaphone tips under the rear bumper. Each is a turned profile (rolled lip,
+  // wide tip, step down to the pipe that runs forward under the bed), slash-cut at the end, with
+  // a sooty bore, a clamp and a hanger. The heat colours come from the tip texture.
+  {
+    const TIP_R = 0.074, PIPE_R = 0.046, LEN = 0.66, LIP_Z = -2.8, Y = -0.17;
+    // radius against distance from the lip, outside surface first, then back down the bore
+    const prof = [[0.064, 0], [0.071, 0.004], [TIP_R, 0.014], [TIP_R, 0.3], [0.066, 0.335], [PIPE_R, 0.37], [PIPE_R, LEN]];
+    const outer = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 28);
+    const bore = new THREE.LatheGeometry([[0.064, 0], [0.059, 0.006], [0.058, 0.3], [0.0, 0.3]].map((p) => new THREE.Vector2(p[0], p[1])), 28);
+    for (const g of [outer, bore]) {
+      // texture runs along the pipe: v = distance from the lip
+      const p = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) uv.setY(i, p.getY(i) / LEN);
+      g.rotateX(Math.PI / 2);                         // lathe axis (y) -> truck's z, lip at z = 0, pipe towards +z
+      // slash cut: the top of the lip reaches further back than the bottom
+      for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < 0.12) p.setZ(i, z - (p.getY(i) / TIP_R) * 0.03 * (1 - z / 0.12)); }
+      g.computeVertexNormals();
+    }
+    const tips = [], bores = [], bits = [], hang = [];
+    for (const s of [1, -1]) {
+      const x = s * 0.3;
+      tips.push(outer.clone().translate(x, Y, LIP_Z));
+      bores.push(bore.clone().translate(x, Y, LIP_Z));
+      const clamp = new THREE.TorusGeometry(TIP_R + 0.004, 0.006, 6, 24); clamp.translate(x, Y, LIP_Z + 0.24);
+      bits.push(clamp.toNonIndexed(), boxGeo(0.03, 0.022, 0.026, x, Y + TIP_R + 0.012, LIP_Z + 0.24).toNonIndexed());
+      hang.push(tubeGeo(V(x, Y + PIPE_R, LIP_Z + 0.5), V(x, 0.02, LIP_Z + 0.52), 0.009, 6));
+    }
+    group.add(new THREE.Mesh(mergeGeometries(tips), mats.exhaust));
+    group.add(new THREE.Mesh(mergeGeometries(bores), mats.soot));
+    group.add(new THREE.Mesh(mergeGeometries(bits), mats.alu));
+    group.add(new THREE.Mesh(mergeGeometries(hang), mats.black));
   }
-  const exMesh = new THREE.Mesh(mergeGeometries(ex), mats.chrome);
-  group.add(exMesh);
 
   return group;
 }
@@ -825,6 +867,8 @@ export function createMaterials() {
     shockBody: new THREE.MeshStandardMaterial({ color: 0x1e4fae, roughness: 0.3, metalness: 0.8 }),
     spring: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45, metalness: 0.3 }),
     strap: new THREE.MeshStandardMaterial({ color: 0xe0a614, roughness: 0.85, metalness: 0 }),
+    exhaust: new THREE.MeshStandardMaterial({ map: makeExhaustTexture(), roughness: 0.3, metalness: 1, envMapIntensity: 1.2 }),
+    soot: new THREE.MeshStandardMaterial({ color: 0x070707, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
   };
   for (const m of [mats.paintSide, mats.paintTop, mats.tailgate]) addDustFilm(m);
   for (const m of Object.values(mats)) addSunVisibility(m);

@@ -443,6 +443,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, audio, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

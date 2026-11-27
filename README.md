@@ -114,7 +114,8 @@ in `js/stamps.js`.
 | `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain |
 | `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
-| `js/chaseCamera.js`, `js/input.js`, `js/audio.js`, `js/hud.js`, `js/main.js` | Camera, input, synthesised sound, HUD/menus, game loop |
+| `js/audio.js`, `js/engineWorklet.js` | Synthesised sound; the engine is a per-sample V8 exhaust model (firing order, two banks, pipe resonances) |
+| `js/chaseCamera.js`, `js/input.js`, `js/hud.js`, `js/main.js` | Camera, input, HUD/menus, game loop |
 
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.

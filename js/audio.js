@@ -1,4 +1,33 @@
-// Fully synthesised audio (Web Audio): V8 engine loop, wind, tyre/gravel noise, slides, impacts, beeps.
+// Fully synthesised audio (Web Audio): V8 engine, wind, tyre/gravel noise, slides, impacts, beeps.
+
+// The engine: js/engineWorklet.js produces the raw exhaust pulses of the two banks; here they go
+// through what the pipes and the ear add. The resonances are fixed frequencies (a pipe does not
+// change length with the revs), then mild saturation and a low-pass that opens with the throttle.
+// Returns { set(rpm, throttle, active, time) }. Also used with an OfflineAudioContext by the tests.
+export async function createEngine(ctx, dest) {
+  await ctx.audioWorklet.addModule(new URL('./engineWorklet.js', import.meta.url));
+  const node = new AudioWorkletNode(ctx, 'v8-exhaust', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+  const rpm = node.parameters.get('rpm'), load = node.parameters.get('load');
+  const peak = (f, q, db) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = db; return b; };
+  const boom = peak(105, 1.1, 7), body = peak(330, 1.4, 5), bark = peak(900, 1.8, 2);
+  const shaper = ctx.createWaveShaper();
+  const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(1.7 * x) / Math.tanh(1.7); }
+  shaper.curve = curve; shaper.oversample = '2x';
+  const pre = ctx.createGain(); pre.gain.value = 0.55;
+  const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 1200; tone.Q.value = 0.5;
+  const gain = ctx.createGain(); gain.gain.value = 0;
+  node.connect(boom).connect(body).connect(bark).connect(pre).connect(shaper).connect(tone).connect(gain).connect(dest);
+  return {
+    set(r, thr, active, t) {
+      rpm.setTargetAtTime(Math.max(500, r), t, 0.03);
+      load.setTargetAtTime(thr, t, 0.04);
+      bark.gain.setTargetAtTime(2 + 6 * thr, t, 0.05);
+      tone.frequency.setTargetAtTime(900 + r * 0.45 + thr * 3200, t, 0.05);
+      gain.gain.setTargetAtTime(active ? 0.7 + 0.32 * thr + 0.14 * (r / 7200) : 0, t, 0.08);
+    },
+  };
+}
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -18,47 +47,12 @@ export class GameAudio {
     comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
     this.master.connect(comp).connect(ctx.destination);
 
-    // ---- engine: a few crank cycles of a cross-plane V8, looped; playbackRate follows the revs
-    const BASE_RPM = 3000, CYCLES = 6;
-    const cycleLen = Math.round(sr * (120 / BASE_RPM));
-    const make = (harsh) => {
-      const buf = ctx.createBuffer(1, cycleLen * CYCLES, sr);
-      const d = buf.getChannelData(0), L = d.length;
-      let seed = harsh ? 17 : 29;
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      const bank = [1, 0.72, 0.9, 0.66, 0.96, 0.7, 0.86, 0.62];      // uneven pulses = the V8 burble
-      const offs = [0, 0.012, -0.008, 0.016, 0, -0.012, 0.009, -0.015];
-      for (let c = 0; c < CYCLES; c++) for (let k = 0; k < 8; k++) {
-        const start = Math.round((c + k / 8 + offs[k] / 8) * cycleLen);
-        const amp = bank[k] * (0.9 + 0.2 * rnd());
-        const f1 = (harsh ? 150 : 105) * (0.94 + 0.12 * rnd()), f2 = f1 * (harsh ? 2.9 : 2.1), tau = sr * (harsh ? 0.0048 : 0.007);
-        const n = Math.round(tau * 7);
-        for (let i = 0; i < n; i++) {
-          const t = i / sr, env = Math.exp(-i / tau) * Math.min(1, i / 6);
-          const s = Math.sin(2 * Math.PI * f1 * t) + (harsh ? 0.55 : 0.25) * Math.sin(2 * Math.PI * f2 * t + 0.6) + (harsh ? 0.28 : 0.08) * (rnd() * 2 - 1);
-          d[(start + i) % L] += amp * env * s;
-        }
-      }
-      let peak = 0; for (let i = 0; i < L; i++) peak = Math.max(peak, Math.abs(d[i]));
-      for (let i = 0; i < L; i++) d[i] /= peak;
-      return buf;
-    };
-    const loop = (buf) => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(); return s; };
-    this.engOn = loop(make(true)); this.engOff = loop(make(false));
-    this.engOnGain = ctx.createGain(); this.engOffGain = ctx.createGain();
-    this.engOnGain.gain.value = 0; this.engOffGain.gain.value = 0;
-    this.engFilter = ctx.createBiquadFilter(); this.engFilter.type = 'lowpass'; this.engFilter.frequency.value = 900; this.engFilter.Q.value = 0.7;
-    const shaper = ctx.createWaveShaper();
-    const curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = (i / 511.5) - 1; curve[i] = Math.tanh(2.2 * x); }
-    shaper.curve = curve;
-    this.engGain = ctx.createGain(); this.engGain.gain.value = 0;
-    this.engOn.connect(this.engOnGain).connect(shaper);
-    this.engOff.connect(this.engOffGain).connect(shaper);
-    shaper.connect(this.engFilter).connect(this.engGain).connect(this.master);
-    this.baseRpm = BASE_RPM;
+    // ---- engine: built asynchronously (the synthesiser is a worklet module)
+    this.engine = null;
+    createEngine(ctx, this.master).then((e) => { this.engine = e; }).catch((err) => console.warn('engine sound unavailable: ' + err));
 
     // ---- noise sources
+    const loop = (buf) => { const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.start(); return src; };
     const nbuf = ctx.createBuffer(1, sr * 2, sr);
     { const d = nbuf.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = 0.97 * b + 0.03 * w; d[i] = w * 0.6 + b * 2.4; } }
     const noise = (type, freq, q) => {
@@ -84,13 +78,7 @@ export class GameAudio {
     if (!this.ready) return;
     const t = this.ctx.currentTime, k = 0.045;
     const rpm = v.rpm, thr = v.throttle;
-    const rate = Math.max(0.2, rpm / this.baseRpm);
-    this.engOn.playbackRate.setTargetAtTime(rate, t, 0.03);
-    this.engOff.playbackRate.setTargetAtTime(rate, t, 0.03);
-    this.engOnGain.gain.setTargetAtTime(0.15 + 0.85 * thr, t, k);
-    this.engOffGain.gain.setTargetAtTime(0.75 - 0.5 * thr, t, k);
-    this.engFilter.frequency.setTargetAtTime(500 + rpm * 0.32 + thr * 2600, t, k);
-    this.engGain.gain.setTargetAtTime(active ? 0.26 + 0.2 * thr + 0.1 * (rpm / 7200) : 0.0, t, 0.08);
+    if (this.engine) this.engine.set(rpm, thr, active, t);
 
     const speed = Math.hypot(v.vel.x, v.vel.y, v.vel.z);
     const on = active ? 1 : 0;
