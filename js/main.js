@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Track, TRACKS, trackById } from './track.js';
 import { Terrain, HALF } from './terrain.js';
-import { Vehicle } from './vehicle.js';
+import { Vehicle, SPEC } from './vehicle.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
 import { setupSky } from './sky.js';
@@ -109,20 +109,54 @@ hud.setLoading(0.98, 'Warming up the engine'); await tick();
 const vehicle = new Vehicle(terrain);
 vehicle.colliders = scenery.colliders;
 const truck = createTruck({ night: lightDef.night });
-let beam = null, headlightsOn = true;
-function setHeadlights(on) {
-  headlightsOn = on;
-  truck.setHeadlights(on);
-  // dimmed to nothing rather than removed: taking a light out of the scene would recompile every shader
-  if (beam) beam.intensity = on ? lightDef.headlights.intensity : 0;
+// headlights: 0 off, 1 low, 2 high, 3 full (with the roof bar). H steps through them.
+const HEADLIGHT_NAMES = ['OFF', 'LOW', 'HIGH', 'FULL'];
+let beam = null, headlightLevel = 2;
+function setHeadlights(level) {
+  headlightLevel = level;
+  truck.setHeadlights(level);
+  if (!beam) return;
+  const L = lightDef.headlights.levels[level];
+  // "off" dims the beam to nothing rather than removing it: taking a light out of the scene would recompile every shader
+  beam.intensity = L ? L.intensity : 0;
+  if (L) { beam.distance = L.distance; beam.angle = L.angle; beam.target.position.set(0, L.aim[0], L.aim[1]); }
 }
 if (lightDef.headlights) {
   // one wide spot from the roof bar, aimed at the ground some way ahead; it rides with the truck
   const h = lightDef.headlights;
-  beam = new THREE.SpotLight(new THREE.Color().fromArray(h.color), h.intensity, h.distance, h.angle, h.penumbra, h.decay);
+  beam = new THREE.SpotLight(new THREE.Color().fromArray(h.color), 0, 100, 0.5, h.penumbra, h.decay);
   beam.position.set(0, 1.2, 0.9);
-  beam.target.position.set(0, -0.2, 30);
   truck.group.add(beam, beam.target);
+  setHeadlights(headlightLevel);
+}
+
+// At night the tail lamps throw a red pool on the ground behind the truck, stronger under braking.
+// It is a flat additive patch laid on the terrain (a real light would cost every pixel on screen).
+let rearGlow = null, rearGlowLevel = 0;
+if (lightDef.night) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g2 = c.getContext('2d'), grad = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(255,255,255,0.45)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g2.fillStyle = grad; g2.fillRect(0, 0, 64, 64);
+  rearGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(c), color: 0xff2408, blending: THREE.AdditiveBlending, transparent: true, opacity: 0,
+    depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }));
+  rearGlow.renderOrder = 4;
+  scene.add(rearGlow);
+}
+const _gn = { x: 0, y: 1, z: 0 }, _gup = new THREE.Vector3(0, 1, 0), _gv = new THREE.Vector3();
+function updateRearGlow(dt) {
+  const fx = vehicle.R[2], fz = vehicle.R[8], fl = Math.hypot(fx, fz) || 1;
+  const x = vehicle.pos.x - (fx / fl) * 4.4, z = vehicle.pos.z - (fz / fl) * 4.4, y = terrain.heightAt(x, z);
+  const n = terrain.normalAt(x, z, _gn);
+  rearGlow.position.set(x, y + 0.06, z);
+  rearGlow.quaternion.setFromUnitVectors(_gup, _gv.set(n.x, n.y, n.z));
+  rearGlowLevel += ((vehicle.brake > 0.05 ? 1 : 0) - rearGlowLevel) * Math.min(1, 12 * dt);
+  // fades as the tail lifts away from the ground (jumps, crests)
+  const near = Math.max(0, 1 - Math.max(0, vehicle.pos.y - SPEC.cgHeight - y - 0.4) / 2.5) * Math.max(0, vehicle.upY);
+  rearGlow.material.opacity = (0.2 + 0.55 * rearGlowLevel) * near;
+  rearGlow.scale.setScalar(5.5 + 2.5 * rearGlowLevel);
 }
 scene.add(truck.group);
 const ghostTruck = createTruck({ ghost: true, materials: truck.materials });
@@ -252,7 +286,7 @@ hud.onAction = (act) => {
 function handleKeys() {
   if (input.hit('KeyM')) { audio.start(); audio.setMuted(!audio.muted); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
   if (input.hit('KeyF')) perf.toggle();
-  if (input.hit('KeyH')) { setHeadlights(!headlightsOn); hud.message(headlightsOn ? 'HEADLIGHTS ON' : 'HEADLIGHTS OFF', '', 0.8, 'small'); }
+  if (input.hit('KeyH')) { setHeadlights((headlightLevel + 1) % 4); hud.message('HEADLIGHTS ' + HEADLIGHT_NAMES[headlightLevel], '', 0.8, 'small'); }
   if (mode === 'menu') {
     if (input.hit('Enter', 'NumpadEnter')) startRace();
     if (input.hit('KeyT')) selectTrack(TRACKS[(TRACKS.indexOf(trackDef) + 1) % TRACKS.length].id);
@@ -370,6 +404,7 @@ function frame(now) {
   } else input.update(dt);
 
   truck.update(vehicle, mode === 'paused' || DEBUG.freeze ? 0 : dt * timeScale);
+  if (rearGlow) updateRearGlow(dt);
   // the truck dims when it drives into a mesa's baked shadow
   {
     const vis = terrain.sunVisAt(vehicle.pos.x, vehicle.pos.z);

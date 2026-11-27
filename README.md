@@ -45,7 +45,7 @@ network access, accounts or external services are needed.
 | View the truck's front (hold) | `B`, or `Q` + `E` | Right stick, fully over |
 | Pause             | `P` / `Esc`         | Back         |
 | Mute              | `M`                 |              |
-| Headlights on/off | `H`                 | LB           |
+| Headlights: off / low / high / full | `H` | LB      |
 | FPS counter + plot| `F`                 |              |
 | Suspension gauges | `G`                 |              |
 | Slow motion (Proving Ground) | `X`      |              |

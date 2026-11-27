@@ -17,7 +17,7 @@ const CONTROLS_HTML = `
     <div><kbd data-code="KeyQ">Q</kbd><kbd data-code="KeyE">E</kbd><kbd>B</kbd><span>Hold: view sides / front</span></div>
     <div><kbd>P</kbd><span>Pause</span></div>
     <div><kbd>M</kbd><span>Mute</span></div>
-    <div><kbd>H</kbd><span>Headlights</span></div>
+    <div><kbd>H</kbd><span>Headlights: off / low / high / full</span></div>
     <div><kbd>F</kbd><span>FPS graph</span></div>
     <div><kbd>G</kbd><span>Suspension gauges</span></div>
     <div><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>

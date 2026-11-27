@@ -632,8 +632,10 @@ function buildBody(mats) {
   for (const s of [1, -1]) blackParts.push(boxGeo(0.02, 0.36, 0.3, s * 0.93, -0.12, -2.25));     // mud flaps
   group.add(new THREE.Mesh(mergeGeometries(blackParts), mats.black));
 
+  const barLamps = [];
+  for (let i = 0; i < 8; i++) barLamps.push(boxGeo(0.118, 0.05, 0.012, -0.47 + i * 0.134, ROOF_Y + 0.075, ROOF_F + 0.008));   // roof LEDs
+  group.add(new THREE.Mesh(mergeGeometries(barLamps), mats.lampBar));
   const lamps = [];
-  for (let i = 0; i < 8; i++) lamps.push(boxGeo(0.118, 0.05, 0.012, -0.47 + i * 0.134, ROOF_Y + 0.075, ROOF_F + 0.008));   // roof LEDs
   for (const x of [-0.36, -0.12, 0.12, 0.36]) {
     const c = new THREE.CylinderGeometry(0.075, 0.075, 0.03, 16); c.rotateX(Math.PI / 2); c.translate(x, 0.09, 2.735);
     lamps.push(c);
@@ -805,7 +807,7 @@ function buildWheel(geos, mats) {
 // ---------------------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------------------
-const TAIL_GLOW = 0.75, BRAKE_GLOW = 4.2;        // stop-lamp emissive: running / braking
+const TAIL_GLOW = 0.75, BRAKE_GLOW = 4.2;        // stop-lamp emissive by day: running / braking (stronger at night)
 
 // Whip antenna with a safety pennant, on the roof behind the driver. A thin fibreglass rod: it
 // is drawn bent by `uBend` (how far the tip is pushed sideways / back, metres), which createTruck
@@ -890,6 +892,7 @@ export function createMaterials() {
     alu: new THREE.MeshStandardMaterial({ color: 0xb9bbbd, roughness: 0.38, metalness: 0.9 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.7, metalness: 0.1 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfafcff, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.2, map: lensTex.map, emissiveMap: lensTex.glow }),
+    lampBar: new THREE.MeshStandardMaterial({ color: 0xfafcff, emissive: 0xffffff, emissiveIntensity: 0.03, roughness: 0.2, map: lensTex.map, emissiveMap: lensTex.glow }),
     tailgate: new THREE.MeshPhysicalMaterial({ map: makeTailgateTexture(), ...paint }),
     // lenses: clear-coated plastic over an LED pattern; update() drives the intensities
     lensRed: new THREE.MeshPhysicalMaterial({ color: 0xc41a16, emissive: 0xff1608, emissiveIntensity: TAIL_GLOW, ...lensLook }),
@@ -938,7 +941,7 @@ export function createTruck(opts = {}) {
     const glowTex = makeGlowTexture();
     const halo = (x, y, z, color, size, opacity) => {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity, fog: false }));
-      sp.position.set(x, y, z); sp.scale.setScalar(size); sp.userData.size = size;
+      sp.position.set(x, y, z); sp.scale.setScalar(size); sp.userData.size = size; sp.userData.opacity = opacity;
       root.add(sp);
       return sp;
     };
@@ -953,11 +956,15 @@ export function createTruck(opts = {}) {
       // lamps blazing: bumper lights and the roof bar
       for (const x of [-0.36, -0.12, 0.12, 0.36]) halos.front.push(halo(x, 0.09, 2.8, 0xfff2dc, 0.75, 0.8));
       const bar = halo(0, ROOF_Y + 0.075, ROOF_F + 0.07, 0xfff2dc, 1, 0.75);
-      bar.scale.set(2.3, 0.7, 1);
+      bar.scale.set(2.3, 0.7, 1); bar.userData.bar = true;
       halos.front.push(bar);
     }
   }
   let brakeLevel = 0, reverseLevel = 0;
+  // In the dark the rear lamps have to carry on their own: brighter lenses and bigger halos
+  const REAR = opts.night
+    ? { tail: 2.4, brake: 8, haloBase: 0.5, haloBrake: 0.5, haloGrow: 0.9, haloSize: 1.5 }
+    : { tail: TAIL_GLOW, brake: BRAKE_GLOW, haloBase: 0.14, haloBrake: 0.76, haloGrow: 0.7, haloSize: 1 };
   // whip antenna: a damped spring pushed by the truck's accelerations and by the wind
   const whip = buildWhip();
   addSunVisibility(whip.material);
@@ -989,12 +996,18 @@ export function createTruck(opts = {}) {
     whip.uniforms.uFlutter.value = Math.min(1, 0.08 + sp / 22);
   }
   // front lamps and roof bar (the light they throw on the ground is main.js's business)
+  // level: 0 off, 1 low (bumper lamps, dimmed), 2 high (bumper lamps), 3 full (plus the roof bar)
   const LAMP_ON = opts.night ? 5 : 2.2;
-  function setHeadlights(on) {
-    mats.lamp.emissiveIntensity = on ? LAMP_ON : 0.03;
-    for (const h of halos.front) h.visible = on;
+  function setHeadlights(level) {
+    mats.lamp.emissiveIntensity = level === 0 ? 0.03 : level === 1 ? LAMP_ON * 0.45 : LAMP_ON;
+    mats.lampBar.emissiveIntensity = level === 3 ? LAMP_ON * 1.2 : 0.03;
+    for (const h of halos.front) {
+      h.visible = h.userData.bar ? level === 3 : level > 0;
+      h.material.opacity = level === 1 ? 0.4 : h.userData.opacity;
+    }
+    if (opts.night) mats.lensRed.emissiveIntensity = REAR.tail;
   }
-  if (!opts.ghost) setHeadlights(true);
+  if (!opts.ghost) setHeadlights(2);
 
   // spare tyres in the bed
   const wgeo = buildWheelGeometries();
@@ -1133,11 +1146,11 @@ export function createTruck(opts = {}) {
       if (!opts.ghost && dt > 0) updateWhip(vehicle, Math.min(dt, 0.05));
       // lamps switch at once; the halos ease in and out
       const braking = vehicle.brake > 0.05, reversing = vehicle.gear < 0;
-      mats.lensRed.emissiveIntensity = braking ? BRAKE_GLOW : TAIL_GLOW;
+      mats.lensRed.emissiveIntensity = braking ? REAR.brake : REAR.tail;
       mats.lensWhite.emissiveIntensity = reversing ? 3.4 : 0.05;
       brakeLevel += ((braking ? 1 : 0) - brakeLevel) * 0.4;
       reverseLevel += ((reversing ? 1 : 0) - reverseLevel) * 0.4;
-      for (const h of halos.brake) { h.material.opacity = 0.14 + 0.76 * brakeLevel; h.scale.setScalar(h.userData.size * (1 + 0.7 * brakeLevel)); }
+      for (const h of halos.brake) { h.material.opacity = REAR.haloBase + REAR.haloBrake * brakeLevel; h.scale.setScalar(h.userData.size * REAR.haloSize * (1 + REAR.haloGrow * brakeLevel)); }
       for (const h of halos.reverse) h.material.opacity = 0.6 * reverseLevel;
     }
   }

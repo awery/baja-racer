@@ -79,7 +79,17 @@ export const LIGHTING = {
     glare: { color: [0.7, 0.82, 1.0], size: 0.22, strength: 0.35 },
     grade: { saturation: 0.92, contrast: 0.22, shadows: [0.88, 0.96, 1.16], highlights: [1.0, 1.0, 1.0] },
     // spot light carried by the truck (candela; falls off as 1 / distance^decay, gone by `distance`)
-    headlights: { color: [1.0, 0.95, 0.86], intensity: 200, distance: 230, angle: 0.55, penumbra: 1, decay: 1.2 },
+    // levels: off, low (dipped, short), high, full (roof bar too: wider and further). `aim` is the point the
+    // beam is centred on, as [height relative to the truck's centre, metres ahead].
+    headlights: {
+      color: [1.0, 0.95, 0.86], penumbra: 1, decay: 1.2,
+      levels: [
+        null,
+        { intensity: 42, distance: 110, angle: 0.5, aim: [-0.8, 18] },
+        { intensity: 200, distance: 230, angle: 0.55, aim: [-0.2, 30] },
+        { intensity: 340, distance: 320, angle: 0.74, aim: [-0.1, 34] },
+      ],
+    },
     floodlight: { color: [1.0, 0.92, 0.78], intensity: 32, distance: 85, decay: 1.4 },
   },
 };
