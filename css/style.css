@@ -10,6 +10,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 
 /* ---------- in-race HUD ---------- */
 .hud { position: absolute; inset: 0; font-variant-numeric: tabular-nums; }
+.hud > *, .card { zoom: var(--ui-scale, 1); }
 .panel { position: absolute; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px; padding: 10px 14px; }
 .panel.tl { top: 18px; left: 18px; min-width: 190px; border-left: 4px solid var(--accent); }
 .panel.tl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; font-size: 19px; line-height: 1.35; }

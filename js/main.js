@@ -39,6 +39,7 @@ renderer.toneMappingExposure = 1.0;
 let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 const maxPixelRatio = pixelRatio;
 function resize() {
+  document.documentElement.style.setProperty('--ui-scale', Math.min(1.7, Math.max(0.7, Math.min(window.innerHeight / 760, window.innerWidth / 1180))).toFixed(3));
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -229,7 +230,8 @@ function safety() {
 // loop
 // ---------------------------------------------------------------------------------------
 let last = performance.now(), acc = 0;
-let ftAvg = 16, ftTimer = 0;
+let ftAvg = 16, ftTimer = 0, resHold = 0;
+const MIN_PIXEL_RATIO = 0.55;
 const camFocus = new THREE.Vector3();
 
 function debugCamera() {
@@ -297,11 +299,14 @@ function frame(now) {
   input.endFrame();
 
   // dynamic resolution: keep the frame rate up on slower GPUs
-  ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt;
-  if (ftTimer > 2.5 && document.hasFocus()) {
+  ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt; resHold -= rawDt;
+  if (ftTimer > 2 && document.hasFocus() && mode !== 'paused') {
     ftTimer = 0;
-    if (ftAvg > 24 && pixelRatio > 0.6) { pixelRatio = Math.max(0.6, pixelRatio * 0.85); resize(); }
-    else if (ftAvg < 13 && pixelRatio < maxPixelRatio) { pixelRatio = Math.min(maxPixelRatio, pixelRatio * 1.1); resize(); }
+    if (ftAvg > 19.5 && pixelRatio > MIN_PIXEL_RATIO) {
+      pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio * (ftAvg > 26 ? 0.8 : 0.9)); resHold = 25; resize();
+    } else if (ftAvg < 17.2 && pixelRatio < maxPixelRatio && resHold <= 0) {
+      pixelRatio = Math.min(maxPixelRatio, pixelRatio * 1.06); resHold = 6; resize();
+    }
   }
   window.__frames = (window.__frames || 0) + 1;
 }

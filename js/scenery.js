@@ -463,7 +463,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
   // checkpoint flags
   const flagPole = new THREE.CylinderGeometry(0.03, 0.04, 5.2, 6).translate(0, 2.6, 0);
   const flagShape = new THREE.Shape();
-  flagShape.moveTo(0, 0); flagShape.lineTo(0.75, 0.3); flagShape.quadraticCurveTo(0.9, 2.2, 0.1, 3.9); flagShape.lineTo(0, 3.9); flagShape.closePath();
+  flagShape.moveTo(0, 0); flagShape.lineTo(0.95, 0.3); flagShape.quadraticCurveTo(1.15, 2.2, 0.12, 3.9); flagShape.lineTo(0, 3.9); flagShape.closePath();
   const flagGeo = new THREE.ShapeGeometry(flagShape, 8).translate(0.03, 1.2, 0);
   const flagMat = lambert({ color: 0xff6a12, side: THREE.DoubleSide }, { upNormal: true });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5, metalness: 0.4 });
@@ -474,7 +474,8 @@ export function createScenery(terrain, track, tex, checkpoints) {
       headingQuat(q);
       const pole = new THREE.Mesh(flagPole, poleMat), flag = new THREE.Mesh(flagGeo, flagMat);
       for (const m of [pole, flag]) { m.position.copy(P); m.quaternion.copy(q); m.castShadow = true; group.add(m); }
-      flag.rotateY(side > 0 ? Math.PI / 2 + 0.3 : Math.PI / 2 - 0.3);
+      // the banner hangs from the pole towards the track, facing oncoming traffic
+      flag.rotateY(side > 0 ? Math.PI - 0.25 : 0.25);
       colliders.add({ x: P.x, z: P.z, r: 0.12, top: P.y + 5 });
     }
   }
