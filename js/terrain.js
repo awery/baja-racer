@@ -10,6 +10,8 @@ export const N = 2048;
 export const CELL = 0.75;
 export const HALF = (N * CELL) / 2;       // 768 m
 export const LAT_RANGE = 24;              // metres encoded in info.b
+export const LN = 1024;                   // baked light map resolution (sun visibility + ambient occlusion)
+export const LCELL = (N * CELL) / LN;
 
 const COARSE = 8;                          // coarse grid = every 8 fine cells (6 m)
 const DF_CELL = 3;                         // distance-field cell (m)
@@ -32,6 +34,7 @@ export class Terrain {
     this.nC = new Noise2D(seed + 202);
     this.height = new Float32Array(N * N);
     this.info = new Uint8Array(N * N * 4);
+    this.light = new Uint8Array(LN * LN * 2).fill(255);     // r = sun visibility, g = ambient occlusion
     this.minH = 0; this.maxH = 0;
     this.playaLevel = 0;
   }
@@ -300,6 +303,69 @@ export class Terrain {
     // 7. final centreline heights
     for (let i = 0; i < cnt; i++) track.py[i] = this.heightAt(track.px[i], track.pz[i]);
     await onProgress(0.9, 'Planting cacti');
+  }
+
+  // ---- baked lighting ---------------------------------------------------------------
+  // Sun visibility (terrain shadowing itself: mesas, ridges) and a broad ambient-occlusion term,
+  // computed once per course and time of day. sunDir = [x, y, z] pointing towards the sun.
+  async bakeLight(sunDir, onProgress = async () => {}) {
+    const H = this.height, L = this.light;
+    const hl = Math.hypot(sunDir[0], sunDir[2]) || 1;
+    const sx = sunDir[0] / hl, sz = sunDir[2] / hl, slope = sunDir[1] / hl;
+    const maxH = this.maxH, PEN = 0.014;
+    const inv = 1 / CELL, lim = N - 1;
+    const R = [2.2, 5.5, 12, 26];
+    const dirs = [];
+    for (let k = 0; k < 8; k++) dirs.push([Math.cos((k / 8) * Math.PI * 2 + 0.2), Math.sin((k / 8) * Math.PI * 2 + 0.2)]);
+    let nextYield = 0;
+    for (let j = 0; j < LN; j++) {
+      if (j >= nextYield) { nextYield += 128; await onProgress(j / LN); }
+      const z = -HALF + (j + 0.5) * LCELL, fz = (z + HALF) * inv;
+      for (let i = 0; i < LN; i++) {
+        const x = -HALF + (i + 0.5) * LCELL, fx = (x + HALF) * inv;
+        const h0 = H[Math.min(lim, fz | 0) * N + Math.min(lim, fx | 0)];
+        // --- march towards the sun
+        let minMargin = 1, t = 2.4;
+        const hr = h0 + 0.35;
+        for (;;) {
+          const rh = hr + slope * t;
+          if (rh > maxH) break;
+          const px = fx + sx * t * inv, pz = fz + sz * t * inv;
+          if (px < 0 || pz < 0 || px > lim || pz > lim) break;
+          const m = (rh - H[(pz | 0) * N + (px | 0)]) / t;
+          if (m < minMargin) { minMargin = m; if (m < -PEN) break; }
+          t += t < 30 ? 2.2 : t * 0.07;
+        }
+        const vis = smoothstep(-PEN, PEN, minMargin);
+        // --- ambient occlusion: how much higher ground rises around this point
+        let occ = 0;
+        for (let k = 0; k < 8; k++) {
+          const dx = dirs[k][0], dz = dirs[k][1];
+          let best = 0;
+          for (let r = 0; r < 4; r++) {
+            const px = fx + dx * R[r] * inv, pz = fz + dz * R[r] * inv;
+            if (px < 0 || pz < 0 || px > lim || pz > lim) continue;
+            const s = (H[(pz | 0) * N + (px | 0)] - h0) / R[r];
+            if (s > best) best = s;
+          }
+          occ += best / Math.sqrt(1 + best * best);
+        }
+        const ao = 1 - Math.min(0.75, (occ / 8) * 1.15);
+        const o = (j * LN + i) * 2;
+        L[o] = Math.round(vis * 255); L[o + 1] = Math.round(ao * 255);
+      }
+    }
+  }
+
+  // Baked sun visibility at a point (0 = in terrain shadow, 1 = sunlit)
+  sunVisAt(x, z) {
+    let fx = (x + HALF) / LCELL - 0.5, fz = (z + HALF) / LCELL - 0.5;
+    if (fx < 0) fx = 0; else if (fx > LN - 1.001) fx = LN - 1.001;
+    if (fz < 0) fz = 0; else if (fz > LN - 1.001) fz = LN - 1.001;
+    const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
+    const L = this.light, o = (iz * LN + ix) * 2;
+    const a = L[o], b = L[o + 2], c = L[o + LN * 2], d = L[o + LN * 2 + 2];
+    return (a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz) / 255;
   }
 
   // ---- queries ---------------------------------------------------------------------

@@ -3,10 +3,10 @@
 //    the GPU from the height texture, shaded per pixel from the normal/info texture.
 //  - Far field: a static low-resolution mesh of the surrounding mountains.
 import * as THREE from 'three';
-import { N, CELL, HALF, LAT_RANGE } from './terrain.js';
+import { N, CELL, HALF, LAT_RANGE, LN } from './terrain.js';
 import { TRACK_HALF_WIDTH } from './track.js';
 import { Noise2D } from './noise.js';
-import { addSkyAmbient } from './lighting.js';
+import { addSkyAmbient, lightUniforms } from './lighting.js';
 
 const GRID = 128;      // cells per side in each clipmap level
 const LEVELS = 6;
@@ -167,7 +167,7 @@ function terrainMaterial(uniforms, far) {
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);');
   };
   mat.customProgramCacheKey = () => (far ? 'terrain-far' : 'terrain-near');
-  return addSkyAmbient(mat);
+  return addSkyAmbient(mat, { noLightMap: far });
 }
 
 export function createTerrainMesh(terrain, tex, renderer) {
@@ -183,6 +183,14 @@ export function createTerrainMesh(terrain, tex, renderer) {
   infoTex.generateMipmaps = true;
   infoTex.anisotropy = maxAniso;
   infoTex.needsUpdate = true;
+
+  // baked sun visibility + ambient occlusion (see Terrain.bakeLight)
+  const lightTex = new THREE.DataTexture(terrain.light, LN, LN, THREE.RGFormat, THREE.UnsignedByteType);
+  lightTex.minFilter = THREE.LinearMipmapLinearFilter;
+  lightTex.magFilter = THREE.LinearFilter;
+  lightTex.generateMipmaps = true;
+  lightTex.needsUpdate = true;
+  lightUniforms.uLightTex.value = lightTex;
 
   const origins = [];
   for (let i = 0; i < LEVELS; i++) origins.push(new THREE.Vector2());

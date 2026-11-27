@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPEC } from './vehicle.js';
+import { addSunVisibility } from './lighting.js';
 
 const Z_MIN = -2.7, Z_MAX = 2.7, Y_MIN = -0.45, Y_MAX = 1.11, X_MAX = 1.1;
 const NUMBER = '27';
@@ -591,7 +592,7 @@ function buildWheel(geos, mats) {
 export function createMaterials() {
   const side = makeSideTexture(), top = makeTopTexture();
   const paint = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 };
-  return {
+  const mats = {
     paintSide: new THREE.MeshPhysicalMaterial({ map: side, ...paint, side: THREE.DoubleSide }),
     paintTop: new THREE.MeshPhysicalMaterial({ map: top, ...paint }),
     glass: new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, color: 0x0b0f14, roughness: 0.06, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 }),
@@ -610,6 +611,8 @@ export function createMaterials() {
     shockBody: new THREE.MeshStandardMaterial({ color: 0x1e4fae, roughness: 0.3, metalness: 0.8 }),
     spring: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45, metalness: 0.3 }),
   };
+  for (const m of Object.values(mats)) addSunVisibility(m);
+  return mats;
 }
 
 function springGeo(turns = 9, radius = 0.062, wire = 0.011) {

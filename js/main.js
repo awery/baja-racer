@@ -6,6 +6,8 @@ import { Vehicle } from './vehicle.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
 import { setupSky } from './sky.js';
+import { LIGHTING, lightingById } from './presets.js';
+import { lightUniforms, installGrading } from './lighting.js';
 import { createTruck } from './truckModel.js';
 import { createScenery } from './scenery.js';
 import { Dust } from './particles.js';
@@ -35,8 +37,6 @@ try {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
 let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 const maxPixelRatio = pixelRatio;
 function resize() {
@@ -61,7 +61,11 @@ const trackList = TRACKS.map((def) => ({
   length: def === trackDef ? track.length : new Track(def).length,
   best: bestLapFor(def.id),
 }));
-const hud = new Hud(document.getElementById('ui'), track, trackList);
+// time of day: ?light=<id> wins, otherwise the one used last time
+const lightDef = lightingById(params.get('light') || stored('bajadust.light'));
+installGrading(renderer, lightDef.grade, lightDef.exposure);
+const lightList = Object.values(LIGHTING).map((l) => ({ id: l.id, name: l.name, sel: l === lightDef }));
+const hud = new Hud(document.getElementById('ui'), track, trackList, lightList);
 const perf = new PerfMeter(document.getElementById('ui'));
 if (params.has('fps') || stored('bajadust.fps') === '1') perf.setVisible(true);
 hud.show('loading');
@@ -85,14 +89,15 @@ async function loadTextures() {
 // world
 // ---------------------------------------------------------------------------------------
 const terrain = new Terrain(track);
-const assets = Promise.all([loadTextures(), setupSky(scene, renderer)]);
-await terrain.generate(async (f, text) => { hud.setLoading(f, text); await tick(); });
+const assets = Promise.all([loadTextures(), setupSky(scene, renderer, lightDef)]);
+await terrain.generate(async (f, text) => { hud.setLoading(f * 0.9, text); await tick(); });
+await terrain.bakeLight(lightDef.sunDir, async (f) => { hud.setLoading(0.81 + 0.1 * f, 'Casting shadows'); await tick(); });
 const [tex, sky] = await assets;
 const race = new Race(track);
 const terrainView = createTerrainMesh(terrain, tex, renderer);
 scene.add(terrainView.mesh, terrainView.farMesh);
 hud.setLoading(0.93, 'Planting cacti'); await tick();
-const scenery = createScenery(terrain, track, tex, race.cpS);
+const scenery = createScenery(terrain, track, tex, race.cpS, sky);
 scene.add(scenery.group);
 hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
@@ -104,6 +109,10 @@ const ghostTruck = createTruck({ ghost: true, materials: truck.materials });
 ghostTruck.group.visible = false;
 scene.add(ghostTruck.group);
 const dust = new Dust(scene);
+dust.sunVis = (x, z) => terrain.sunVisAt(x, z);
+dust.material.uniforms.uColor.value.fromArray(lightDef.dustLit);
+dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustLit).lerp(new THREE.Color(0.9, 0.86, 0.78), 0.55);
+dust.material.uniforms.uColorShade.value.fromArray(lightDef.dustShade);
 const tyreTracks = new TyreTracks(scene, terrain);
 const chase = new ChaseCamera(camera, terrain);
 const input = new Input();
@@ -166,8 +175,19 @@ function selectTrack(id) {
   location.assign(url);
 }
 
+// Same for the time of day: sky, baked shadows and colours are all rebuilt
+function selectLighting(id) {
+  if (id === lightDef.id) return;
+  try { localStorage.setItem('bajadust.light', id); } catch { /* ignore */ }
+  hud.show('loading'); hud.setLoading(0, LIGHTING[id].name);
+  const url = new URL(location.href);
+  url.searchParams.set('light', id);
+  location.assign(url);
+}
+
 hud.onAction = (act) => {
   if (act.startsWith('track:')) selectTrack(act.slice(6));
+  else if (act.startsWith('light:')) selectLighting(act.slice(6));
   else if (act === 'start' || act === 'restart') startRace();
   else if (act === 'resume') { mode = 'race'; hud.show(null); }
   else if (act === 'menu') toMenu();
@@ -180,6 +200,7 @@ function handleKeys() {
   if (mode === 'menu') {
     if (input.hit('Enter', 'NumpadEnter')) startRace();
     if (input.hit('KeyT')) selectTrack(TRACKS[(TRACKS.indexOf(trackDef) + 1) % TRACKS.length].id);
+    if (input.hit('KeyL')) { const ids = Object.keys(LIGHTING); selectLighting(ids[(ids.indexOf(lightDef.id) + 1) % ids.length]); }
   } else if (mode === 'race') {
     if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
     if (input.hit('KeyR') && race.state === 'racing') resetToTrack();
@@ -285,6 +306,12 @@ function frame(now) {
   } else input.update(dt);
 
   truck.update(vehicle);
+  // the truck dims when it drives into a mesa's baked shadow
+  {
+    const vis = terrain.sunVisAt(vehicle.pos.x, vehicle.pos.z);
+    lightUniforms.uSunVis.value += (vis - lightUniforms.uSunVis.value) * Math.min(1, 10 * dt);
+    scene.environmentIntensity = lightDef.envIntensity * (0.62 + 0.38 * lightUniforms.uSunVis.value);
+  }
 
   // ghost of the best lap
   ghostVisible = mode === 'race' && race.state === 'racing' && race.ghostPose(race.lapTime, ghostPose);
@@ -314,8 +341,8 @@ function frame(now) {
   terrainView.update(camera.position);
   // centre the shadow map a little ahead of the truck, in the direction the camera looks
   camera.getWorldDirection(camFocus);
-  camFocus.y = 0; camFocus.normalize().multiplyScalar(26).add(truck.group.position);
-  sky.update(camFocus);
+  camFocus.y = 0; camFocus.normalize().multiplyScalar(lightDef.shadowRange * 0.55).add(truck.group.position);
+  sky.update(camFocus, camera);
 
   if (mode !== 'menu' && !DEBUG.nohud) hud.update(dt, vehicle, race, ghostVisible ? ghostPose : null);
   audio.update(vehicle, mode === 'race' || mode === 'finished');

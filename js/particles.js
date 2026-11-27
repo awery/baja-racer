@@ -35,7 +35,7 @@ export class Dust {
     g.index = quad.index;
     g.setAttribute('position', quad.attributes.position);
     g.setAttribute('uv', quad.attributes.uv);
-    this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+    this.aPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);          // xyz + sunlit amount
     this.aData = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);   // size, rotation, alpha, tint
     this.aPos.setUsage(THREE.DynamicDrawUsage); this.aData.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aPos', this.aPos);
@@ -48,29 +48,30 @@ export class Dust {
         uMap: { value: null },
         uColor: { value: new THREE.Color(0.74, 0.62, 0.47) },
         uColorPale: { value: new THREE.Color(0.86, 0.8, 0.7) },
+        uColorShade: { value: new THREE.Color(0.42, 0.42, 0.44) },
       }]),
       vertexShader: /* glsl */`
-        attribute vec3 aPos; attribute vec4 aData;
-        varying vec2 vUv; varying float vAlpha; varying float vTint;
+        attribute vec4 aPos; attribute vec4 aData;
+        varying vec2 vUv; varying float vAlpha; varying float vTint; varying float vLit;
         #include <fog_pars_vertex>
         void main() {
-          vUv = uv; vAlpha = aData.z; vTint = aData.w;
+          vUv = uv; vAlpha = aData.z; vTint = aData.w; vLit = aPos.w;
           float c = cos(aData.y), s = sin(aData.y);
           vec2 corner = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aData.x;
-          vec4 mvPosition = viewMatrix * vec4(aPos, 1.0);
+          vec4 mvPosition = viewMatrix * vec4(aPos.xyz, 1.0);
           mvPosition.xy += corner;
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D uMap; uniform vec3 uColor; uniform vec3 uColorPale;
-        varying vec2 vUv; varying float vAlpha; varying float vTint;
+        uniform sampler2D uMap; uniform vec3 uColor; uniform vec3 uColorPale; uniform vec3 uColorShade;
+        varying vec2 vUv; varying float vAlpha; varying float vTint; varying float vLit;
         #include <fog_pars_fragment>
         void main() {
           float a = texture2D(uMap, vUv).a * vAlpha;
           if (a < 0.004) discard;
           // slightly brighter towards the top of each puff
-          vec3 col = mix(uColor, uColorPale, vTint) * (0.86 + 0.24 * vUv.y);
+          vec3 col = mix(uColorShade, mix(uColor, uColorPale, vTint), vLit) * (0.86 + 0.24 * vUv.y);
           gl_FragColor = vec4(col, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -90,7 +91,8 @@ export class Dust {
     this.age = new Float32Array(MAX); this.life = new Float32Array(MAX);
     this.s0 = new Float32Array(MAX); this.s1 = new Float32Array(MAX);
     this.rot = new Float32Array(MAX); this.spin = new Float32Array(MAX);
-    this.a0 = new Float32Array(MAX); this.tint = new Float32Array(MAX);
+    this.a0 = new Float32Array(MAX); this.tint = new Float32Array(MAX); this.lit = new Float32Array(MAX);
+    this.sunVis = null;            // optional (x, z) => 0..1, set by the game
     this.acc = [0, 0, 0, 0];
   }
 
@@ -105,6 +107,7 @@ export class Dust {
     this.age[i] = 0; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1;
     this.rot[i] = Math.random() * 6.28; this.spin[i] = (Math.random() - 0.5) * 0.9;
     this.a0[i] = alpha; this.tint[i] = tint;
+    this.lit[i] = this.sunVis ? this.sunVis(x, z) : 1;
   }
 
   // Emit from the truck's wheels
@@ -150,7 +153,7 @@ export class Dust {
       if (this.age[i] >= this.life[i]) {
         // swap-remove
         n--;
-        for (const arr of [this.px, this.py, this.pz, this.vx, this.vy, this.vz, this.age, this.life, this.s0, this.s1, this.rot, this.spin, this.a0, this.tint]) arr[i] = arr[n];
+        for (const arr of [this.px, this.py, this.pz, this.vx, this.vy, this.vz, this.age, this.life, this.s0, this.s1, this.rot, this.spin, this.a0, this.tint, this.lit]) arr[i] = arr[n];
         i--;
         continue;
       }
@@ -162,7 +165,7 @@ export class Dust {
       const t = this.age[i] / this.life[i];
       const size = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - (1 - t) * (1 - t));
       const alpha = this.a0[i] * Math.min(1, t * 12) * (1 - t) * (1 - t);
-      pos[i * 3] = this.px[i]; pos[i * 3 + 1] = this.py[i] + size * 0.22; pos[i * 3 + 2] = this.pz[i];
+      pos[i * 4] = this.px[i]; pos[i * 4 + 1] = this.py[i] + size * 0.22; pos[i * 4 + 2] = this.pz[i]; pos[i * 4 + 3] = this.lit[i];
       data[i * 4] = size; data[i * 4 + 1] = this.rot[i]; data[i * 4 + 2] = alpha; data[i * 4 + 3] = this.tint[i];
     }
     this.n = n;

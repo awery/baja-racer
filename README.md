@@ -40,10 +40,14 @@ accounts or external services are needed.
 | Mute              | `M`                 |              |
 | FPS counter + plot| `F`                 |              |
 | Switch track (menu)| `T`                |              |
+| Time of day (menu) | `L`                |              |
 
 Race format: 3 laps against the clock from a standing start, with six checkpoints per lap. Your
 best lap on each track is stored in the browser (localStorage) and replayed as a translucent ghost
 truck.
+
+Two lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows)
+and **Midday**. Like the track, changing it reloads the page.
 
 The FPS overlay shows the frame rate, average / 1%-low / worst frame times, the current render
 resolution, draw calls and triangles, plus a rolling frame-time plot with 60 and 30 fps guide
@@ -62,18 +66,28 @@ lines. Its on/off state is remembered.
 | `js/truckModel.js`    | Procedural truck model, livery textures, articulated suspension |
 | `js/scenery.js`       | Rocks, cacti, scrub, course markers, start gantry |
 | `js/particles.js`     | Dust |
-| `js/sky.js`, `js/lighting.js` | HDRI sky, sun + shadows, cheap sky ambient |
+| `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
+| `js/sky.js`, `js/lighting.js` | HDRI sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
 | `js/chaseCamera.js`, `js/input.js`, `js/audio.js`, `js/hud.js`, `js/main.js` | Camera, input, synthesised sound, HUD/menus, game loop |
 
 `track.js`, `terrain.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` (course), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` (course), `?light=golden` / `?light=midday` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 
 To add a course, append an entry to `TRACKS` in `js/track.js`.
+
+## Lighting
+
+Shadows come from three sources that hand over to each other:
+
+- a real-time shadow map around the truck (truck, nearby scenery);
+- a light map baked at load time for the terrain shadowing itself (mesa and ridge shadows) plus a
+  broad ambient-occlusion term — the truck and dust dim when they pass through these shadows;
+- soft stand-in shadows under cacti, boulders and bushes beyond the real-time area.
 
 ## Performance
 
@@ -85,6 +99,6 @@ playable on integrated graphics. `?aa=0` turns off multisampling for a little ex
 - [three.js](https://threejs.org) r187 — MIT (see `vendor/three/LICENSE`).
 - Textures and sky from [Poly Haven](https://polyhaven.com), all CC0 (public domain):
   `gravelly_sand`, `sandy_gravel_02`, `worn_rock_natural_01`, `mud_cracked_dry_03` (1k) and the
-  HDRI `kloofendal_48d_partly_cloudy_puresky`.
+  HDRIs `kloofendal_48d_partly_cloudy_puresky` (midday) and `table_mountain_1_puresky` (golden hour).
 - Everything else (truck, terrain, scenery, sounds) is generated in code. Sponsor names on the
   truck and banners are made up.

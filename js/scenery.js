@@ -295,7 +295,87 @@ function sponsorTexture() {
 }
 
 // ---------------------------------------------------------------------------------------
-export function createScenery(terrain, track, tex, checkpoints) {
+// ---------------------------------------------------------------------------------------
+// Stand-in shadows. Real shadow mapping only covers the area around the truck; beyond it every
+// cactus, boulder and bush gets a soft dark strip laid on the ground along the sun direction.
+// The strips fade out inside the real-time shadow area so the two never double up.
+// casters: { x, z, h (height), w (half width), pole (true for tall thin things) }
+// ---------------------------------------------------------------------------------------
+function buildFakeShadows(casters, terrain, sky) {
+  const sd = sky.sunDir, hl = Math.hypot(sd.x, sd.z) || 1;
+  const dx = -sd.x / hl, dz = -sd.z / hl, cot = hl / Math.max(0.12, sd.y);
+  const px = -dz, pz = dx;
+  const P = [], U = [], A = [], I = [];
+  for (const c of casters) {
+    const len = Math.min(70, c.h * cot);
+    const start = c.pole ? 0 : -c.w;
+    const segs = Math.max(2, Math.min(12, Math.ceil((len - start) / 2.6)));
+    const base = P.length / 3;
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs, d = start + (len - start) * t;
+      const cx = c.x + dx * d, cz = c.z + dz * d;
+      const hw = c.w * (1 + 0.3 * t) + 0.012 * d;            // the penumbra widens with distance
+      const vis = terrain.sunVisAt(cx, cz);
+      for (const side of [-1, 1]) {
+        const vx = cx + px * hw * side, vz = cz + pz * hw * side;
+        P.push(vx, terrain.heightAt(vx, vz) + 0.07, vz);
+        U.push(side < 0 ? 0 : 1, t);
+        A.push(vis, c.pole ? 0 : 1);
+      }
+      if (k < segs) { const a = base + k * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(A, 2));
+  g.setIndex(I);
+  const area = sky.shadowArea;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uStrength: { value: sky.preset.fakeShadow }, uRange: { value: area.range } }]),
+    vertexShader: /* glsl */`
+      attribute vec2 aInfo;
+      uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uCenter;
+      varying vec2 vUv; varying vec2 vInfo; varying vec2 vArea;
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv; vInfo = aInfo;
+        vArea = vec2(dot(position, uRight), dot(position, uUp)) - uCenter;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uStrength; uniform float uRange;
+      varying vec2 vUv; varying vec2 vInfo; varying vec2 vArea;
+      #include <fog_pars_fragment>
+      void main() {
+        float across = smoothstep(1.0, 0.4, abs(vUv.x * 2.0 - 1.0));
+        float pole = (1.0 - 0.5 * vUv.y) * smoothstep(1.0, 0.86, vUv.y);
+        float blob = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.5, vUv.y);
+        float a = across * mix(pole, blob, vInfo.y) * vInfo.x * uStrength;
+        // hand over to the real shadow map inside its area
+        a *= smoothstep(uRange * 0.9, uRange, max(abs(vArea.x), abs(vArea.y)));
+        a *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth * 6.0);
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(0.02, 0.03, 0.06, a);
+      }`,
+    transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  // live references: sky.update() keeps these current
+  mat.uniforms.uRight = { value: area.right };
+  mat.uniforms.uUp = { value: area.up };
+  mat.uniforms.uCenter = { value: area.center };
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 3;
+  return mesh;
+}
+
+// sky: the object returned by setupSky (sun direction, shadow area, preset)
+export function createScenery(terrain, track, tex, checkpoints, sky) {
+  const casters = [];
   const group = new THREE.Group();
   group.name = 'scenery';
   const colliders = new ColliderGrid(10);
@@ -329,6 +409,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
     const tint = new THREE.Color().setHSL(0.07 + rnd() * 0.03, 0.2 + rnd() * 0.2, 0.62 + rnd() * 0.2).getHex();
     (big ? rocksBig[(rnd() * 3) | 0] : rocksSmall[(rnd() * 2) | 0]).add(x, y - sy * 0.12, z, q, sx, sy, sz, tint);
     if (size > 0.75) colliders.add({ x, z, r: Math.min(sx, sz) * 0.82, top: y + sy * 0.6 });
+    if (big) casters.push({ x, z, h: sy * 0.62, w: Math.min(sx, sz) * 0.85, pole: false });
     placed++;
   }
   [...rocksBig, ...rocksSmall].forEach((r) => r.build());
@@ -353,6 +434,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
     sags[k].add(x, y, z, q, sc, sc, sc, new THREE.Color().setHSL(0.23 + rnd() * 0.05, 0.3 + rnd() * 0.12, 0.42 + rnd() * 0.1).getHex());
     colliders.add({ x, z, r: sagGeos[k].userData.radius * sc + 0.1, top: y + sagGeos[k].userData.height * sc });
+    casters.push({ x, z, h: sagGeos[k].userData.height * sc, w: 0.36 * sc, pole: true });
     placed++;
   }
   sags.forEach((s) => s.build());
@@ -376,6 +458,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
     const l = 0.75 + rnd() * 0.35;
     bushes[(rnd() * bushes.length) | 0].add(x, terrain.heightAt(x, z) - 0.05, z, q, sc * (0.9 + rnd() * 0.5), sc, sc * (0.9 + rnd() * 0.5), new THREE.Color(l, l, l * 0.95).getHex());
+    if (sc > 0.95) casters.push({ x, z, h: 0.62 * sc, w: 0.42 * sc, pole: false });
     placed++;
   }
   bushes.forEach((b) => b.build());
@@ -466,7 +549,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
   flagShape.moveTo(0, 0); flagShape.lineTo(0.95, 0.3); flagShape.quadraticCurveTo(1.15, 2.2, 0.12, 3.9); flagShape.lineTo(0, 3.9); flagShape.closePath();
   const flagGeo = new THREE.ShapeGeometry(flagShape, 8).translate(0.03, 1.2, 0);
   const flagMat = lambert({ color: 0xff6a12, side: THREE.DoubleSide }, { upNormal: true });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5, metalness: 0.4 });
+  const poleMat = lambert({ color: 0xdedede });
   for (const cp of checkpoints) {
     if (cp === 0) continue;
     for (const side of [1, -1]) {
@@ -490,7 +573,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
     const mid = A.clone().add(B).multiplyScalar(0.5);
     const g = new THREE.Group();
     g.position.set(mid.x, 0, mid.z); g.quaternion.copy(yawQ);
-    const trussMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.35, metalness: 0.85 });
+    const trussMat = lambert({ color: 0xb8bcc2 });
     const parts = [];
     const tower = (x, y0) => {
       const h = topY - y0 + 0.4, w = 0.5;
@@ -565,6 +648,8 @@ export function createScenery(terrain, track, tex, checkpoints) {
       colliders.add({ x: P.x, z: P.z, r: 2.2, top: P.y + 3 });
     }
   }
+
+  if (sky) group.add(buildFakeShadows(casters, terrain, sky));
 
   return { group, colliders };
 }

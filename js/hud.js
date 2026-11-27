@@ -20,8 +20,9 @@ const CONTROLS_HTML = `
 
 export class Hud {
   // tracks: [{ id, name, blurb, length, best }] for the menu's course picker
-  constructor(root, track, tracks = []) {
-    this.root = root; this.track = track; this.tracks = tracks;
+  // lights: [{ id, name, sel }] for the time-of-day picker
+  constructor(root, track, tracks = [], lights = []) {
+    this.root = root; this.track = track; this.tracks = tracks; this.lights = lights;
     root.innerHTML = '';
 
     // --- loading
@@ -106,7 +107,7 @@ export class Hud {
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
         <b>${t.name}</b><span>${(t.length / 1000).toFixed(1)} km · ${t.blurb}</span>
         <i>${best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
-    }).join('') + (this.tracks.length > 1 ? '<div class="trkhint"><kbd>T</kbd> switch track</div>' : '');
+    }).join('') + `<div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
     this.recordsEl.innerHTML = race.bestLap != null
       ? `<span>Best lap <b>${formatTime(race.bestLap)}</b></span>${race.bestRace != null ? `<span>Best race <b>${formatTime(race.bestRace)}</b></span>` : ''}<a data-act="clear">clear</a>`
       : '<span>No lap set yet — your best lap will race you as a ghost.</span>';
