@@ -1,0 +1,575 @@
+// Trophy-truck physics: one rigid body, four ray-cast suspension corners, an arcade-leaning
+// tyre model and chassis contact points. DOM-free so it can be tested in node.
+//
+// Body frame: +x = left, +y = up, +z = forward. Origin at the centre of gravity.
+import { clamp, lerp, smoothstep } from './noise.js';
+
+const G = 9.81;
+
+export const SPEC = {
+  mass: 2000,
+  inertia: [4300, 3700, 1700],          // about body x (pitch), y (yaw), z (roll)
+  cgHeight: 0.95,                        // above ground at rest
+  wheelRadius: 0.5,
+  wheelWidth: 0.36,
+  wheelbase: 3.2,
+  trackWidth: 2.08,
+  // suspension corners: hardpoint (body frame), total travel, droop below ride height
+  front: { z: 1.62, x: 1.04, hy: 0.12, travel: 0.50, droop: 0.2, k: 21000, cBump: 2500, cReb: 4300, arb: 9000 },
+  rear: { z: -1.58, x: 1.04, hy: 0.16, travel: 0.68, droop: 0.27, k: 17000, cBump: 2300, cReb: 3900, arb: 4500 },
+  maxSteerLow: 0.56, maxSteerHigh: 0.12,
+  power: 440000, maxDrive: 15500, brakeForce: 30000,
+  frontDrive: 0.3,                       // share of drive torque sent to the front axle
+  dragCoef: 3.0, downforce: 1.5,
+  gearTop: [0, 17, 28, 39, 50, 63],     // m/s at the redline in each gear
+  redline: 7200, idle: 1300,
+};
+
+// Points on the body that can touch the ground (body frame)
+const BODY_POINTS = [
+  [0.82, -0.2, 2.62], [-0.82, -0.2, 2.62], [0.86, -0.38, 1.9], [-0.86, -0.38, 1.9],
+  [0.9, -0.42, 0.2], [-0.9, -0.42, 0.2], [0.86, -0.36, -1.9], [-0.86, -0.36, -1.9],
+  [0.8, -0.1, -2.62], [-0.8, -0.1, -2.62],
+  [0.68, 0.98, 0.55], [-0.68, 0.98, 0.55], [0.68, 0.98, -0.75], [-0.68, 0.98, -0.75],
+  [0.9, 0.36, 2.3], [-0.9, 0.36, 2.3], [0.9, 0.5, -2.5], [-0.9, 0.5, -2.5],
+  [1.24, -0.25, 1.62], [-1.24, -0.25, 1.62], [1.24, -0.25, -1.58], [-1.24, -0.25, -1.58],
+];
+
+// Spheres used against solid scenery (body frame z offsets, radius)
+const HULL = [[2.05, 0.95], [0.9, 1.0], [-0.4, 1.0], [-1.9, 0.95]];
+
+function makeWheel(cfg, side, front) {
+  const staticLoad = 0; // filled in below
+  return {
+    front, driven: true, side,
+    hx: cfg.x * side, hy: cfg.hy, hz: cfg.z,
+    travel: cfg.travel, k: cfg.k, cBump: cfg.cBump, cReb: cfg.cReb, f0: 0, tMax: 0, staticLoad,
+    // state
+    comp: 0, compVis: 0, contact: false, load: 0, steer: 0,
+    spin: 0, omega: 0, slipLat: 0, slipLong: 0, spinning: false, locked: false,
+    cx: 0, cy: 0, cz: 0,            // contact point (world)
+    nx: 0, ny: 1, nz: 0,            // ground normal
+    off: 0, playa: 0,               // surface under the wheel
+    fs: 0,
+  };
+}
+
+export class Vehicle {
+  constructor(terrain) {
+    this.terrain = terrain;
+    this.spec = SPEC;
+    this.pos = { x: 0, y: 0, z: 0 };
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.quat = { x: 0, y: 0, z: 0, w: 1 };
+    this.angVel = { x: 0, y: 0, z: 0 };
+    this.R = new Float64Array(9);
+    this.wheels = [
+      makeWheel(SPEC.front, 1, true), makeWheel(SPEC.front, -1, true),
+      makeWheel(SPEC.rear, 1, false), makeWheel(SPEC.rear, -1, false),
+    ];
+    // static loads, preload and geometry
+    const wb = SPEC.front.z - SPEC.rear.z;
+    const frontShare = -SPEC.rear.z / wb;
+    for (const w of this.wheels) {
+      const cfg = w.front ? SPEC.front : SPEC.rear;
+      w.staticLoad = (SPEC.mass * G * (w.front ? frontShare : 1 - frontShare)) / 2;
+      w.f0 = w.staticLoad - w.k * cfg.droop;
+      const tStatic = w.hy + SPEC.cgHeight - SPEC.wheelRadius;   // hardpoint -> wheel centre at ride height
+      w.tMax = tStatic + cfg.droop;
+      w.comp = w.compVis = cfg.droop;
+    }
+    this.colliders = null;        // optional spatial hash of solid scenery
+    this.steer = 0;               // current steering angle (rad, + = left)
+    this.gear = 1;
+    this.rpm = SPEC.idle;
+    this.shiftTimer = 0;
+    this.throttle = 0;
+    this.brake = 0;
+    this.speed = 0;               // m/s, signed along forward
+    this.airTime = 0;
+    this.groundedWheels = 4;
+    this.impact = 0;              // strongest suspension/body hit this step (N), decays
+    this.hit = 0;                 // scenery collision strength (m/s), decays
+    this.upsideDownTime = 0;
+    this.surfaceOff = 0;
+    this._n = { x: 0, y: 1, z: 0 };
+    this._surf = { lat: 0, off: 0, playa: 0 };
+    this._updateBasis();
+  }
+
+  reset(x, z, heading, speed = 0) {
+    const y = this.terrain.heightAt(x, z) + SPEC.cgHeight + 0.06;
+    this.pos.x = x; this.pos.y = y; this.pos.z = z;
+    // align with the ground slope
+    const n = this.terrain.normalAt(x, z, this._n);
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    // forward projected on the ground plane
+    let d = fx * n.x + fz * n.z;
+    let bzx = fx - n.x * d, bzy = -n.y * d, bzz = fz - n.z * d;
+    const l = Math.hypot(bzx, bzy, bzz); bzx /= l; bzy /= l; bzz /= l;
+    // left = up x forward
+    const bxx = n.y * bzz - n.z * bzy, bxy = n.z * bzx - n.x * bzz, bxz = n.x * bzy - n.y * bzx;
+    quatFromBasis(this.quat, bxx, bxy, bxz, n.x, n.y, n.z, bzx, bzy, bzz);
+    this.vel.x = bzx * speed; this.vel.y = bzy * speed; this.vel.z = bzz * speed;
+    this.angVel.x = this.angVel.y = this.angVel.z = 0;
+    this.steer = 0; this.gear = 1; this.rpm = SPEC.idle; this.shiftTimer = 0;
+    this.airTime = 0; this.impact = 0; this.hit = 0; this.upsideDownTime = 0;
+    for (const w of this.wheels) {
+      w.comp = w.compVis = (w.front ? SPEC.front : SPEC.rear).droop;
+      w.omega = speed / SPEC.wheelRadius; w.contact = true; w.steer = 0;
+    }
+    this._updateBasis();
+  }
+
+  _updateBasis() {
+    const q = this.quat, R = this.R;
+    const x = q.x, y = q.y, z = q.z, w = q.w;
+    R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w);
+    R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w);
+    R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y);
+  }
+
+  // body -> world for a local point
+  localToWorld(lx, ly, lz, out) {
+    const R = this.R, p = this.pos;
+    out.x = p.x + R[0] * lx + R[1] * ly + R[2] * lz;
+    out.y = p.y + R[3] * lx + R[4] * ly + R[5] * lz;
+    out.z = p.z + R[6] * lx + R[7] * ly + R[8] * lz;
+    return out;
+  }
+
+  get heading() { return Math.atan2(this.R[2], this.R[8]); }
+  get upY() { return this.R[4]; }
+
+  // One physics step. input: { throttle 0..1, brake 0..1, steer -1..1 (+ = left), handbrake }
+  step(dt, input) {
+    const S = SPEC, T = this.terrain, R = this.R;
+    const pos = this.pos, vel = this.vel, av = this.angVel;
+    const m = S.mass;
+    const bxx = R[0], bxy = R[3], bxz = R[6];     // left
+    const byx = R[1], byy = R[4], byz = R[7];     // up
+    const bzx = R[2], bzy = R[5], bzz = R[8];     // forward
+
+    let Fx = 0, Fy = -m * G, Fz = 0;
+    let Tx = 0, Ty = 0, Tz = 0;
+
+    const vf = vel.x * bzx + vel.y * bzy + vel.z * bzz;
+    const speedAbs = Math.hypot(vel.x, vel.y, vel.z);
+    this.speed = vf;
+
+    // ---- driver inputs -> drive / brake / steering --------------------------------
+    let thr = clamp(input.throttle || 0, 0, 1), brk = clamp(input.brake || 0, 0, 1);
+    const hand = !!input.handbrake;
+    if (this.gear >= 1) {
+      if (vf < 1.0 && brk > 0.2 && thr < 0.05) this.gear = -1;
+    } else if (vf > -1.0 && thr > 0.2 && brk < 0.05) this.gear = 1;
+    let drive = 0, brakeIn = 0;
+    if (this.gear >= 1) {
+      brakeIn = brk;
+      const tq = 0.84 + 0.16 * Math.sin(Math.PI * clamp((this.rpm - 2200) / 5200, 0, 1));
+      drive = thr * Math.min(S.maxDrive, S.power / Math.max(Math.abs(vf), 1)) * tq;
+      if (this.shiftTimer > 0) drive *= 0.3;
+    } else {
+      brakeIn = thr;
+      drive = -brk * 9000 * clamp(1 - (-vf) / 14, 0, 1);
+    }
+    this.throttle = this.gear >= 1 ? thr : brk;
+    this.brake = brakeIn;
+
+    const maxSteer = lerp(S.maxSteerLow, S.maxSteerHigh, smoothstep(2, 48, Math.abs(vf)));
+    const steerTarget = clamp(input.steer || 0, -1, 1) * maxSteer;
+    const steerRate = (Math.abs(steerTarget) < Math.abs(this.steer) ? 2.6 : 1.9) * dt;
+    this.steer += clamp(steerTarget - this.steer, -steerRate, steerRate);
+    this.steer = clamp(this.steer, -maxSteer - 0.02, maxSteer + 0.02);
+
+    // ---- suspension: find compression of each corner -------------------------------
+    const r = S.wheelRadius;
+    const wheels = this.wheels;
+    const dirx = -byx, diry = -byy, dirz = -byz;
+    let grounded = 0;
+    const upright = byy > 0.15;
+    for (let i = 0; i < 4; i++) {
+      const w = wheels[i];
+      const hx = pos.x + R[0] * w.hx + R[1] * w.hy + R[2] * w.hz;
+      const hy = pos.y + R[3] * w.hx + R[4] * w.hy + R[5] * w.hz;
+      const hz = pos.z + R[6] * w.hx + R[7] * w.hy + R[8] * w.hz;
+      w.contact = false; w.fs = 0;
+      let tBest = w.tMax;
+      if (upright) {
+        const tA = w.tMax, tB = w.tMax - w.travel - 0.35;
+        for (let sIdx = -1; sIdx <= 1; sIdx++) {
+          const o = sIdx * 0.56 * r;
+          const rr = sIdx === 0 ? r : 0.83 * r;
+          const ox = hx + bzx * o, oy = hy + bzy * o, oz = hz + bzz * o;
+          // clearance of the tyre's lowest point with the suspension at length t
+          const fA = oy + diry * (tA + rr) - T.heightAt(ox + dirx * (tA + rr), oz + dirz * (tA + rr));
+          if (fA >= 0) continue;
+          const fB = oy + diry * (tB + rr) - T.heightAt(ox + dirx * (tB + rr), oz + dirz * (tB + rr));
+          let t;
+          if (fB <= 0) t = tB;
+          else {
+            const slope = (fB - fA) / (tB - tA);
+            t = tA - fA / slope;
+            const f1 = oy + diry * (t + rr) - T.heightAt(ox + dirx * (t + rr), oz + dirz * (t + rr));
+            t -= f1 / slope;
+            if (t < tB) t = tB;
+          }
+          if (t < tBest) tBest = t;
+        }
+      }
+      const comp = w.tMax - tBest;
+      w._hx = hx; w._hy = hy; w._hz = hz;
+      if (comp > 0) {
+        w.contact = true; grounded++;
+        w.comp = comp;
+        // contact point = below the wheel centre
+        const tc = tBest + r;
+        w.cx = hx + dirx * tc; w.cz = hz + dirz * tc;
+        w.cy = T.heightAt(w.cx, w.cz);
+        const n = T.normalAt(w.cx, w.cz, this._n);
+        w.nx = n.x; w.ny = n.y; w.nz = n.z;
+        const sf = T.surfaceAt(w.cx, w.cz, this._surf);
+        w.off = sf.off; w.playa = sf.playa;
+      } else {
+        w.comp = 0;
+      }
+    }
+
+    // ---- suspension + tyre forces --------------------------------------------------
+    let surfOff = 0;
+    const C_STICK = (0.9 * (m / 4)) / dt;
+    let maxFs = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = wheels[i];
+      const cfg = w.front ? S.front : S.rear;
+      // visual compression follows physics; droop extends at a finite rate
+      const target = clamp(w.comp, 0, w.travel);
+      if (target >= w.compVis) w.compVis = target; else w.compVis = Math.max(target, w.compVis - 3.2 * dt);
+      w.load = 0; w.slipLat = 0; w.slipLong = 0; w.spinning = false; w.locked = false;
+
+      // steering angle of this wheel
+      w.steer = w.front ? this.steer : 0;
+
+      if (!w.contact) {
+        // free-spinning wheel
+        if (w.driven && this.gear !== 0) {
+          const tgt = (this.gear >= 1 ? 1 : -1) * (S.gearTop[Math.max(1, this.gear)] / r) * (0.25 + 0.75 * this.throttle);
+          if (this.throttle > 0.05) w.omega += (tgt - w.omega) * Math.min(1, 2.5 * dt);
+        }
+        if (brakeIn > 0.1 || (hand && !w.front)) w.omega *= Math.max(0, 1 - 12 * dt);
+        else w.omega *= 1 - 0.25 * dt;
+        w.spin += w.omega * dt;
+        continue;
+      }
+      surfOff += w.off;
+      const nx = w.nx, ny = w.ny, nz = w.nz;
+      const rx = w.cx - pos.x, ry = w.cy - pos.y, rz = w.cz - pos.z;
+      // velocity of the body at the contact point
+      const vpx = vel.x + av.y * rz - av.z * ry;
+      const vpy = vel.y + av.z * rx - av.x * rz;
+      const vpz = vel.z + av.x * ry - av.y * rx;
+      const vn = vpx * nx + vpy * ny + vpz * nz;
+      const denom = Math.max(0.35, -(dirx * nx + diry * ny + dirz * nz));
+      const xdot = -vn / denom;
+
+      let fs = w.f0 + w.k * w.comp + (xdot > 0 ? w.cBump : w.cReb) * xdot;
+      // anti-roll bar
+      const other = wheels[i ^ 1];
+      fs += cfg.arb * (clamp(w.comp, 0, w.travel) - clamp(other.comp, 0, other.travel));
+      // progressive bump stop
+      const e = w.comp - 0.78 * w.travel;
+      if (e > 0) fs += 90000 * e + 500000 * e * e + (xdot > 0 ? 6500 * xdot : 0);
+      if (fs < 0) fs = 0;
+      const fsCap = m * G * 3.2;
+      if (fs > fsCap) fs = fsCap;
+      w.fs = fs;
+      if (fs > maxFs) maxFs = fs;
+
+      Fx += nx * fs; Fy += ny * fs; Fz += nz * fs;
+      Tx += ry * nz * fs - rz * ny * fs;
+      Ty += rz * nx * fs - rx * nz * fs;
+      Tz += rx * ny * fs - ry * nx * fs;
+
+      // --- tyre ---
+      const load = Math.min(fs, w.staticLoad * 2.6);
+      w.load = load;
+      const cs = Math.cos(w.steer), sn = Math.sin(w.steer);
+      let fwx = bzx * cs + bxx * sn, fwy = bzy * cs + bxy * sn, fwz = bzz * cs + bxz * sn;
+      const dn = fwx * nx + fwy * ny + fwz * nz;
+      fwx -= nx * dn; fwy -= ny * dn; fwz -= nz * dn;
+      const fl = Math.hypot(fwx, fwy, fwz) || 1;
+      fwx /= fl; fwy /= fl; fwz /= fl;
+      // side = n x f (points left)
+      const sx = ny * fwz - nz * fwy, sy = nz * fwx - nx * fwz, sz = nx * fwy - ny * fwx;
+      const vlong = vpx * fwx + vpy * fwy + vpz * fwz;
+      const vlat = vpx * sx + vpy * sy + vpz * sz;
+
+      const mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off);
+      const maxF = mu * load;
+
+      // lateral: slip-angle curve, damper at very low speed
+      const alpha = Math.atan2(vlat, Math.abs(vlong) + 1.5);
+      const a = Math.abs(alpha) / (w.front ? 0.15 : 0.135);
+      const g = a < 1 ? 1.5 * a - 0.5 * a * a * a : 1 - 0.14 * smoothstep(1, 3.2, a);
+      let fy = -Math.sign(vlat) * Math.min(maxF * g, Math.abs(vlat) * C_STICK);
+      const lockedRear = hand && !w.front;
+      if (lockedRear) fy *= 0.42;
+
+      // longitudinal
+      let fx = 0;
+      const rollRes = (12 + 60 * w.off) * vlong + Math.sign(vlong) * Math.min(Math.abs(vlong) * 200, 60 + 300 * w.off);
+      fx -= rollRes;
+      if (lockedRear) {
+        fx -= Math.sign(vlong) * Math.min(maxF * 0.85, Math.abs(vlong) * C_STICK);
+        w.locked = true;
+      } else {
+        const b = brakeIn * S.brakeForce * (w.front ? 0.31 : 0.19);
+        if (b > 0) fx -= Math.sign(vlong) * Math.min(b, Math.abs(vlong) * C_STICK);
+        if (w.driven && drive !== 0) {
+          const latUse = Math.min(1, Math.abs(fy) / Math.max(1, maxF));
+          const avail = maxF * Math.max(w.front ? 0.2 : 0.3, Math.sqrt(1 - latUse * latUse));
+          const want = drive * 0.5 * (w.front ? S.frontDrive : 1 - S.frontDrive);
+          if (Math.abs(want) > avail) { w.spinning = true; fx += Math.sign(want) * avail; }
+          else fx += want;
+        }
+      }
+      // friction circle
+      const k = Math.hypot(fx / (maxF * 1.05 + 1), fy / (maxF + 1));
+      if (k > 1) { fx /= k; fy /= k; }
+      w.slipLat = vlat; w.slipLong = w.spinning ? 1 : 0;
+
+      const tfx = fwx * fx + sx * fy, tfy = fwy * fx + sy * fy, tfz = fwz * fx + sz * fy;
+      // apply part-way up towards the CG height: less body roll, fewer rollovers (arcade)
+      const lift = -0.55 * (rx * nx + ry * ny + rz * nz);
+      const ax = rx + nx * lift, ay = ry + ny * lift, az = rz + nz * lift;
+      Fx += tfx; Fy += tfy; Fz += tfz;
+      Tx += ay * tfz - az * tfy;
+      Ty += az * tfx - ax * tfz;
+      Tz += ax * tfy - ay * tfx;
+
+      // wheel rotation (visual)
+      let wTarget = vlong / r;
+      if (w.locked) wTarget = 0;
+      else if (w.spinning) wTarget += Math.sign(drive) * (4 + 14 * this.throttle);
+      w.omega += (wTarget - w.omega) * Math.min(1, 28 * dt);
+      w.spin += w.omega * dt;
+    }
+    this.groundedWheels = grounded;
+    this.surfaceOff = grounded ? surfOff / grounded : 0;
+
+    // ---- chassis contact points -----------------------------------------------------
+    let bodyContacts = 0;
+    for (let i = 0; i < BODY_POINTS.length; i++) {
+      const bp = BODY_POINTS[i];
+      const rx = R[0] * bp[0] + R[1] * bp[1] + R[2] * bp[2];
+      const ry = R[3] * bp[0] + R[4] * bp[1] + R[5] * bp[2];
+      const rz = R[6] * bp[0] + R[7] * bp[1] + R[8] * bp[2];
+      const px = pos.x + rx, py = pos.y + ry, pz = pos.z + rz;
+      const pen = T.heightAt(px, pz) - py;
+      if (pen <= 0) continue;
+      bodyContacts++;
+      const n = T.normalAt(px, pz, this._n);
+      const vpx = vel.x + av.y * rz - av.z * ry;
+      const vpy = vel.y + av.z * rx - av.x * rz;
+      const vpz = vel.z + av.x * ry - av.y * rx;
+      const vn = vpx * n.x + vpy * n.y + vpz * n.z;
+      let fn = 130000 * Math.min(pen, 0.6) - 11000 * vn;
+      if (fn <= 0) continue;
+      if (fn > m * G * 4) fn = m * G * 4;
+      if (fn > maxFs) maxFs = fn;
+      let fx = n.x * fn, fy = n.y * fn, fz = n.z * fn;
+      // friction
+      const tx = vpx - n.x * vn, ty = vpy - n.y * vn, tz = vpz - n.z * vn;
+      const tl = Math.hypot(tx, ty, tz);
+      if (tl > 1e-4) {
+        const ff = Math.min(0.55 * fn, tl * C_STICK * 0.5) / tl;
+        fx -= tx * ff; fy -= ty * ff; fz -= tz * ff;
+      }
+      Fx += fx; Fy += fy; Fz += fz;
+      Tx += ry * fz - rz * fy;
+      Ty += rz * fx - rx * fz;
+      Tz += rx * fy - ry * fx;
+    }
+
+    // ---- aerodynamics ---------------------------------------------------------------
+    Fx -= S.dragCoef * speedAbs * vel.x;
+    Fy -= S.dragCoef * speedAbs * vel.y * 0.3;
+    Fz -= S.dragCoef * speedAbs * vel.z;
+    if (grounded > 0) {
+      const df = S.downforce * vf * vf;
+      Fx -= byx * df; Fy -= byy * df; Fz -= byz * df;
+    }
+
+    // ---- integrate ------------------------------------------------------------------
+    vel.x += (Fx / m) * dt; vel.y += (Fy / m) * dt; vel.z += (Fz / m) * dt;
+    // torque -> body frame
+    let tbx = R[0] * Tx + R[3] * Ty + R[6] * Tz;
+    let tby = R[1] * Tx + R[4] * Ty + R[7] * Tz;
+    let tbz = R[2] * Tx + R[5] * Ty + R[8] * Tz;
+    let wx = R[0] * av.x + R[3] * av.y + R[6] * av.z;
+    let wy = R[1] * av.x + R[4] * av.y + R[7] * av.z;
+    let wz = R[2] * av.x + R[5] * av.y + R[8] * av.z;
+    const I = S.inertia;
+
+    if (grounded === 0 && bodyContacts === 0) {
+      // airborne: gentle self-levelling and a little air control (arcade)
+      this.airTime += dt;
+      // world up expressed in the body frame = (R[3], R[4], R[5]); error = by x up -> in body frame: (0,1,0) x upB
+      const ux = R[3], uz = R[5];
+      const lvl = byy > 0 ? 1 : 0.3;
+      tbx += I[0] * (2.2 * lvl * uz - 1.6 * wx);             // pitch towards level
+      tbz += I[2] * (-2.6 * lvl * ux - 1.8 * wz);            // roll towards level
+      tby += I[1] * (-0.8 * wy);
+      tbx += I[0] * 0.9 * ((input.brake || 0) - (input.throttle || 0)) * 0.6;
+      tby += I[1] * 0.3 * clamp(input.steer || 0, -1, 1);
+    } else {
+      this.airTime = 0;
+      if (grounded >= 2 && byy > 0.5) {
+        // arcade stability aid: nudge the yaw rate towards what the steering asks for and
+        // pull the nose back in line with the direction of travel when sliding wide
+        const vlatB = vel.x * bxx + vel.y * bxy + vel.z * bxz;
+        const sp = Math.abs(vf);
+        const fade = smoothstep(3, 12, sp) * (grounded / 4);
+        const asst = hand ? 0.25 : 1;
+        let rDes = (vf * Math.tan(this.steer)) / (S.wheelbase * (1 + (sp * sp) / 900));
+        const rMax = (1.05 * G) / Math.max(sp, 6);
+        rDes = clamp(rDes, -rMax, rMax);
+        tby += I[1] * 3.2 * (rDes - wy) * fade * asst;
+        const beta = Math.atan2(vlatB, sp + 2);
+        const dead = hand ? 0.5 : 0.09;
+        if (Math.abs(beta) > dead) tby += I[1] * 7.0 * (beta - Math.sign(beta) * dead) * fade;
+      }
+    }
+
+    const dwx = (tbx - (wy * I[2] * wz - wz * I[1] * wy)) / I[0];
+    const dwy = (tby - (wz * I[0] * wx - wx * I[2] * wz)) / I[1];
+    const dwz = (tbz - (wx * I[1] * wy - wy * I[0] * wx)) / I[2];
+    wx += dwx * dt; wy += dwy * dt; wz += dwz * dt;
+    const damp = 1 - 0.12 * dt;
+    wx *= damp; wy *= damp; wz *= damp;
+    av.x = R[0] * wx + R[1] * wy + R[2] * wz;
+    av.y = R[3] * wx + R[4] * wy + R[5] * wz;
+    av.z = R[6] * wx + R[7] * wy + R[8] * wz;
+    const wmag = Math.hypot(av.x, av.y, av.z);
+    if (wmag > 9) { const s = 9 / wmag; av.x *= s; av.y *= s; av.z *= s; }
+
+    pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
+    const q = this.quat;
+    const hx = 0.5 * dt * av.x, hy = 0.5 * dt * av.y, hz = 0.5 * dt * av.z;
+    const qx = q.x + hx * q.w + hy * q.z - hz * q.y;
+    const qy = q.y + hy * q.w + hz * q.x - hx * q.z;
+    const qz = q.z + hz * q.w + hx * q.y - hy * q.x;
+    const qw = q.w - hx * q.x - hy * q.y - hz * q.z;
+    const ql = 1 / Math.hypot(qx, qy, qz, qw);
+    q.x = qx * ql; q.y = qy * ql; q.z = qz * ql; q.w = qw * ql;
+    this._updateBasis();
+
+    // ---- solid scenery ---------------------------------------------------------------
+    if (this.colliders) this._collide();
+
+    // never fall through the world
+    const floor = T.heightAt(pos.x, pos.z) + 0.25;
+    if (pos.y < floor) { pos.y = floor; if (vel.y < 0) vel.y = 0; }
+
+    // ---- engine / gearbox (drives the audio and the HUD) ------------------------------
+    const drivenOmega = 0.5 * (wheels[2].omega + wheels[3].omega);
+    const wheelV = Math.abs(drivenOmega) * r;
+    if (this.shiftTimer > 0) this.shiftTimer -= dt;
+    if (this.gear >= 1) {
+      const top = S.gearTop;
+      let rpm = (S.redline * wheelV) / top[this.gear];
+      if (this.shiftTimer <= 0) {
+        if (rpm > 6750 && this.gear < 5) { this.gear++; this.shiftTimer = 0.16; }
+        else if (this.gear > 1 && (S.redline * wheelV) / top[this.gear - 1] < 5200 && rpm < 3600) { this.gear--; this.shiftTimer = 0.1; }
+        rpm = (S.redline * wheelV) / top[this.gear];
+      }
+      const launch = S.idle + this.throttle * 2600 * clamp(1 - wheelV / 9, 0, 1);
+      rpm = Math.max(rpm, launch, S.idle);
+      rpm = Math.min(rpm, S.redline + 150);
+      this.rpm += (rpm - this.rpm) * Math.min(1, 14 * dt);
+    } else {
+      const rpm = Math.max(S.idle + this.throttle * 1500, (S.redline * wheelV) / 15);
+      this.rpm += (Math.min(rpm, S.redline) - this.rpm) * Math.min(1, 14 * dt);
+    }
+
+    // impacts (for camera shake / sound)
+    const hitN = Math.max(0, maxFs - m * G * 1.1) / (m * G);
+    if (hitN > this.impact) this.impact = hitN; else this.impact *= Math.max(0, 1 - 6 * dt);
+    this.hit *= Math.max(0, 1 - 5 * dt);
+    if (byy < 0.25 && speedAbs < 4) this.upsideDownTime += dt; else this.upsideDownTime = 0;
+  }
+
+  _collide() {
+    const pos = this.pos, vel = this.vel, av = this.angVel, R = this.R, S = SPEC;
+    const I = S.inertia;
+    for (let hIdx = 0; hIdx < HULL.length; hIdx++) {
+      const lz = HULL[hIdx][0], hr = HULL[hIdx][1];
+      const rx = R[2] * lz, ry = R[5] * lz, rz = R[8] * lz;
+      const cx = pos.x + rx, cy = pos.y + ry, cz = pos.z + rz;
+      const list = this.colliders.query(cx, cz);
+      if (!list) continue;
+      for (let j = 0; j < list.length; j++) {
+        const c = list[j];
+        if (cy - 0.7 > c.top) continue;
+        const dx = cx - c.x, dz = cz - c.z;
+        const d2 = dx * dx + dz * dz, rad = hr + c.r;
+        if (d2 >= rad * rad || d2 < 1e-6) continue;
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = rad - d;
+        const vpx = vel.x + av.y * rz - av.z * ry;
+        const vpz = vel.z + av.x * ry - av.y * rx;
+        const vn = vpx * nx + vpz * nz;
+        // positional push-out
+        pos.x += nx * pen * 0.6; pos.z += nz * pen * 0.6;
+        if (vn >= 0) continue;
+        // impulse along n at the hull sphere centre (yaw response only, keeps it stable)
+        const rxn = rz * nx - rx * nz;                 // (r x n).y
+        const invMass = 1 / S.mass + (rxn * rxn) / I[1];
+        const jImp = (-(1 + 0.22) * vn) / invMass;
+        vel.x += (nx * jImp) / S.mass; vel.z += (nz * jImp) / S.mass;
+        av.y += (rxn * jImp) / I[1];
+        // scrub some speed
+        vel.x *= 0.985; vel.z *= 0.985;
+        if (-vn > this.hit) this.hit = -vn;
+        if (c.onHit) c.onHit(c, -vn);
+      }
+    }
+  }
+}
+
+function quatFromBasis(q, m00, m10, m20, m01, m11, m21, m02, m12, m22) {
+  // columns: x axis (m00,m10,m20), y axis (m01,m11,m21), z axis (m02,m12,m22)
+  const tr = m00 + m11 + m22;
+  if (tr > 0) {
+    const s = 0.5 / Math.sqrt(tr + 1);
+    q.w = 0.25 / s; q.x = (m21 - m12) * s; q.y = (m02 - m20) * s; q.z = (m10 - m01) * s;
+  } else if (m00 > m11 && m00 > m22) {
+    const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+    q.w = (m21 - m12) / s; q.x = 0.25 * s; q.y = (m01 + m10) / s; q.z = (m02 + m20) / s;
+  } else if (m11 > m22) {
+    const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+    q.w = (m02 - m20) / s; q.x = (m01 + m10) / s; q.y = 0.25 * s; q.z = (m12 + m21) / s;
+  } else {
+    const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+    q.w = (m10 - m01) / s; q.x = (m02 + m20) / s; q.y = (m12 + m21) / s; q.z = 0.25 * s;
+  }
+}
+
+// Simple spatial hash for solid scenery: items are { x, z, r, top }
+export class ColliderGrid {
+  constructor(cell = 10) { this.cell = cell; this.map = new Map(); }
+  _key(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }
+  add(item) {
+    const c = this.cell, reach = item.r + 1.2;
+    const x0 = Math.floor((item.x - reach) / c), x1 = Math.floor((item.x + reach) / c);
+    const z0 = Math.floor((item.z - reach) / c), z1 = Math.floor((item.z + reach) / c);
+    for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+      const k = this._key(ix, iz);
+      let arr = this.map.get(k);
+      if (!arr) this.map.set(k, (arr = []));
+      arr.push(item);
+    }
+  }
+  query(x, z) {
+    return this.map.get(this._key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+  }
+}
