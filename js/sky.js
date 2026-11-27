@@ -24,15 +24,16 @@ export async function setupSky(scene, renderer) {
 
   const sun = new THREE.DirectionalLight(0xfff1dc, 3.3);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
-  const R = 70;
+  const MAP = 2048;
+  sun.shadow.mapSize.set(MAP, MAP);
+  const R = 46;
   Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 700 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
 
-  const texel = (2 * R) / 4096;
+  const texel = (2 * R) / MAP;
   const _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _v = new THREE.Vector3();
   _m.lookAt(SUN_DIR, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
   _inv.copy(_m).invert();

@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { N, CELL, HALF, LAT_RANGE } from './terrain.js';
 import { TRACK_HALF_WIDTH } from './track.js';
 import { Noise2D } from './noise.js';
+import { addSkyAmbient } from './lighting.js';
 
-const GRID = 256;      // cells per side in each clipmap level
-const LEVELS = 5;
+const GRID = 128;      // cells per side in each clipmap level
+const LEVELS = 6;
 
 function makeNoiseTexture() {
   const S = 256;
@@ -42,14 +43,11 @@ const COMMON_FRAG_PARS = /* glsl */`
   uniform sampler2D uNoiseTex;
   uniform sampler2D uSandDiff; uniform sampler2D uSandNor;
   uniform sampler2D uTrackDiff; uniform sampler2D uTrackNor;
-  uniform sampler2D uRockDiff; uniform sampler2D uRockNor;
+  uniform sampler2D uRockDiff;
   uniform sampler2D uPlayaDiff; uniform sampler2D uPlayaNor;
-  uniform vec2 uOrigins[${LEVELS}];
   varying vec3 vWPos;
-  varying float vLevel;
   varying vec3 vFarNormal;
   vec3 tNormalW;
-  float tRough;
 `;
 
 const COLOR_FRAG = /* glsl */`
@@ -61,14 +59,6 @@ const COLOR_FRAG = /* glsl */`
       float lat = ${LAT_RANGE.toFixed(1)};
       float playa = 0.0;
     #else
-      // drop parts covered by a finer level / outside the height map
-      if (abs(p.x) > ${(HALF - CELL).toFixed(2)} || abs(p.y) > ${(HALF - CELL).toFixed(2)}) discard;
-      int lv = int(vLevel + 0.5);
-      if (lv > 0) {
-        float halfFine = ${(GRID / 2 - 2).toFixed(1)} * ${CELL.toFixed(4)} * exp2(float(lv - 1));
-        vec2 dd = abs(p - uOrigins[lv - 1]);
-        if (dd.x < halfFine && dd.y < halfFine) discard;
-      }
       vec4 info = texture2D(uInfoTex, (p + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)} + ${(0.5 / N).toFixed(8)});
       vec3 nW = vec3(info.r * 2.0 - 1.0, 0.0, info.g * 2.0 - 1.0);
       nW.y = sqrt(max(0.0, 1.0 - dot(nW.xz, nW.xz)));
@@ -77,76 +67,73 @@ const COLOR_FRAG = /* glsl */`
     #endif
 
     vec4 nz1 = texture2D(uNoiseTex, p / 330.0);
-    vec4 nz2 = texture2D(uNoiseTex, p / 71.0 + 0.37);
-    vec4 nz3 = texture2D(uNoiseTex, p / 13.0 + 0.11);
+    vec4 nz3 = texture2D(uNoiseTex, p / 19.0 + 0.11);
     float farMix = smoothstep(18.0, 120.0, dist);
 
-    // --- sand
-    vec3 sandA = texture2D(uSandDiff, p / 4.6).rgb;
-    vec3 sandB = texture2D(uSandDiff, p * mat2(0.8, 0.6, -0.6, 0.8) / 37.0).rgb;
-    vec3 sand = mix(sandA, sandB, farMix);
+    // --- sand: fine tiling up close, a large rotated tiling in the distance
+    vec2 pr = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
+    vec3 sandB = texture2D(uSandDiff, pr / 37.0).rgb;
+    #ifdef TERRAIN_FAR
+      vec3 sand = sandB;
+      vec2 dN = vec2(0.0);
+    #else
+      vec3 sand = mix(texture2D(uSandDiff, p / 4.6).rgb, sandB, farMix);
+      vec2 dN = (texture2D(uSandNor, p / 4.6).xy - 0.5) * (1.0 - farMix);
+    #endif
     vec3 tintPale = vec3(1.38, 1.35, 1.27), tintRed = vec3(1.34, 1.14, 0.95);
-    sand *= mix(tintPale, tintRed, smoothstep(0.3, 0.75, nz1.r * 0.6 + nz2.g * 0.4));
+    sand *= mix(tintPale, tintRed, smoothstep(0.3, 0.75, nz1.r * 0.65 + nz3.a * 0.35));
     sand *= 0.78 + 0.44 * nz1.a;
-    vec2 dN = (texture2D(uSandNor, p / 4.6).xy - 0.5) * (1.0 - farMix) + (texture2D(uSandNor, p * mat2(0.8, 0.6, -0.6, 0.8) / 37.0).xy - 0.5) * farMix;
     vec3 col = sand;
-    float rough = 0.94;
 
+    #ifndef TERRAIN_FAR
     // --- dry lake bed
     if (playa > 0.003) {
-      float pw = smoothstep(0.25, 0.8, playa + (nz2.b - 0.5) * 0.35);
-      vec3 pl = mix(texture2D(uPlayaDiff, p / 6.5).rgb, texture2D(uPlayaDiff, p / 41.0).rgb, farMix) * vec3(1.12, 1.1, 1.06) * (0.9 + 0.2 * nz1.g);
-      vec2 pN = (texture2D(uPlayaNor, p / 6.5).xy - 0.5) * (1.0 - farMix);
+      float pw = smoothstep(0.25, 0.8, playa + (nz3.b - 0.5) * 0.35);
+      vec3 pl = texture2D(uPlayaDiff, p / 7.5).rgb * vec3(1.12, 1.1, 1.06) * (0.9 + 0.2 * nz1.g);
       col = mix(col, pl, pw);
-      dN = mix(dN, pN, pw);
-      rough = mix(rough, 0.86, pw);
+      dN = mix(dN, (texture2D(uPlayaNor, p / 7.5).xy - 0.5) * (1.0 - farMix), pw);
     }
+    #endif
 
     // --- rock on steep ground, with sedimentary banding
     float slope = 1.0 - nW.y;
     float rockW = smoothstep(0.16, 0.36, slope + (nz3.b - 0.5) * 0.12);
     if (rockW > 0.003) {
-      vec3 ax = abs(nW);
-      float bx = ax.x / (ax.x + ax.z + 1e-4);
-      vec3 rSide = mix(texture2D(uRockDiff, vWPos.xy / 11.0).rgb, texture2D(uRockDiff, vWPos.zy / 11.0).rgb, bx);
-      vec3 rTop = texture2D(uRockDiff, p / 9.0).rgb;
-      vec3 rock = mix(rTop, rSide, smoothstep(0.3, 0.6, slope));
-      float band = texture2D(uNoiseTex, vec2(0.37, (vWPos.y + 5.0 * nz1.g + 1.5 * nz3.r) / 46.0)).r;
-      float band2 = texture2D(uNoiseTex, vec2(0.71, (vWPos.y + 3.0 * nz2.r) / 9.0)).g;
-      vec3 strata = mix(vec3(1.12, 0.8, 0.6), vec3(1.25, 1.1, 0.92), smoothstep(0.35, 0.65, band));
-      strata *= 0.82 + 0.36 * band2;
-      rock *= strata * 1.08;
-      col = mix(col, rock, rockW);
-      dN = mix(dN, (texture2D(uRockNor, p / 9.0).xy - 0.5) * 1.6, rockW);
-      rough = mix(rough, 0.9, rockW);
+      vec2 suv = abs(nW.x) > abs(nW.z) ? vWPos.zy : vWPos.xy;
+      vec3 rock = mix(texture2D(uRockDiff, p / 9.0).rgb, texture2D(uRockDiff, suv / 11.0).rgb, smoothstep(0.3, 0.6, slope));
+      vec4 band = texture2D(uNoiseTex, vec2(0.37, (vWPos.y + 5.0 * nz1.g + 1.5 * nz3.r) / 46.0));
+      vec3 strata = mix(vec3(1.12, 0.8, 0.6), vec3(1.25, 1.1, 0.92), smoothstep(0.35, 0.65, band.r));
+      strata *= 0.8 + 0.4 * band.a;
+      col = mix(col, rock * strata * 1.08, rockW);
+      dN *= 1.0 + rockW;
     }
 
-    // --- the racing surface: packed dirt, wheel ruts, scuffed edges
-    float latN = lat + (nz3.r - 0.5) * 3.0 + (nz2.r - 0.5) * 1.5;
+    #ifndef TERRAIN_FAR
+    // --- the racing surface: packed dirt, wheel ruts, loose silt at the edges
+    float latN = lat + (nz3.r - 0.5) * 3.0 + (nz3.g - 0.5) * 1.5;
     float trackW = 1.0 - smoothstep(${(TRACK_HALF_WIDTH - 1.6).toFixed(2)}, ${(TRACK_HALF_WIDTH + 1.2).toFixed(2)}, latN);
     if (trackW > 0.003) {
-      vec3 tr = mix(texture2D(uTrackDiff, p / 5.2).rgb, texture2D(uTrackDiff, p / 31.0).rgb, farMix * 0.85);
-      tr *= vec3(1.22, 1.14, 1.04) * (0.86 + 0.26 * nz2.a);
-      float rut = exp(-(lat - 1.05) * (lat - 1.05) / 0.2) * (0.55 + 0.6 * nz3.g);
-      float rut2 = exp(-(lat - 3.3) * (lat - 3.3) / 1.4) * nz2.b * 0.6;
-      tr *= 1.0 - 0.3 * clamp(rut + rut2, 0.0, 1.0);
+      vec3 tr = texture2D(uTrackDiff, p / 5.2).rgb;
+      tr *= vec3(1.06, 0.93, 0.8) * (0.84 + 0.28 * nz1.b);
+      float rut = exp(-(lat - 1.05) * (lat - 1.05) / 0.22) * (0.5 + 0.7 * nz3.g);
+      float rut2 = exp(-(lat - 3.4) * (lat - 3.4) / 1.6) * nz3.b * 0.7;
+      float crown = exp(-lat * lat / 0.12) * 0.5;
+      tr *= 1.0 - 0.36 * clamp(rut + rut2, 0.0, 1.0) + 0.1 * crown;
+      tr = mix(tr, sand * 1.12, smoothstep(${(TRACK_HALF_WIDTH - 3.2).toFixed(2)}, ${(TRACK_HALF_WIDTH + 0.5).toFixed(2)}, latN) * 0.75);
       float tw = trackW * mix(0.92, 0.55, playa);
       col = mix(col, tr, tw);
       dN = mix(dN, (texture2D(uTrackNor, p / 5.2).xy - 0.5) * (1.0 - farMix), tw);
-      rough = mix(rough, 0.88, tw);
     }
+    #endif
 
-    // cheap cavity darkening from the macro noise
     col *= 0.93 + 0.14 * nz3.a;
-
     tNormalW = normalize(nW + vec3(dN.x, 0.0, dN.y) * 1.5);
-    tRough = rough;
     diffuseColor.rgb = col;
   }
 `;
 
 function terrainMaterial(uniforms, far) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.defines = far ? { TERRAIN_FAR: 1 } : {};
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -156,30 +143,35 @@ function terrainMaterial(uniforms, far) {
         uniform vec2 uOrigins[${LEVELS}];
         uniform highp sampler2D uHeightTex;
         varying vec3 vWPos;
-        varying float vLevel;
         varying vec3 vFarNormal;`)
       .replace('#include <begin_vertex>', far
-        ? /* glsl */`vec3 transformed = vec3(position); vWPos = position; vLevel = 0.0; vFarNormal = normal;`
+        ? /* glsl */`vec3 transformed = vec3(position); vWPos = position; vFarNormal = normal;`
         : /* glsl */`
         int lvI = int(aLevel + 0.5);
         float cs = ${CELL.toFixed(4)} * exp2(aLevel);
         vec2 wxz = uOrigins[lvI] + position.xz * cs;
         ivec2 tc = clamp(ivec2(floor((wxz + ${HALF.toFixed(1)}) / ${CELL.toFixed(4)} + 0.5)), ivec2(0), ivec2(${N - 1}));
         float hgt = texelFetch(uHeightTex, tc, 0).r;
+        // Sink what a finer level already covers (keeping a one-cell overlap) and anything outside
+        // the height map: those triangles end up hidden below the surface, so no discard is needed.
+        if (lvI > 0) {
+          vec2 dd = abs(wxz - uOrigins[lvI - 1]);
+          if (max(dd.x, dd.y) < ${(GRID / 4 - 1.5).toFixed(1)} * cs) hgt -= 600.0;
+        }
+        if (max(abs(wxz.x), abs(wxz.y)) > ${(HALF - 2 * CELL).toFixed(2)}) hgt -= 600.0;
         vec3 transformed = vec3(wxz.x, hgt, wxz.y);
-        vWPos = transformed; vLevel = aLevel; vFarNormal = vec3(0.0, 1.0, 0.0);`);
+        vWPos = transformed; vFarNormal = vec3(0.0, 1.0, 0.0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + COMMON_FRAG_PARS)
       .replace('#include <map_fragment>', COLOR_FRAG)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);');
   };
   mat.customProgramCacheKey = () => (far ? 'terrain-far' : 'terrain-near');
-  return mat;
+  return addSkyAmbient(mat);
 }
 
 export function createTerrainMesh(terrain, tex, renderer) {
-  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   const heightTex = new THREE.DataTexture(terrain.height, N, N, THREE.RedFormat, THREE.FloatType);
   heightTex.minFilter = heightTex.magFilter = THREE.NearestFilter;
@@ -201,7 +193,7 @@ export function createTerrainMesh(terrain, tex, renderer) {
     uNoiseTex: { value: makeNoiseTexture() },
     uSandDiff: { value: tex.sandDiff }, uSandNor: { value: tex.sandNor },
     uTrackDiff: { value: tex.trackDiff }, uTrackNor: { value: tex.trackNor },
-    uRockDiff: { value: tex.rockDiff }, uRockNor: { value: tex.rockNor },
+    uRockDiff: { value: tex.rockDiff },
     uPlayaDiff: { value: tex.playaDiff }, uPlayaNor: { value: tex.playaNor },
     uOrigins: { value: origins },
   };
@@ -238,11 +230,10 @@ export function createTerrainMesh(terrain, tex, renderer) {
   const mesh = new THREE.Mesh(geo, terrainMaterial(uniforms, false));
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
-  mesh.material.side = THREE.DoubleSide;
-  mesh.material.shadowSide = THREE.FrontSide;
+  mesh.renderOrder = 2;          // after the opaque props, so they occlude it
 
   // ---- far field
-  const FAR_CELL = 48, FAR_HALF = 7200;
+  const FAR_CELL = 96, FAR_HALF = 7200;
   const FN = Math.round((2 * FAR_HALF) / FAR_CELL) + 1;
   const fpos = new Float32Array(FN * FN * 3);
   const inner = HALF - 96;
@@ -268,6 +259,7 @@ export function createTerrainMesh(terrain, tex, renderer) {
   const farMesh = new THREE.Mesh(fgeo, terrainMaterial(uniforms, true));
   farMesh.frustumCulled = false;
   farMesh.receiveShadow = false;
+  farMesh.renderOrder = 3;
 
   function update(camPos) {
     for (let l = 0; l < LEVELS; l++) {

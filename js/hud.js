@@ -1,0 +1,179 @@
+// DOM heads-up display, menus and the minimap.
+import { formatTime, TOTAL_LAPS } from './race.js';
+import { HALF } from './terrain.js';
+
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+const CONTROLS_HTML = `
+  <div class="keys">
+    <div><kbd>W</kbd><kbd>↑</kbd><span>Throttle</span></div>
+    <div><kbd>S</kbd><kbd>↓</kbd><span>Brake / reverse</span></div>
+    <div><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
+    <div><kbd>Space</kbd><span>Handbrake</span></div>
+    <div><kbd>R</kbd><span>Reset to track</span></div>
+    <div><kbd>C</kbd><span>Camera</span></div>
+    <div><kbd>P</kbd><span>Pause</span></div>
+    <div><kbd>M</kbd><span>Mute</span></div>
+  </div>
+  <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset</p>`;
+
+export class Hud {
+  constructor(root, track) {
+    this.root = root; this.track = track;
+    root.innerHTML = '';
+
+    // --- loading
+    this.loading = el('div', 'overlay loading', `<div class="title">BAJA <em>DUST</em></div><div class="bar"><i></i></div><div class="loadmsg">Loading</div>`);
+    root.append(this.loading);
+
+    // --- in-race HUD
+    const hud = (this.hud = el('div', 'hud hidden'));
+    this.lapBox = el('div', 'panel tl', `
+      <div class="row big"><span class="lbl">LAP</span><span class="val" data-k="lap">1/${TOTAL_LAPS}</span></div>
+      <div class="row time"><span class="val" data-k="time">0:00.00</span></div>
+      <div class="row"><span class="lbl">LAST</span><span class="val" data-k="last">--:--.--</span></div>
+      <div class="row"><span class="lbl">BEST</span><span class="val" data-k="best">--:--.--</span></div>`);
+    this.speedBox = el('div', 'panel br', `
+      <div class="rpm"><i data-k="rpm"></i></div>
+      <div class="speedrow"><span class="gear" data-k="gear">1</span><span class="speed" data-k="speed">0</span><span class="unit">KM/H</span></div>`);
+    this.mapBox = el('div', 'panel tr');
+    this.map = el('canvas'); this.map.width = this.map.height = 200;
+    this.mapBox.append(this.map);
+    this.msg = el('div', 'msg', '<div class="main"></div><div class="sub"></div>');
+    this.warn = el('div', 'warn hidden', 'WRONG WAY');
+    this.hint = el('div', 'hint', '<kbd>R</kbd> reset &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause');
+    hud.append(this.lapBox, this.speedBox, this.mapBox, this.msg, this.warn, this.hint);
+    root.append(hud);
+    this.k = {};
+    hud.querySelectorAll('[data-k]').forEach((e) => (this.k[e.dataset.k] = e));
+
+    // --- menu
+    this.menu = el('div', 'overlay menu hidden', `
+      <div class="card">
+        <div class="title">BAJA <em>DUST</em></div>
+        <div class="tag">Desert time trial &nbsp;·&nbsp; ${TOTAL_LAPS} laps &nbsp;·&nbsp; ${(track.length / 1000).toFixed(1)} km loop</div>
+        <button class="go" data-act="start">START RACE <small>Enter</small></button>
+        <div class="records" data-k="records"></div>
+        ${CONTROLS_HTML}
+      </div>`);
+    this.pause = el('div', 'overlay pause hidden', `
+      <div class="card small">
+        <div class="h">PAUSED</div>
+        <button class="go" data-act="resume">RESUME <small>P</small></button>
+        <button data-act="restart">RESTART RACE</button>
+        <button data-act="menu">QUIT TO MENU</button>
+        ${CONTROLS_HTML}
+      </div>`);
+    this.finish = el('div', 'overlay finish hidden', `
+      <div class="card small">
+        <div class="h">FINISH</div>
+        <div class="results" data-k="results"></div>
+        <button class="go" data-act="restart">RACE AGAIN <small>Enter</small></button>
+        <button data-act="menu">MENU <small>Esc</small></button>
+      </div>`);
+    root.append(this.menu, this.pause, this.finish);
+    this.recordsEl = this.menu.querySelector('[data-k="records"]');
+    this.resultsEl = this.finish.querySelector('[data-k="results"]');
+    this.onAction = () => {};
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) this.onAction(b.dataset.act);
+    });
+
+    this._msgTimer = 0;
+    this._last = {};
+    this._buildMap();
+  }
+
+  setLoading(frac, text) {
+    this.loading.querySelector('.bar i').style.width = `${Math.round(frac * 100)}%`;
+    if (text) this.loading.querySelector('.loadmsg').textContent = text;
+  }
+
+  show(which) {
+    for (const [name, e] of [['loading', this.loading], ['menu', this.menu], ['pause', this.pause], ['finish', this.finish]]) e.classList.toggle('hidden', name !== which);
+  }
+  showHud(on) { this.hud.classList.toggle('hidden', !on); }
+
+  setRecords(race) {
+    this.recordsEl.innerHTML = race.bestLap != null
+      ? `<span>Best lap <b>${formatTime(race.bestLap)}</b></span>${race.bestRace != null ? `<span>Best race <b>${formatTime(race.bestRace)}</b></span>` : ''}<a data-act="clear">clear</a>`
+      : '<span>No lap set yet — your best lap will race you as a ghost.</span>';
+  }
+
+  setResults(ev, race) {
+    const rows = ev.laps.map((t, i) => `<div class="r${t === race.bestLap ? ' best' : ''}"><span>Lap ${i + 1}</span><b>${formatTime(t)}</b></div>`).join('');
+    this.resultsEl.innerHTML = `${rows}<div class="r total"><span>Total</span><b>${formatTime(ev.total)}</b></div>
+      <div class="note">${race.newBest ? 'New best lap! ' : ''}${ev.recordRace ? 'New race record.' : `Race record ${formatTime(race.bestRace)}`}</div>`;
+  }
+
+  message(main, sub = '', seconds = 2, cls = '') {
+    this.msg.className = 'msg show ' + cls;
+    this.msg.children[0].textContent = main;
+    this.msg.children[1].textContent = sub;
+    this._msgTimer = seconds;
+  }
+
+  _set(key, text) {
+    if (this._last[key] !== text) { this._last[key] = text; this.k[key].textContent = text; }
+  }
+
+  update(dt, v, race, ghostPose) {
+    if (this._msgTimer > 0) { this._msgTimer -= dt; if (this._msgTimer <= 0) this.msg.className = 'msg'; }
+    this._set('lap', `${Math.min(race.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`);
+    this._set('time', formatTime(race.state === 'racing' ? race.lapTime : 0));
+    this._set('last', formatTime(race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : null));
+    this._set('best', formatTime(race.bestLap));
+    this._set('speed', String(Math.round(Math.abs(v.speed) * 3.6)));
+    this._set('gear', v.gear < 0 ? 'R' : String(v.gear));
+    const r = Math.min(1, v.rpm / 7200);
+    this.k.rpm.style.width = `${(r * 100).toFixed(1)}%`;
+    this.k.rpm.classList.toggle('red', r > 0.9);
+    this.warn.classList.toggle('hidden', !(race.wrongWay > 1.2));
+    this._drawMap(v, race, ghostPose);
+  }
+
+  _mapXY(x, z) {
+    const s = this._mapScale;
+    return [100 + (x - this._mapCx) * s, 100 + (z - this._mapCz) * s];
+  }
+
+  _buildMap() {
+    const tr = this.track;
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (let i = 0; i < tr.count; i++) { minX = Math.min(minX, tr.px[i]); maxX = Math.max(maxX, tr.px[i]); minZ = Math.min(minZ, tr.pz[i]); maxZ = Math.max(maxZ, tr.pz[i]); }
+    this._mapCx = (minX + maxX) / 2; this._mapCz = (minZ + maxZ) / 2;
+    this._mapScale = 176 / Math.max(maxX - minX, maxZ - minZ, 1);
+    void HALF;
+    const c = (this._mapBg = document.createElement('canvas'));
+    c.width = c.height = 200;
+    const ctx = c.getContext('2d');
+    const path = () => {
+      ctx.beginPath();
+      for (let i = 0; i < tr.count; i += 3) { const [x, y] = this._mapXY(tr.px[i], tr.pz[i]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+      ctx.closePath();
+    };
+    ctx.lineJoin = 'round';
+    path(); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.stroke();
+    path(); ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3.5; ctx.stroke();
+    // start line
+    const [sx, sy] = this._mapXY(tr.px[0], tr.pz[0]);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(tr.tz[0], tr.tx[0]));
+    ctx.fillStyle = '#ff7a1a'; ctx.fillRect(-2, -8, 4, 16); ctx.restore();
+  }
+
+  _drawMap(v, race, ghostPose) {
+    const ctx = this.map.getContext('2d');
+    ctx.clearRect(0, 0, 200, 200);
+    ctx.drawImage(this._mapBg, 0, 0);
+    if (ghostPose) {
+      const [gx, gy] = this._mapXY(ghostPose.x, ghostPose.z);
+      ctx.fillStyle = 'rgba(160,220,255,0.9)'; ctx.beginPath(); ctx.arc(gx, gy, 4, 0, 7); ctx.fill();
+    }
+    const [x, y] = this._mapXY(v.pos.x, v.pos.z);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(v.R[8], v.R[2]));
+    ctx.fillStyle = '#ff7a1a'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, 5); ctx.lineTo(-2.5, 0); ctx.lineTo(-5, -5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+}

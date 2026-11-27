@@ -1,98 +1,309 @@
+// Baja Dust — boot + game loop.
 import * as THREE from 'three';
 import { Track } from './track.js';
-import { Terrain } from './terrain.js';
+import { Terrain, HALF } from './terrain.js';
 import { Vehicle } from './vehicle.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
 import { setupSky } from './sky.js';
 import { createTruck } from './truckModel.js';
+import { createScenery } from './scenery.js';
+import { Dust } from './particles.js';
+import { ChaseCamera } from './chaseCamera.js';
+import { Input } from './input.js';
+import { GameAudio } from './audio.js';
+import { Race, formatTime, TOTAL_LAPS } from './race.js';
+import { Hud } from './hud.js';
 
 const params = new URLSearchParams(location.search);
+const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (params.get('cam') || '').split(',').filter(Boolean).map(Number), ff: Number(params.get('ff') || 0), s: params.get('s'), freeze: params.has('freeze'), nohud: params.has('nohud') };
+const PHYS_DT = 1 / 240;
+
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight, false);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('aa') !== '0', powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
+let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+const maxPixelRatio = pixelRatio;
+function resize() {
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 16000);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 16000);
+resize();
+addEventListener('resize', resize);
+
+const track = new Track();
+const hud = new Hud(document.getElementById('ui'), track);
+hud.show('loading');
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function loadTextures() {
   const loader = new THREE.TextureLoader();
-  const names = ['sand', 'track', 'rock', 'playa'];
   const out = {};
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  await Promise.all(names.flatMap((n) => ['diff', 'nor'].map(async (k) => {
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  await Promise.all(['sand', 'track', 'rock', 'playa'].flatMap((n) => ['diff', 'nor'].map(async (k) => {
     const t = await loader.loadAsync(`assets/textures/${n}_${k}.jpg`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso;
+    t.anisotropy = Math.min(k === 'diff' ? 4 : 2, maxAniso);
     if (k === 'diff') t.colorSpace = THREE.SRGBColorSpace;
     out[n + (k === 'diff' ? 'Diff' : 'Nor')] = t;
   })));
   return out;
 }
 
-const track = new Track();
+// ---------------------------------------------------------------------------------------
+// world
+// ---------------------------------------------------------------------------------------
 const terrain = new Terrain(track);
-const [tex, sky] = await Promise.all([loadTextures(), setupSky(scene, renderer), terrain.generate()]);
-const tm = createTerrainMesh(terrain, tex, renderer);
-scene.add(tm.mesh, tm.farMesh);
+const assets = Promise.all([loadTextures(), setupSky(scene, renderer)]);
+await terrain.generate(async (f, text) => { hud.setLoading(f, text); await tick(); });
+const [tex, sky] = await assets;
+const race = new Race(track);
+const terrainView = createTerrainMesh(terrain, tex, renderer);
+scene.add(terrainView.mesh, terrainView.farMesh);
+hud.setLoading(0.93, 'Planting cacti'); await tick();
+const scenery = createScenery(terrain, track, tex, race.cpS);
+scene.add(scenery.group);
+hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
-const s0 = Number(params.get('s') ?? track.length - 14);
-const st = track.sample(s0);
-vehicle.reset(st.x, st.z, Math.atan2(st.tx, st.tz));
+vehicle.colliders = scenery.colliders;
 const truck = createTruck();
 scene.add(truck.group);
-const ap = new Autopilot(track);
+const ghostTruck = createTruck({ ghost: true, materials: truck.materials });
+ghostTruck.group.visible = false;
+scene.add(ghostTruck.group);
+const dust = new Dust(scene);
+const chase = new ChaseCamera(camera, terrain);
+const input = new Input();
+const audio = new GameAudio();
+const autopilot = new Autopilot(track, { aLat: 8.5 });
 
-// fast-forward
-const ff = Number(params.get('ff') || 0);
-for (let i = 0; i < ff * 240; i++) vehicle.step(1 / 240, params.get('auto') ? ap.update(vehicle) : { handbrake: true });
+// ---------------------------------------------------------------------------------------
+// game state
+// ---------------------------------------------------------------------------------------
+let mode = 'menu';            // menu | race | paused | finished
+let attractT = 0;
+const ghostPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+let ghostVisible = false;
+let prevImpact = 0, prevHit = 0, wasAir = 0;
+const smp = {};
 
-const camSpec = (params.get('cam') || '').split(',').map(Number);
-function placeCamera() {
+function placeOnGrid(s = track.length - 14) {
+  track.sample(s, smp);
+  vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
+  autopilot.hint = -1;
+  chase.reset();
+  dust.clear();
+}
+
+function toMenu() {
+  mode = 'menu';
+  race.resetState();
+  placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : 40);
+  hud.setRecords(race);
+  hud.show('menu'); hud.showHud(false);
+  ghostTruck.group.visible = false;
+  chase.mode = 0;
+}
+
+function startRace() {
+  audio.start();
+  mode = 'race';
+  placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : undefined);
+  race.startCountdown();
+  hud.show(null); hud.showHud(!DEBUG.nohud);
+  hud.message('', '', 0);
+}
+
+function resetToTrack() {
+  track.sample(race.lastSafeS, smp);
+  vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
+  race.hint = -1; autopilot.hint = -1;
+  chase.reset();
+  hud.message('RESET', '', 0.9, 'small');
+}
+
+hud.onAction = (act) => {
+  if (act === 'start' || act === 'restart') startRace();
+  else if (act === 'resume') { mode = 'race'; hud.show(null); }
+  else if (act === 'menu') toMenu();
+  else if (act === 'clear') { race.clearRecords(); hud.setRecords(race); }
+};
+
+function handleKeys() {
+  if (input.hit('KeyM')) { audio.start(); audio.setMuted(!audio.muted); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
+  if (mode === 'menu') {
+    if (input.hit('Enter', 'NumpadEnter')) startRace();
+  } else if (mode === 'race') {
+    if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
+    if (input.hit('KeyR') && race.state === 'racing') resetToTrack();
+    if (input.hit('KeyC')) { chase.nextMode(); hud.message(chase.modeName.toUpperCase(), '', 0.8, 'small'); }
+  } else if (mode === 'paused') {
+    if (input.hit('KeyP', 'Escape', 'Enter')) { mode = 'race'; hud.show(null); }
+  } else if (mode === 'finished') {
+    if (input.hit('Enter', 'NumpadEnter')) startRace();
+    if (input.hit('Escape')) toMenu();
+    if (input.hit('KeyC')) chase.nextMode();
+  }
+}
+
+function handleRaceEvents() {
+  for (const ev of race.events) {
+    if (ev.type === 'count') { hud.message(String(ev.n), '', 0.8, 'count'); audio.beep(440, 0.16); }
+    else if (ev.type === 'go') { hud.message('GO!', '', 1.0, 'go'); audio.beep(880, 0.5, 0.24); }
+    else if (ev.type === 'checkpoint') {
+      if (ev.delta != null) hud.message(formatTime(ev.time), formatTime(ev.delta, true), 1.8, 'small ' + (ev.delta <= 0 ? 'good' : 'bad'));
+      else hud.message(formatTime(ev.time), 'CHECKPOINT', 1.4, 'small');
+      audio.beep(660, 0.08, 0.1);
+    } else if (ev.type === 'lap') {
+      const sub = ev.best ? 'NEW BEST LAP' : ev.delta != null ? formatTime(ev.delta, true) : '';
+      if (ev.lap < TOTAL_LAPS) hud.message(`LAP ${ev.lap}  ${formatTime(ev.time)}`, sub, 2.6, 'small ' + (ev.best ? 'good' : 'bad'));
+      audio.beep(990, 0.12, 0.14);
+    } else if (ev.type === 'finish') {
+      mode = 'finished';
+      hud.setResults(ev, race);
+      hud.show('finish');
+      autopilot.hint = -1;
+    }
+  }
+  race.events.length = 0;
+}
+
+const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+function currentInput(dt) {
+  const player = input.update(dt);
+  if (mode === 'menu' || mode === 'finished') return autopilot.update(vehicle);
+  if (race.state === 'countdown') { IDLE.steer = player.steer; return IDLE; }
+  if (DEBUG.auto) return autopilot.update(vehicle);
+  return player;
+}
+
+function effects(dt) {
+  dust.emitFromVehicle(vehicle, dt);
+  // landings and crashes
+  if (vehicle.impact > 0.9 && prevImpact <= 0.9) {
+    audio.thump(vehicle.impact / 3);
+    if (wasAir > 0.2) for (const w of vehicle.wheels) if (w.contact) dust.burst(w.cx, w.cy, w.cz, Math.min(1.5, vehicle.impact / 2));
+  }
+  if (vehicle.hit > 2 && prevHit <= 2) {
+    audio.thump(vehicle.hit / 12);
+    dust.burst(vehicle.pos.x, vehicle.pos.y - 0.6, vehicle.pos.z, 1);
+  }
+  prevImpact = vehicle.impact; prevHit = vehicle.hit;
+  if (vehicle.airTime > 0) wasAir = vehicle.airTime; else if (vehicle.impact < 0.2) wasAir = 0;
+  dust.update(dt);
+}
+
+function safety() {
   const p = vehicle.pos;
-  if (camSpec.length >= 3) {
-    // offset in the truck's frame: left, up, forward
-    const o = new THREE.Vector3();
-    vehicle.localToWorld(camSpec[0], camSpec[1], camSpec[2], o);
-    camera.position.copy(o);
-    const gy = terrain.heightAt(o.x, o.z) + 0.3;
-    if (camera.position.y < gy) camera.position.y = gy;
-    const t = new THREE.Vector3();
-    vehicle.localToWorld(camSpec[3] || 0, camSpec[4] || 0, camSpec[5] || 0, t);
-    camera.lookAt(t);
-  } else {
-    const o = new THREE.Vector3();
-    vehicle.localToWorld(0, 2.4, -7.5, o);
-    camera.position.copy(o);
-    camera.lookAt(p.x, p.y + 0.8, p.z);
+  const out = Math.abs(p.x) > HALF - 30 || Math.abs(p.z) > HALF - 30;
+  if (vehicle.upsideDownTime > 2.2 || out || !isFinite(p.x + p.y + p.z)) {
+    if (mode === 'race' && race.state === 'racing') resetToTrack();
+    else { placeOnGrid(race.lastSafeS); }
   }
 }
 
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!params.get('freeze')) {
-    const steps = Math.max(1, Math.round(dt * 240));
-    for (let i = 0; i < steps; i++) vehicle.step(1 / 240, params.get('auto') ? ap.update(vehicle) : { handbrake: true });
-  }
-  truck.update(vehicle);
-  placeCamera();
-  tm.update(camera.position);
-  sky.update(truck.group.position);
-  renderer.render(scene, camera);
-  window.__frames = (window.__frames || 0) + 1;
-  requestAnimationFrame(frame);
+// ---------------------------------------------------------------------------------------
+// loop
+// ---------------------------------------------------------------------------------------
+let last = performance.now(), acc = 0;
+let ftAvg = 16, ftTimer = 0;
+const camFocus = new THREE.Vector3();
+
+function debugCamera() {
+  const c = DEBUG.cam, o = new THREE.Vector3(), t = new THREE.Vector3();
+  vehicle.localToWorld(c[0], c[1], c[2], o);
+  o.y = Math.max(o.y, terrain.heightAt(o.x, o.z) + 0.25);
+  vehicle.localToWorld(c[3] || 0, c[4] || 0, c[5] || 0, t);
+  camera.position.copy(o); camera.lookAt(t);
 }
-window.game = { vehicle, track, terrain, camera, renderer, scene };
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const rawDt = (now - last) / 1000; last = now;
+  const dt = Math.min(0.05, Math.max(0.001, rawDt));
+  handleKeys();
+
+  if (mode !== 'paused' && !DEBUG.freeze) {
+    const inp = currentInput(dt);
+    acc += dt;
+    while (acc >= PHYS_DT) {
+      vehicle.step(PHYS_DT, inp);
+      acc -= PHYS_DT;
+    }
+    if (mode !== 'menu') { race.update(dt, vehicle); handleRaceEvents(); }
+    safety();
+    effects(dt);
+  } else input.update(dt);
+
+  truck.update(vehicle);
+
+  // ghost of the best lap
+  ghostVisible = mode === 'race' && race.state === 'racing' && race.ghostPose(race.lapTime, ghostPose);
+  if (ghostVisible) {
+    const g = ghostTruck.group;
+    g.position.set(ghostPose.x, ghostPose.y, ghostPose.z);
+    g.quaternion.set(ghostPose.qx, ghostPose.qy, ghostPose.qz, ghostPose.qw);
+    const d = g.position.distanceTo(truck.group.position);
+    g.visible = d > 4.5;
+  } else ghostTruck.group.visible = false;
+
+  // camera
+  if (DEBUG.cam.length >= 3) debugCamera();
+  else if (mode === 'menu') {
+    attractT += dt;
+    const a = vehicle.heading + Math.PI * 0.82 + Math.sin(attractT * 0.11) * 0.9;
+    const r = 8.5 + Math.sin(attractT * 0.07) * 2;
+    const p = vehicle.pos;
+    const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
+    const cy = Math.max(p.y + 0.9 + Math.sin(attractT * 0.13) * 0.7, terrain.heightAt(cx, cz) + 0.5);
+    camera.position.lerp(camFocus.set(cx, cy, cz), Math.min(1, 3 * dt));
+    if (attractT < 0.2) camera.position.set(cx, cy, cz);
+    camera.lookAt(p.x, p.y + 0.35, p.z);
+    if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
+  } else chase.update(dt, vehicle);
+
+  terrainView.update(camera.position);
+  // centre the shadow map a little ahead of the truck, in the direction the camera looks
+  camera.getWorldDirection(camFocus);
+  camFocus.y = 0; camFocus.normalize().multiplyScalar(26).add(truck.group.position);
+  sky.update(camFocus);
+
+  if (mode !== 'menu' && !DEBUG.nohud) hud.update(dt, vehicle, race, ghostVisible ? ghostPose : null);
+  audio.update(vehicle, mode === 'race' || mode === 'finished');
+  renderer.render(scene, camera);
+  input.endFrame();
+
+  // dynamic resolution: keep the frame rate up on slower GPUs
+  ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt;
+  if (ftTimer > 2.5 && document.hasFocus()) {
+    ftTimer = 0;
+    if (ftAvg > 24 && pixelRatio > 0.6) { pixelRatio = Math.max(0.6, pixelRatio * 0.85); resize(); }
+    else if (ftAvg < 13 && pixelRatio < maxPixelRatio) { pixelRatio = Math.min(maxPixelRatio, pixelRatio * 1.1); resize(); }
+  }
+  window.__frames = (window.__frames || 0) + 1;
+}
+
+// first interaction unlocks audio
+addEventListener('pointerdown', () => audio.start(), { once: true });
+addEventListener('keydown', () => audio.start(), { once: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'race') { mode = 'paused'; hud.show('pause'); } });
+
+toMenu();
+if (DEBUG.nomenu) startRace();
+for (let i = 0; i < DEBUG.ff * 240; i++) {
+  const inp = mode !== 'race' || DEBUG.auto ? autopilot.update(vehicle) : IDLE;
+  if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
+  vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
+}
+window.game = { vehicle, track, terrain, camera, renderer, scene, race, chase, dust, startRace, toMenu };
 window.__ready = true;
 requestAnimationFrame(frame);
-addEventListener('resize', () => {
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-});
