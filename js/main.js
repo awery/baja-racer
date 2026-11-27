@@ -337,7 +337,7 @@ function safety() {
 let last = performance.now(), acc = 0;
 let ftAvg = 16, ftTimer = 0, resHold = 0;
 const MIN_PIXEL_RATIO = 0.55;
-const camFocus = new THREE.Vector3();
+const camFocus = new THREE.Vector3(), heliAim = new THREE.Vector3();
 
 function debugCamera() {
   // game.debug.world = [x, y, z, lookX, lookY, lookZ] pins the camera in world coordinates
@@ -390,16 +390,28 @@ function frame(now) {
   // camera
   if (DEBUG.cam.length >= 3) debugCamera();
   else if (mode === 'menu') {
+    // helicopter shot: high and well back, drifting from one side of the truck's tail to the other,
+    // on a long lens. The camera floats after its station instead of being pinned to it.
     attractT += dt;
-    const a = vehicle.heading + Math.PI * 0.82 + Math.sin(attractT * 0.11) * 0.9;
-    const r = 8.5 + Math.sin(attractT * 0.07) * 2;
     const p = vehicle.pos;
+    const a = vehicle.heading + Math.PI + Math.sin(attractT * 0.09) * 0.95;
+    const r = 60 + Math.sin(attractT * 0.06) * 10;
     const cx = p.x + Math.sin(a) * r, cz = p.z + Math.cos(a) * r;
-    const cy = Math.max(p.y + 0.9 + Math.sin(attractT * 0.13) * 0.7, terrain.heightAt(cx, cz) + 0.5);
-    camera.position.lerp(camFocus.set(cx, cy, cz), Math.min(1, 3 * dt));
-    if (attractT < 0.2) camera.position.set(cx, cy, cz);
-    camera.lookAt(p.x, p.y + 0.35, p.z);
-    if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
+    let cy = Math.max(p.y + 19 + Math.sin(attractT * 0.11) * 5, terrain.heightAt(cx, cz) + 10);
+    // stay above anything between the helicopter and the truck (a mesa, a ridge)
+    for (let k = 1; k < 6; k++) {
+      const f = k / 6, gx = cx + (p.x - cx) * f, gz = cz + (p.z - cz) * f;
+      const need = (terrain.heightAt(gx, gz) + 4 - (p.y + 1) * f) / (1 - f);
+      if (need > cy) cy = need;
+    }
+    const first = attractT < 0.2;
+    camera.position.lerp(camFocus.set(cx, cy, cz), first ? 1 : Math.min(1, 1.1 * dt));
+    // aim a little ahead of the truck, and ease the aim so the picture does not twitch
+    camFocus.set(p.x + vehicle.vel.x * 0.5, p.y + 0.4, p.z + vehicle.vel.z * 0.5);
+    if (first) heliAim.copy(camFocus); else heliAim.lerp(camFocus, Math.min(1, 4 * dt));
+    camera.lookAt(heliAim);
+    camera.rotateY(0.11);                       // truck right of centre: the menu covers the left
+    if (camera.fov !== 36) { camera.fov = 36; camera.updateProjectionMatrix(); }
   } else { chase.lookTarget = input.state.look; chase.update(dt, vehicle); }
 
   terrainView.update(camera.position);
