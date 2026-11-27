@@ -613,8 +613,8 @@ function buildBody(mats) {
   cage.push(tubeGeo(V(-0.62, -0.02, 2.74), V(0.62, -0.02, 2.74), 0.036));          // front bumper
   cage.push(tubeGeo(V(-0.45, 0.2, 2.72), V(0.45, 0.2, 2.72), 0.022));
   cage.push(tubeGeo(V(-0.66, 0.0, -2.74), V(0.66, 0.0, -2.74), 0.034));            // rear bumper
-  // whip antenna
-  cage.push(tubeGeo(V(-0.6, ROOF_Y, -0.5), V(-0.63, 2.25, -0.62), 0.006, 5));
+  // spring base of the whip antenna (the whip itself bends, so it is built in createTruck)
+  cage.push(tubeGeo(V(WHIP[0], ROOF_Y - 0.01, WHIP[2]), V(WHIP[0], ROOF_Y + 0.07, WHIP[2] - 0.006), 0.016, 8));
   group.add(new THREE.Mesh(mergeGeometries(cage), mats.steel));
 
   // --- aluminium: skid plate, grille surround, fuel cell, radiator
@@ -807,6 +807,44 @@ function buildWheel(geos, mats) {
 // ---------------------------------------------------------------------------------------
 const TAIL_GLOW = 0.75, BRAKE_GLOW = 4.2;        // stop-lamp emissive: running / braking
 
+// Whip antenna with a safety pennant, on the roof behind the driver. A thin fibreglass rod: it
+// is drawn bent by `uBend` (how far the tip is pushed sideways / back, metres), which createTruck
+// drives from the truck's accelerations and the wind, so it lags, whips and settles.
+const WHIP = [-0.6, ROOF_Y + 0.06, -0.5], WHIP_LEN = 1.15;
+function buildWhip() {
+  const rod = new THREE.CylinderGeometry(0.0035, 0.0075, WHIP_LEN, 5, 12).translate(0, WHIP_LEN / 2, 0).toNonIndexed();
+  const n = rod.attributes.position.count;
+  rod.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(0.03), 3));
+  rod.attributes.uv.array.fill(0);                              // uv.x = distance from the rod (flutter)
+  // pennant near the tip, streaming backwards
+  const y1 = WHIP_LEN - 0.03, y0 = WHIP_LEN - 0.17, ym = (y0 + y1) / 2, FL = 0.27;
+  const flag = new THREE.BufferGeometry();
+  flag.setAttribute('position', new THREE.Float32BufferAttribute([0, y1, 0, 0, y0, 0, 0, ym + 0.02, -FL * 0.5, 0, y0, 0, 0, ym - 0.02, -FL * 0.5, 0, ym + 0.02, -FL * 0.5, 0, ym + 0.02, -FL * 0.5, 0, ym - 0.02, -FL * 0.5, 0, ym, -FL], 3));
+  flag.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(27).map((v, i) => (i % 3 === 0 ? 1 : 0)), 3));
+  flag.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, FL * 0.5, 0, 0, 0, FL * 0.5, 0, FL * 0.5, 0, FL * 0.5, 0, FL * 0.5, 0, FL, 0], 2));
+  flag.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(27).map((v, i) => [1, 0.3, 0.04][i % 3]), 3));
+  const geo = mergeGeometries([rod, flag]);
+  const uniforms = { uBend: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFlutter: { value: 0 } };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uBend; uniform float uTime, uFlutter;')
+      .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+        {
+          float b = clamp(position.y / ${WHIP_LEN.toFixed(2)}, 0.0, 1.0); b *= b;      // bends more towards the tip
+          transformed.xz += uBend * b;
+          transformed.y -= dot(uBend, uBend) * b * 0.4;                    // and so reaches less high
+          transformed.x += sin(uTime * 23.0 + uv.x * 30.0) * uv.x * 0.3 * uFlutter;   // pennant
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'whip';
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(WHIP[0], WHIP[1], WHIP[2]);
+  mesh.rotation.x = -0.07;                                       // raked back a little
+  return { mesh, uniforms, material: mat };
+}
+
 // A film of dust over the paint, on top of the dust drawn into the livery: thicker low down and
 // towards the tail, broken up by noise in the body's own space (so it stays put on the panels).
 // uDust is how much has settled, 0..1; the game raises it as the truck covers ground.
@@ -920,6 +958,36 @@ export function createTruck(opts = {}) {
     }
   }
   let brakeLevel = 0, reverseLevel = 0;
+  // whip antenna: a damped spring pushed by the truck's accelerations and by the wind
+  const whip = buildWhip();
+  addSunVisibility(whip.material);
+  whip.mesh.castShadow = true;
+  root.add(whip.mesh);
+  const whipState = { x: 0, z: 0, vx: 0, vz: 0, pvx: 0, pvy: 0, pvz: 0, t: 0, fresh: true };
+  function updateWhip(v, dt) {
+    const s = whipState, R = v.R;
+    if (s.fresh) { s.pvx = v.vel.x; s.pvy = v.vel.y; s.pvz = v.vel.z; s.fresh = false; }
+    // acceleration of the roof in the truck's own axes (left, up, forward), limited so a crash does not fling it off
+    const lim = (a) => Math.max(-60, Math.min(60, a));
+    const ax = lim((v.vel.x - s.pvx) / dt), ay = lim((v.vel.y - s.pvy) / dt), az = lim((v.vel.z - s.pvz) / dt);
+    s.pvx = v.vel.x; s.pvy = v.vel.y; s.pvz = v.vel.z;
+    const aL = ax * R[0] + ay * R[3] + az * R[6], aF = ax * R[2] + ay * R[5] + az * R[8];
+    const vL = v.vel.x * R[0] + v.vel.y * R[3] + v.vel.z * R[6], vF = v.vel.x * R[2] + v.vel.y * R[5] + v.vel.z * R[8];
+    const sp = Math.hypot(vL, vF);
+    // where the tip would rest: thrown opposite to the acceleration, blown back by the air
+    const tx = -aL * 0.011 - vL * sp * 0.00018 - v.angVel.y * 0.03, tz = -aF * 0.011 - vF * sp * 0.00018;
+    const W = 2 * Math.PI * 2.3, Z = 0.16;                       // natural frequency (rad/s), damping ratio
+    for (let k = 0, n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / Math.max(1, Math.ceil(dt / 0.008)); k < n; k++) {
+      s.vx += (W * W * (tx - s.x) - 2 * Z * W * s.vx) * h; s.x += s.vx * h;
+      s.vz += (W * W * (tz - s.z) - 2 * Z * W * s.vz) * h; s.z += s.vz * h;
+    }
+    const m = Math.hypot(s.x, s.z);
+    if (m > 0.55) { s.x *= 0.55 / m; s.z *= 0.55 / m; }
+    s.t += dt;
+    whip.uniforms.uBend.value.set(s.x, s.z);
+    whip.uniforms.uTime.value = s.t;
+    whip.uniforms.uFlutter.value = Math.min(1, 0.08 + sp / 22);
+  }
   // front lamps and roof bar (the light they throw on the ground is main.js's business)
   const LAMP_ON = opts.night ? 5 : 2.2;
   function setHeadlights(on) {
@@ -1040,8 +1108,8 @@ export function createTruck(opts = {}) {
     diff.position.copy(wheels[2].c).add(wheels[3].c).multiplyScalar(0.5);
   }
 
-  // `state`: a Vehicle, or null for the rest pose
-  function update(vehicle) {
+  // `vehicle`: a Vehicle, or null for the rest pose; dt: seconds since the last call (for the antenna)
+  function update(vehicle, dt = 1 / 60) {
     for (let i = 0; i < 4; i++) {
       const w = wheels[i];
       let comp = w.cfg.droop, steer = 0, spin = 0;
@@ -1062,6 +1130,7 @@ export function createTruck(opts = {}) {
     if (vehicle) {
       root.position.set(vehicle.pos.x, vehicle.pos.y, vehicle.pos.z);
       root.quaternion.set(vehicle.quat.x, vehicle.quat.y, vehicle.quat.z, vehicle.quat.w);
+      if (!opts.ghost && dt > 0) updateWhip(vehicle, Math.min(dt, 0.05));
       // lamps switch at once; the halos ease in and out
       const braking = vehicle.brake > 0.05, reversing = vehicle.gear < 0;
       mats.lensRed.emissiveIntensity = braking ? BRAKE_GLOW : TAIL_GLOW;

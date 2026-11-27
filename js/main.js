@@ -369,7 +369,7 @@ function frame(now) {
     telemetry.update(vehicle, terrain);
   } else input.update(dt);
 
-  truck.update(vehicle);
+  truck.update(vehicle, mode === 'paused' || DEBUG.freeze ? 0 : dt * timeScale);
   // the truck dims when it drives into a mesa's baked shadow
   {
     const vis = terrain.sunVisAt(vehicle.pos.x, vehicle.pos.z);
