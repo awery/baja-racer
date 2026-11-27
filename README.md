@@ -110,7 +110,7 @@ in `js/stamps.js`.
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
-| `js/sky.js`, `js/lighting.js` | HDRI sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading |
+| `js/sky.js`, `js/lighting.js` | Painted sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading, shared detail noise |
 | `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain |
 | `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
@@ -134,6 +134,15 @@ normal map. Shrubs are too leafy to draw 7,500 times as geometry, so each scanne
 rendered side-on into one atlas texture and is drawn as two crossed cut-out quads. Saguaros and
 the course furniture are still generated in code. `tools/props/` has the conversion scripts.
 
+## Sky
+
+The sky is not a photograph: a shader paints it (gradient, sun or moon, clouds, stars and the
+Milky Way at night) once when a course loads, into a 4k backdrop and a small copy that lights the
+truck. After that it costs nothing per frame. Its horizon takes the fog colour and it goes through
+the same tone curve and grade as the rest of the frame, so distant terrain fades into it without
+a seam. Each lighting preset in `js/presets.js` carries the sky's colours and cloud cover, so a
+new time of day is a few lines of data.
+
 ## Lighting
 
 Shadows come from three sources that hand over to each other:
@@ -149,6 +158,14 @@ corner boards and banners glow faintly so the track can be read beyond the beam.
 lights ignore the baked moon shadows, and are bent slightly towards surfaces they only graze so
 that flat ground far ahead still catches the beam.
 
+## Small things that help
+
+- Boulders get fine world-space grain on top of their texture, so they stay crisp close up.
+- Shrub cut-outs are made more opaque as they shrink, so far shrubs keep their bulk.
+- The truck picks up a film of dust as it covers ground (thicker low down and at the tail), on
+  top of the dust painted into its livery. It is reset at each start.
+- The sky is dithered, which removes the banding an 8-bit gradient shows at night.
+
 ## Performance
 
 The renderer lowers its internal resolution automatically if the frame rate drops, so it stays
@@ -157,14 +174,12 @@ playable on integrated graphics. `?aa=0` turns off multisampling for a little ex
 ## Credits and licences
 
 - [three.js](https://threejs.org) r187 — MIT (see `vendor/three/LICENSE`).
-- Textures and sky from [Poly Haven](https://polyhaven.com), all CC0 (public domain):
-  `gravelly_sand`, `sandy_gravel_02`, `worn_rock_natural_01`, `mud_cracked_dry_03` (1k) and the
-  HDRIs `kloofendal_48d_partly_cloudy_puresky` (midday), `table_mountain_1_puresky` (golden hour)
-  and `kloppenheim_02_puresky` (night; backdrop darkened and tinted for the game).
+- Ground textures from [Poly Haven](https://polyhaven.com), all CC0 (public domain):
+  `gravelly_sand`, `sandy_gravel_02`, `worn_rock_natural_01`, `mud_cracked_dry_03` (1k).
 - Scenery models from [Poly Haven](https://polyhaven.com/models), all CC0, reduced and re-baked
   for the game: `namaqualand_boulder_02`–`06`, `namaqualand_boulders_01`, `namaqualand_rocks_01`,
   `quiver_tree_01`, `quiver_tree_02`, `dead_quiver_trunk`, `wild_rooibos_bush`,
   `searsia_burchellii`, `othonna_cerarioides`, `shrub_02`, `shrub_03`, `old_tyre`, `Barrel_01`,
   `concrete_road_barrier`, `covered_car`.
-- Everything else (truck, terrain, cacti, course furniture, sounds) is generated in code. Sponsor
+- Everything else (truck, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
   names on the truck and banners are made up.

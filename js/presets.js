@@ -1,14 +1,18 @@
 // Lighting presets (time of day). Plain data, no dependencies, so the terrain bake can use it in node.
 // `sunDir` etc. describe the main directional light: the sun by day, the moon at night.
 //
-// sunDir points towards the sun. For the golden-hour sky the photographed sun sits at 13 degrees;
-// the light is placed a few degrees higher so mesa shadows do not swallow the whole course.
+// sunDir points towards the sun (or moon), both the light and the disk painted in the sky.
+// Golden hour keeps it at 17 degrees: lower, and mesa shadows swallow the whole course.
 export const LIGHTING = {
   golden: {
     id: 'golden',
     name: 'Golden hour',
-    hdr: 'assets/sky/golden_1k.hdr',
-    sky: 'assets/sky/golden_4k.jpg',
+    // the painted sky (see sky.js); its horizon takes the fog colour so far terrain meets it seamlessly
+    sky: {
+      zenith: [0.09, 0.22, 0.6], falloff: 0.3, ground: [0.5, 0.42, 0.34],
+      glow: [1.0, 0.58, 0.26], glowAmt: 1.5, disk: [40, 30, 16], diskSize: 0.022,
+      cloudLit: [1.3, 0.98, 0.68], cloudShade: [0.3, 0.3, 0.4], cover: 0.44, edge: 0.06, cirrus: 0.5, cloudScale: 0.85, seed: 3.7,
+    },
     sunDir: [0.621, 0.292, 0.727],
     sunColor: [1.0, 0.85, 0.64],
     sunIntensity: 5.0,
@@ -27,8 +31,11 @@ export const LIGHTING = {
   midday: {
     id: 'midday',
     name: 'Midday',
-    hdr: 'assets/sky/midday_1k.hdr',
-    sky: 'assets/sky/midday_4k.jpg',
+    sky: {
+      zenith: [0.06, 0.2, 0.66], falloff: 0.3, ground: [0.5, 0.45, 0.38],
+      glow: [1.0, 0.96, 0.86], glowAmt: 0.6, disk: [60, 58, 52], diskSize: 0.02,
+      cloudLit: [1.75, 1.75, 1.75], cloudShade: [0.36, 0.42, 0.56], cover: 0.36, edge: 0.05, cirrus: 0.2, cloudScale: 0.8, seed: 11.2,
+    },
     sunDir: [0.536, 0.74, 0.407],
     sunColor: [1.0, 0.945, 0.86],
     sunIntensity: 3.3,
@@ -44,15 +51,18 @@ export const LIGHTING = {
     glare: { color: [1.0, 0.95, 0.85], size: 0.4, strength: 0.45 },
     grade: { saturation: 1.06, contrast: 0.14, shadows: [0.98, 1.0, 1.03], highlights: [1.02, 1.0, 0.97] },
   },
-  // Moonlit night. The photographed moon sits at 18 degrees; the light is placed at 24. The moon
+  // Moonlit night. The moon
   // plays the sun's part (direct light, real-time and baked shadows), just dim and blue; the truck's
   // headlights and the start-line floodlight do the rest.
   night: {
     id: 'night',
     name: 'Night',
     night: true,
-    hdr: 'assets/sky/night_1k.hdr',
-    sky: 'assets/sky/night_4k.jpg',
+    sky: {
+      zenith: [0.005, 0.011, 0.034], falloff: 0.46, ground: [0.01, 0.014, 0.024],
+      glow: [0.45, 0.6, 0.95], glowAmt: 0.16, disk: [2.6, 2.8, 3.2], diskSize: 0.013, moon: true, stars: 1,
+      cloudLit: [0.085, 0.11, 0.17], cloudShade: [0.012, 0.017, 0.03], cover: 0.3, edge: 0.2, cirrus: 0.45, cloudScale: 0.8, seed: 6.1,
+    },
     sunDir: [0.74, 0.407, 0.535],
     sunColor: [0.56, 0.71, 1.0],
     sunIntensity: 0.85,
