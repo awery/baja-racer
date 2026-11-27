@@ -23,8 +23,8 @@ python3 -m http.server 8080
 # then open http://localhost:8080
 ```
 
-Everything is local: three.js is vendored and the textures are in `assets/`. No network access,
-accounts or external services are needed.
+Everything is local: three.js is vendored and the textures and models are in `assets/`. No
+network access, accounts or external services are needed.
 
 ## Controls
 
@@ -64,7 +64,8 @@ lines. Its on/off state is remembered.
 | `js/race.js`          | Laps, checkpoints, splits, records, ghost recording |
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
 | `js/truckModel.js`    | Procedural truck model, livery textures, articulated suspension |
-| `js/scenery.js`       | Rocks, cacti, scrub, course markers, start gantry |
+| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock |
+| `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
 | `js/sky.js`, `js/lighting.js` | HDRI sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading |
@@ -79,6 +80,15 @@ racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distan
 `?aa=0` (disable MSAA).
 
 To add a course, append an entry to `TRACKS` in `js/track.js`.
+
+## Scenery props
+
+Boulders, stones, shrubs, quiver trees and the paddock clutter (barriers, drums, tyres, covered
+cars) are photo-scanned models from Poly Haven, cut down to game size: a boulder is about 1,100
+triangles instead of 100,000, with its colour and surface detail re-baked into a texture and a
+normal map. Shrubs are too leafy to draw 7,500 times as geometry, so each scanned plant was
+rendered side-on into one atlas texture and is drawn as two crossed cut-out quads. Saguaros and
+the course furniture are still generated in code. `tools/props/` has the conversion scripts.
 
 ## Lighting
 
@@ -100,5 +110,10 @@ playable on integrated graphics. `?aa=0` turns off multisampling for a little ex
 - Textures and sky from [Poly Haven](https://polyhaven.com), all CC0 (public domain):
   `gravelly_sand`, `sandy_gravel_02`, `worn_rock_natural_01`, `mud_cracked_dry_03` (1k) and the
   HDRIs `kloofendal_48d_partly_cloudy_puresky` (midday) and `table_mountain_1_puresky` (golden hour).
-- Everything else (truck, terrain, scenery, sounds) is generated in code. Sponsor names on the
-  truck and banners are made up.
+- Scenery models from [Poly Haven](https://polyhaven.com/models), all CC0, reduced and re-baked
+  for the game: `namaqualand_boulder_02`–`06`, `namaqualand_boulders_01`, `namaqualand_rocks_01`,
+  `quiver_tree_01`, `quiver_tree_02`, `dead_quiver_trunk`, `wild_rooibos_bush`,
+  `searsia_burchellii`, `othonna_cerarioides`, `shrub_02`, `shrub_03`, `old_tyre`, `Barrel_01`,
+  `concrete_road_barrier`, `covered_car`.
+- Everything else (truck, terrain, cacti, course furniture, sounds) is generated in code. Sponsor
+  names on the truck and banners are made up.

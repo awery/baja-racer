@@ -10,6 +10,7 @@ import { LIGHTING, lightingById } from './presets.js';
 import { lightUniforms, installGrading } from './lighting.js';
 import { createTruck } from './truckModel.js';
 import { createScenery } from './scenery.js';
+import { loadProps } from './props.js';
 import { Dust } from './particles.js';
 import { TyreTracks } from './tyreTracks.js';
 import { ChaseCamera } from './chaseCamera.js';
@@ -89,15 +90,15 @@ async function loadTextures() {
 // world
 // ---------------------------------------------------------------------------------------
 const terrain = new Terrain(track);
-const assets = Promise.all([loadTextures(), setupSky(scene, renderer, lightDef)]);
+const assets = Promise.all([loadTextures(), setupSky(scene, renderer, lightDef), loadProps(renderer)]);
 await terrain.generate(async (f, text) => { hud.setLoading(f * 0.9, text); await tick(); });
 await terrain.bakeLight(lightDef.sunDir, async (f) => { hud.setLoading(0.81 + 0.1 * f, 'Casting shadows'); await tick(); });
-const [tex, sky] = await assets;
+const [tex, sky, props] = await assets;
 const race = new Race(track);
 const terrainView = createTerrainMesh(terrain, tex, renderer);
 scene.add(terrainView.mesh, terrainView.farMesh);
 hud.setLoading(0.93, 'Planting cacti'); await tick();
-const scenery = createScenery(terrain, track, tex, race.cpS, sky);
+const scenery = createScenery(terrain, track, tex, race.cpS, sky, props);
 scene.add(scenery.group);
 hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
@@ -280,6 +281,8 @@ const MIN_PIXEL_RATIO = 0.55;
 const camFocus = new THREE.Vector3();
 
 function debugCamera() {
+  // game.debug.world = [x, y, z, lookX, lookY, lookZ] pins the camera in world coordinates
+  if (DEBUG.world) { camera.position.fromArray(DEBUG.world); camera.lookAt(DEBUG.world[3], DEBUG.world[4], DEBUG.world[5]); return; }
   const c = DEBUG.cam, o = new THREE.Vector3(), t = new THREE.Vector3();
   vehicle.localToWorld(c[0], c[1], c[2], o);
   o.y = Math.max(o.y, terrain.heightAt(o.x, o.z) + 0.25);
@@ -339,6 +342,7 @@ function frame(now) {
   } else chase.update(dt, vehicle);
 
   terrainView.update(camera.position);
+  scenery.update(camera.position);
   // centre the shadow map a little ahead of the truck, in the direction the camera looks
   camera.getWorldDirection(camFocus);
   camFocus.y = 0; camFocus.normalize().multiplyScalar(lightDef.shadowRange * 0.55).add(truck.group.position);
@@ -378,6 +382,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, vehicle, track, terrain, camera, renderer, scene, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

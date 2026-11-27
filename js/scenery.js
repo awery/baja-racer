@@ -1,6 +1,8 @@
-// Desert dressing: rocks, cacti, scrub, grass, plus the course furniture (start gantry, stakes,
-// corner boards, checkpoint flags). Everything is procedural and instanced in spatial tiles so the
-// renderer can cull what is out of view.
+// Desert dressing: rocks, cacti, scrub, trees, grass, plus the course furniture (start gantry,
+// stakes, corner boards, checkpoint flags, paddock clutter). Boulders, shrubs, trees and the
+// paddock clutter are scanned props (see props.js); cacti, grass and the furniture are
+// procedural. Everything is instanced in spatial tiles so the renderer can cull what is out of
+// view.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF } from './terrain.js';
@@ -16,47 +18,6 @@ const TILES = Math.ceil((2 * HALF) / TILE);
 // ---------------------------------------------------------------------------------------
 // geometry builders
 // ---------------------------------------------------------------------------------------
-function rockGeometry(seed, detail) {
-  const g = new THREE.IcosahedronGeometry(1, detail);
-  const n = new Noise2D(seed);
-  const p = g.attributes.position;
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const d = 1 + 0.32 * n.get(v.x * 1.3 + v.z * 0.7, v.y * 1.3 - v.z * 0.4) + 0.14 * n.get(v.x * 3.1 + 5, v.y * 3.1 + v.z * 2.7);
-    v.multiplyScalar(d);
-    v.y *= 0.72;
-    if (v.y < -0.25) v.y = -0.25 + (v.y + 0.25) * 0.3;     // flat-ish base
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  // icosahedron vertices are unshared: weld by position to get smooth normals
-  const merged = weld(g);
-  merged.computeVertexNormals();
-  return merged;
-}
-
-function weld(g) {
-  const p = g.attributes.position, uv = g.attributes.uv;
-  const map = new Map(), P = [], U = [], I = [];
-  for (let i = 0; i < p.count; i++) {
-    const key = `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
-    let k = map.get(key);
-    if (k === undefined) {
-      k = P.length / 3; map.set(key, k);
-      P.push(p.getX(i), p.getY(i), p.getZ(i));
-      // tri-planar-ish UVs are good enough for rocks
-      U.push(p.getX(i) * 0.5 + p.getY(i) * 0.3, p.getZ(i) * 0.5 + p.getY(i) * 0.3);
-    }
-    I.push(k);
-  }
-  void uv;
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  out.setIndex(I);
-  return out;
-}
-
 // ribbed column with a rounded top, built along +Y from the origin
 function cactusColumn(height, radius, ribs = 9, taper = 0.85) {
   const prof = [];
@@ -119,40 +80,6 @@ function saguaroGeometry(seed) {
   return g;
 }
 
-function bushTexture(seed, hue) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d');
-  const rnd = mulberry32(seed);
-  ctx.lineCap = 'round';
-  const branch = (x, y, a, len, w, depth) => {
-    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-    ctx.strokeStyle = `hsl(${28 + rnd() * 14}, ${22 + rnd() * 14}%, ${17 + rnd() * 12}%)`;
-    ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
-    if (depth > 0) {
-      const n = 2 + ((rnd() * 2) | 0);
-      for (let i = 0; i < n; i++) branch(x2, y2, a + (rnd() - 0.5) * 1.1, len * (0.62 + rnd() * 0.25), w * 0.7, depth - 1);
-    }
-    if (depth < 3) {
-      const leaves = 5 + ((rnd() * 6) | 0);
-      for (let i = 0; i < leaves; i++) {
-        const t = rnd(), lx = x + (x2 - x) * t + (rnd() - 0.5) * 12, ly = y + (y2 - y) * t + (rnd() - 0.5) * 12;
-        ctx.fillStyle = `hsla(${hue + rnd() * 24 - 8}, ${16 + rnd() * 20}%, ${17 + rnd() * 19}%, 1)`;
-        ctx.beginPath(); ctx.ellipse(lx, ly, 3 + rnd() * 4.2, 1.8 + rnd() * 2.6, rnd() * 3, 0, 7); ctx.fill();
-      }
-    }
-  };
-  for (let i = 0; i < 9; i++) branch(128 + (rnd() - 0.5) * 26, 254, -Math.PI / 2 + (i / 8 - 0.5) * 2.3 + (rnd() - 0.5) * 0.2, 46 + rnd() * 26, 4.5, 4);
-  // darker towards the base and the middle, where a real bush shades itself
-  ctx.globalCompositeOperation = 'source-atop';
-  const g = ctx.createRadialGradient(128, 250, 10, 128, 250, 190);
-  g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-  ctx.globalCompositeOperation = 'source-over';
-  return splitAlpha(c, `hsl(${hue}, 22%, 24%)`);
-}
-
 // Turn a transparent canvas into an opaque colour map + a separate alpha map, so mipmaps do not
 // bleed black into the edges of alpha-tested foliage.
 function splitAlpha(src, bg) {
@@ -169,23 +96,6 @@ function splitAlpha(src, bg) {
   const map = new THREE.CanvasTexture(col), alphaMap = new THREE.CanvasTexture(a);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return { map, alphaMap };
-}
-
-function grassTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d');
-  const rnd = mulberry32(99);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 70; i++) {
-    const x = 64 + (rnd() - 0.5) * 34, a = -Math.PI / 2 + (rnd() - 0.5) * 1.5, len = 50 + rnd() * 70;
-    ctx.strokeStyle = `hsl(${38 + rnd() * 12}, ${22 + rnd() * 18}%, ${27 + rnd() * 18}%)`;
-    ctx.lineWidth = 1.2 + rnd() * 1.6;
-    ctx.beginPath(); ctx.moveTo(x, 127);
-    ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.5, 127 + Math.sin(a) * len * 0.6, x + Math.cos(a) * len + (rnd() - 0.5) * 16, 127 + Math.sin(a) * len);
-    ctx.stroke();
-  }
-  return splitAlpha(c, 'hsl(42, 28%, 34%)');
 }
 
 // crossed upright quads, base at y = 0, normals pointing up so the lighting stays soft
@@ -209,41 +119,79 @@ function crossQuads(planes, w, h) {
 // ---------------------------------------------------------------------------------------
 // instancing in tiles
 // ---------------------------------------------------------------------------------------
+// opts.castShadow / receiveShadow
+// opts.attr           name of a vec4 per-instance attribute, filled from the `extra` passed to add()
+// opts.depthMaterial  shadow-pass material (needed when the cut-out depends on that attribute)
+// opts.lod            { geometry, list }: a low-detail geometry shown when the tile is far away
 class TiledInstances {
   constructor(group, geometry, material, opts = {}) {
     this.group = group; this.geometry = geometry; this.material = material; this.opts = opts;
     this.buckets = new Map();
   }
-  add(x, y, z, quat, sx, sy, sz, color) {
+  add(x, y, z, quat, sx, sy, sz, color, extra) {
     const k = Math.floor((x + HALF) / TILE) * TILES + Math.floor((z + HALF) / TILE);
     let b = this.buckets.get(k);
     if (!b) this.buckets.set(k, (b = []));
-    b.push({ x, y, z, quat: quat.clone(), sx, sy, sz, color });
+    b.push({ x, y, z, quat: quat.clone(), sx, sy, sz, color, extra });
   }
   build() {
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     if (!this.geometry.boundingSphere) this.geometry.computeBoundingSphere();
-    const gr = this.geometry.boundingSphere.radius;
+    const gr = this.geometry.boundingSphere.radius + this.geometry.boundingSphere.center.length();
+    const { attr, lod } = this.opts;
     for (const list of this.buckets.values()) {
-      const mesh = new THREE.InstancedMesh(this.geometry, this.material, list.length);
+      let geo = this.geometry;
+      if (attr) {
+        geo = this.geometry.clone();
+        const arr = new Float32Array(list.length * 4);
+        list.forEach((it, i) => arr.set(it.extra, i * 4));
+        geo.setAttribute(attr, new THREE.InstancedBufferAttribute(arr, 4));
+      }
+      const mesh = new THREE.InstancedMesh(geo, this.material, list.length);
       const box = new THREE.Box3();
       list.forEach((it, i) => {
         p.set(it.x, it.y, it.z); s.set(it.sx, it.sy, it.sz);
         m.compose(p, it.quat, s);
         mesh.setMatrixAt(i, m);
-        if (it.color !== undefined) mesh.setColorAt(i, col.set(it.color));
+        if (it.color !== undefined) mesh.setColorAt(i, it.color.isColor ? it.color : col.set(it.color));
         const r = gr * Math.max(it.sx, it.sy, it.sz);
         box.expandByPoint(p.clone().addScalar(r)); box.expandByPoint(p.clone().addScalar(-r));
       });
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.boundingBox = box;
-      mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      mesh.castShadow = this.opts.castShadow ?? true;
-      mesh.receiveShadow = this.opts.receiveShadow ?? true;
-      this.group.add(mesh);
+      const meshes = [mesh];
+      if (lod) {
+        // same instances, lighter geometry
+        const lo = new THREE.InstancedMesh(lod.geometry, this.material, list.length);
+        lo.instanceMatrix = mesh.instanceMatrix; lo.instanceColor = mesh.instanceColor;
+        lo.visible = false;
+        meshes.push(lo);
+        lod.list.push({ hi: mesh, lo, box });
+      }
+      for (const im of meshes) {
+        im.boundingBox = box;
+        im.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        im.castShadow = this.opts.castShadow ?? true;
+        im.receiveShadow = this.opts.receiveShadow ?? true;
+        if (this.opts.depthMaterial) im.customDepthMaterial = this.opts.depthMaterial;
+        this.group.add(im);
+      }
     }
   }
+}
+
+// Billboards that pick their picture from an atlas: uv = uv * aAtlas.xy + aAtlas.zw per instance
+function useAtlas(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aAtlas;')
+      .replace('#include <uv_vertex>', /* glsl */`#include <uv_vertex>
+        #ifdef USE_MAP
+          vMapUv = uv * aAtlas.xy + aAtlas.zw;
+        #endif`);
+  };
+  material.customProgramCacheKey = () => 'atlas';
+  return material;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -299,7 +247,8 @@ function sponsorTexture() {
 // Stand-in shadows. Real shadow mapping only covers the area around the truck; beyond it every
 // cactus, boulder and bush gets a soft dark strip laid on the ground along the sun direction.
 // The strips fade out inside the real-time shadow area so the two never double up.
-// casters: { x, z, h (height), w (half width), pole (true for tall thin things) }
+// casters: { x, z, h (height), w (half width), pole (true for tall thin things),
+//            contact (optional radius of a soft dark patch under the object, always shown) }
 // ---------------------------------------------------------------------------------------
 function buildFakeShadows(casters, terrain, sky) {
   const sd = sky.sunDir, hl = Math.hypot(sd.x, sd.z) || 1;
@@ -307,6 +256,15 @@ function buildFakeShadows(casters, terrain, sky) {
   const px = -dz, pz = dx;
   const P = [], U = [], A = [], I = [];
   for (const c of casters) {
+    if (c.contact) {
+      // a 3x3 patch draped on the ground: grounds the object where no real shadow reaches
+      const base = P.length / 3, R = c.contact;
+      for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+        const vx = c.x + (i - 1) * R, vz = c.z + (j - 1) * R;
+        P.push(vx, terrain.heightAt(vx, vz) + 0.05, vz); U.push(i / 2, j / 2); A.push(1, 2);
+      }
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const a = base + j * 3 + i; I.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); }
+    }
     const len = Math.min(70, c.h * cot);
     const start = c.pole ? 0 : -c.w;
     const segs = Math.max(2, Math.min(12, Math.ceil((len - start) / 2.6)));
@@ -353,9 +311,12 @@ function buildFakeShadows(casters, terrain, sky) {
         float across = smoothstep(1.0, 0.4, abs(vUv.x * 2.0 - 1.0));
         float pole = (1.0 - 0.5 * vUv.y) * smoothstep(1.0, 0.86, vUv.y);
         float blob = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.5, vUv.y);
-        float a = across * mix(pole, blob, vInfo.y) * vInfo.x * uStrength;
+        float a = across * mix(pole, blob, min(vInfo.y, 1.0)) * vInfo.x * uStrength;
         // hand over to the real shadow map inside its area
         a *= smoothstep(uRange * 0.9, uRange, max(abs(vArea.x), abs(vArea.y)));
+        // contact patches (vInfo.y = 2) are occlusion, not sun shadow: always on
+        float contact = smoothstep(1.0, 0.3, length(vUv * 2.0 - 1.0)) * 0.5;
+        a = mix(a, contact, step(1.5, vInfo.y));
         a *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth * 6.0);
         if (a < 0.004) discard;
         gl_FragColor = vec4(0.02, 0.03, 0.06, a);
@@ -374,8 +335,19 @@ function buildFakeShadows(casters, terrain, sky) {
 }
 
 // sky: the object returned by setupSky (sun direction, shadow area, preset)
-export function createScenery(terrain, track, tex, checkpoints, sky) {
+// props: the scanned models and textures from loadProps()
+export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const casters = [];
+  const lods = [];                                   // tiles that swap to a lighter mesh far away
+  const landmarks = [];                              // trees, for the debug camera
+  const upAxis = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), qn = new THREE.Quaternion(), ax = new THREE.Vector3();
+  // rotation that stands an object on the ground at (x, z); `follow` 0..1 = how much it leans with the slope
+  const groundQuat = (x, z, follow, out) => {
+    const n = terrain.normalAt(x, z, nrm);
+    nv.set(n.x * follow, 1 - (1 - n.y) * follow, n.z * follow).normalize();
+    return out.setFromUnitVectors(upAxis, nv);
+  };
+  const scan = (name, o = {}) => lambert({ map: props.tex[name], ...o });
   const group = new THREE.Group();
   group.name = 'scenery';
   const colliders = new ColliderGrid(10);
@@ -385,10 +357,16 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
   const q = new THREE.Quaternion(), e = new THREE.Euler();
   const edge = track.halfWidth;
 
-  // ---- rocks
-  const rockMat = lambert({ map: tex.rockDiff, color: 0xd9c4a6 });
-  const rocksBig = [1, 2, 3].map((s) => new TiledInstances(group, rockGeometry(100 + s, 2), rockMat));
-  const rocksSmall = [1, 2].map((s) => new TiledInstances(group, rockGeometry(200 + s, 1), rockMat, { castShadow: false }));
+  // ---- rocks: scanned boulders and stones. Model footprints are normalised to a radius of
+  // about 1 with the base at y = 0, so `size` below is roughly the rock's radius in metres.
+  const bigRocks = ['a', 'b', 'c', 'd', 'e'].map((k) => {
+    const name = 'boulder_' + k;
+    const mat = scan(name, { normalMap: props.tex[name + '_nor'], normalScale: new THREE.Vector2(0.8, -0.8) });
+    return { m: props.models[name], set: new TiledInstances(group, props.geo[name], mat, { lod: { geometry: props.geo[name + '_lo'], list: lods } }) };
+  });
+  const smallRocks = ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => (
+    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], scan('rock_' + k), { castShadow: false }) }));
+  const tintC = new THREE.Color();
   let placed = 0;
   for (let i = 0; i < 26000 && placed < 2100; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 12), z = (rnd() * 2 - 1) * (HALF - 12);
@@ -404,15 +382,30 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
     const size = big ? 0.9 + rnd() * rnd() * 2.4 : 0.18 + rnd() * 0.5;
     if (td < edge + (big ? 5.5 + size : 1.6)) continue;
     const y = terrain.heightAt(x, z);
-    e.set((rnd() - 0.5) * 0.5, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.5); q.setFromEuler(e);
+    // lie on the slope, with a little extra tilt and any heading
+    e.set((rnd() - 0.5) * 0.3, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.3); q.setFromEuler(e);
+    q.premultiply(groundQuat(x, z, 0.85, qn));
     const sx = size * (0.8 + rnd() * 0.5), sy = size * (0.6 + rnd() * 0.6), sz = size * (0.8 + rnd() * 0.5);
-    const tint = new THREE.Color().setHSL(0.07 + rnd() * 0.03, 0.2 + rnd() * 0.2, 0.62 + rnd() * 0.2).getHex();
-    (big ? rocksBig[(rnd() * 3) | 0] : rocksSmall[(rnd() * 2) | 0]).add(x, y - sy * 0.12, z, q, sx, sy, sz, tint);
-    if (size > 0.75) colliders.add({ x, z, r: Math.min(sx, sz) * 0.82, top: y + sy * 0.6 });
-    if (big) casters.push({ x, z, h: sy * 0.62, w: Math.min(sx, sz) * 0.85, pole: false });
+    tintC.setHSL(0.07 + rnd() * 0.03, 0.1 + rnd() * 0.2, 0.74 + rnd() * 0.22);
+    const pick = rnd();
+    const v = big ? bigRocks[(pick * bigRocks.length) | 0] : smallRocks[(pick * smallRocks.length) | 0];
+    const hgt = v.m.height * sy, sink = hgt * Math.min(0.48, v.m.seat + 0.14);     // seat: how deep this shape must sit to look planted
+    v.set.add(x, y - sink, z, q, sx, sy, sz, tintC.clone());
+    const ha = v.m.half[0] * sx, hb = v.m.half[1] * sz;          // half extents along the rock's own x and z
+    const minor = Math.min(ha, hb), major = Math.max(ha, hb), top = y - sink + hgt * 0.9;
+    if (size > 0.75) {
+      colliders.add({ x, z, r: minor * 0.85, top });
+      if (major > minor * 1.3) {
+        // long boulders: two more circles towards the ends
+        ax.set(ha > hb ? 1 : 0, 0, ha > hb ? 0 : 1).applyQuaternion(q); ax.y = 0; ax.normalize();
+        const d = (major - minor) * 0.85;
+        for (const sd of [-1, 1]) colliders.add({ x: x + ax.x * d * sd, z: z + ax.z * d * sd, r: minor * 0.8, top });
+      }
+    }
+    if (big) casters.push({ x, z, h: (hgt - sink) * 0.85, w: minor * 0.95, pole: false, contact: major * 1.25 });
     placed++;
   }
-  [...rocksBig, ...rocksSmall].forEach((r) => r.build());
+  [...bigRocks, ...smallRocks].forEach((r) => r.set.build());
 
   // ---- saguaros
   const cactusMat = lambert({ color: 0x6f8a4a, vertexColors: true });
@@ -439,10 +432,14 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
   }
   sags.forEach((s) => s.build());
 
-  // ---- scrub
-  const bushTints = [82, 68, 96, 56];
-  const bushes = bushTints.map((hue, i) => new TiledInstances(group, crossQuads(3, 1, 0.8),
-    lambert({ ...bushTexture(500 + i, hue), alphaTest: 0.4, side: THREE.DoubleSide }, { upNormal: true })));
+  // ---- scrub: billboards cut from an atlas of scanned desert shrubs
+  const scrubMat = lambert(useAtlas(new THREE.MeshLambertMaterial({ map: props.tex.scrub, alphaTest: 0.36, side: THREE.DoubleSide })), { upNormal: true });
+  const scrubDepth = useAtlas(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: props.tex.scrub, alphaTest: 0.36, side: THREE.DoubleSide }));
+  const scrub = new TiledInstances(group, crossQuads(2, 1, 1), scrubMat, { attr: 'aAtlas', depthMaterial: scrubDepth });
+  const kinds = {};
+  for (const sc of props.scrubs) (kinds[sc.kind] ||= []).push(sc);
+  // share of each kind among ordinary bushes; the biggest ones are always the spreading "bush" kind
+  const mix = [['tuft', 0.44], ['twig', 0.2], ['bush', 0.12], ['tall', 0.1], ['weed', 0.14]];
   placed = 0;
   for (let i = 0; i < 90000 && placed < 7500; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 8), z = (rnd() * 2 - 1) * (HALF - 8);
@@ -455,17 +452,22 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
     const like = 0.25 + 0.75 * smoothstep(0.3, 0.75, dens.fbm(x / 90 - 11, z / 90 + 2, 3) * 0.5 + 0.5);
     if (rnd() > like) continue;
     const sc = 0.7 + rnd() * rnd() * 2.0;
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
-    const l = 0.75 + rnd() * 0.35;
-    bushes[(rnd() * bushes.length) | 0].add(x, terrain.heightAt(x, z) - 0.05, z, q, sc * (0.9 + rnd() * 0.5), sc, sc * (0.9 + rnd() * 0.5), new THREE.Color(l, l, l * 0.95).getHex());
-    if (sc > 0.95) casters.push({ x, z, h: 0.62 * sc, w: 0.42 * sc, pole: false });
+    q.setFromAxisAngle(upAxis, rnd() * Math.PI * 2);
+    const l = 0.95 + rnd() * 0.35;
+    let pick = rnd(), kind = 'bush';
+    if (sc < 1.5) for (const [k, share] of mix) { if (pick < share) { kind = k; pick /= share; break; } pick -= share; }
+    const list = kinds[kind], v = list[Math.min(list.length - 1, (pick * list.length) | 0)];
+    const f = Math.min(1.45, 0.78 + (sc - 0.7) * 0.32) * (0.9 + rnd() * 0.25), fy = 0.9 + rnd() * 0.25;
+    const w = v.width * f, h = v.height * f * fy;
+    scrub.add(x, terrain.heightAt(x, z) - 0.03 * h, z, q, w, h, w, new THREE.Color(l, l, l * 0.95), v.atlas);
+    if (h > 0.9) casters.push({ x, z, h: h * 0.8, w: w * 0.36, pole: false });
     placed++;
   }
-  bushes.forEach((b) => b.build());
+  scrub.build();
 
-  // ---- dry grass tufts
-  const grass = new TiledInstances(group, crossQuads(2, 0.6, 0.42),
-    lambert({ ...grassTexture(), alphaTest: 0.35, side: THREE.DoubleSide }, { upNormal: true }), { castShadow: false });
+  // ---- dry tufts and weeds close to the course: the smaller plants from the same atlas, straw-coloured
+  const grass = new TiledInstances(group, crossQuads(2, 1, 1), scrubMat, { attr: 'aAtlas', castShadow: false });
+  const small = [...kinds.tuft, ...kinds.tuft, ...kinds.weed];
   placed = 0;
   for (let i = 0; i < 160000 && placed < 16000; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 8), z = (rnd() * 2 - 1) * (HALF - 8);
@@ -476,13 +478,51 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.25) continue;
     if (rnd() > 0.3 + 0.7 * smoothstep(0.35, 0.7, dens.fbm(x / 40 + 3, z / 40 + 9, 2) * 0.5 + 0.5)) continue;
-    const sc = 0.5 + rnd() * 0.85;
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
-    const l = 0.8 + rnd() * 0.3;
-    grass.add(x, terrain.heightAt(x, z) - 0.03, z, q, sc, sc * (0.7 + rnd() * 0.6), sc, new THREE.Color(l, l * 0.97, l * 0.85).getHex());
+    const sc = 0.34 + rnd() * 0.3;
+    q.setFromAxisAngle(upAxis, rnd() * Math.PI * 2);
+    const l = 1.7 + rnd() * 0.8;
+    const v = small[(rnd() * small.length) | 0];
+    const w = v.width * sc, h = v.height * sc * (v.kind === 'weed' ? 1.5 : 1);
+    grass.add(x, terrain.heightAt(x, z) - 0.03 * h, z, q, w, h, w, new THREE.Color(l * 1.12, l, l * 0.7), v.atlas);
     placed++;
   }
   grass.build();
+
+  // ---- quiver trees and dead trunks: sparse landmarks on the flatter ground between the washes.
+  // (Own random sequence, so adding them leaves everything above where it was.)
+  {
+    const rt = mulberry32(9191);
+    const trees = [
+      { parts: [['quiver_a_trunk', 'quiver_a_trunk'], ['quiver_a_leaf', 'quiver_a_leaf']], m: props.models.quiver_a_trunk, scale: [1.5, 2.1], share: 0.4 },
+      { parts: [['quiver_b', 'quiver_b']], m: props.models.quiver_b, scale: [1.7, 2.5], share: 0.35 },
+      { parts: [['trunk', 'trunk']], m: props.models.trunk, scale: [1.1, 1.7], share: 0.25 },
+    ];
+    for (const t of trees) t.sets = t.parts.map(([g, tx]) => new TiledInstances(group, props.geo[g], scan(tx, { side: THREE.DoubleSide })));
+    placed = 0;
+    for (let i = 0; i < 6000 && placed < 46; i++) {
+      const x = (rt() * 2 - 1) * (HALF - 30), z = (rt() * 2 - 1) * (HALF - 30);
+      const td = terrain.trackDistance(x, z);
+      if (td < edge + 7 || td > 170) continue;
+      terrain.surfaceAt(x, z, surf);
+      if (surf.playa > 0.05) continue;
+      const n = terrain.normalAt(x, z, nrm);
+      if (1 - n.y > 0.07) continue;
+      if (rt() > smoothstep(0.42, 0.7, dens.fbm(x / 200 - 31, z / 200 + 17, 3) * 0.5 + 0.5) + 0.05) continue;
+      let pick = rt(), t = trees[trees.length - 1];
+      for (const c of trees) { if (pick < c.share) { t = c; break; } pick -= c.share; }
+      const sc = t.scale[0] + rt() * (t.scale[1] - t.scale[0]);
+      const y = terrain.heightAt(x, z) - 0.06 * sc;
+      q.setFromAxisAngle(upAxis, rt() * Math.PI * 2);
+      const l = 0.85 + rt() * 0.2;
+      for (const set of t.sets) set.add(x, y, z, q, sc, sc, sc, new THREE.Color(l, l, l));
+      const hgt = t.m.height * sc;
+      colliders.add({ x, z, r: 0.2 * sc, top: y + hgt });
+      casters.push({ x, z, h: hgt, w: 0.2 * sc, pole: true });
+      landmarks.push({ x, z, kind: t.parts[0][0] });
+      placed++;
+    }
+    for (const t of trees) t.sets.forEach((set) => set.build());
+  }
 
   // -------------------------------------------------------------------------------------
   // course furniture
@@ -607,17 +647,61 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
     group.add(g);
     colliders.add({ x: A.x, z: A.z, r: 0.5, top: A.y + H }); colliders.add({ x: B.x, z: B.z, r: 0.5, top: B.y + H });
 
-    // tyre stacks around the gantry feet
-    const tyre = new THREE.TorusGeometry(0.36, 0.17, 8, 16).rotateX(Math.PI / 2);
-    const stackGeo = mergeGeometries([0, 1, 2, 3].map((i) => tyre.clone().translate(0, 0.17 + i * 0.33, 0)));
-    const stacks = new TiledInstances(group, stackGeo, lambert({ color: 0x1c1b1a }));
-    const ident = new THREE.Quaternion();
+    // tyre stacks around the gantry feet (the scanned tyre stands upright: lay it flat, 1.5x)
+    const TS = 1.5, TH = props.models.tyre.half[1] * 2 * TS;
+    const tyre = props.geo.tyre.clone().rotateX(Math.PI / 2).translate(0, 0, -props.models.tyre.height / 2).scale(TS, TS, TS).translate(0, TH / 2, 0);
+    const stackGeo = mergeGeometries([0, 1, 2, 3, 4].map((i) => tyre.clone().rotateY(i * 2.1).translate((i % 2) * 0.03 - 0.015, i * TH * 0.97, 0)));
+    const stacks = new TiledInstances(group, stackGeo, scan('tyre'));
     for (const side of [1, -1]) for (const ds of [-1.6, 1.6]) for (const dl of [0, 1.0]) {
       sidePoint(ds, side * (span + 0.3 + dl), P);
-      stacks.add(P.x, P.y - 0.04, P.z, ident, 1, 1, 1, rnd() < 0.3 ? 0xd8d4c8 : 0x2a2927);
+      q.setFromAxisAngle(up, rnd() * 6.3);
+      // a few are painted white: the tint is a multiplier, so go well above 1 on black rubber
+      stacks.add(P.x, P.y - 0.04, P.z, q, 1, 1, 1, rnd() < 0.3 ? new THREE.Color(7, 6.8, 6.2) : new THREE.Color(1.5, 1.45, 1.4));
       colliders.add({ x: P.x, z: P.z, r: 0.5, top: P.y + 1.3 });
     }
     stacks.build();
+
+    // paddock clutter: concrete barriers funnelling into the gantry, fuel drums by the tents,
+    // loose tyres and a couple of cars under covers
+    const rc = mulberry32(7373);
+    const barriers = new TiledInstances(group, props.geo.barrier, scan('barrier'));
+    const BL = props.models.barrier.half[0] * 2 * 1.15;
+    for (const side of [1, -1]) for (const [s0, s1] of [[-18.5, -3.6], [3.6, 18.5]]) {
+      for (let sb = s0 + BL / 2; sb < s1; sb += BL + 0.06) {
+        sidePoint(sb, side * (edge + 3.7), P);
+        headingQuat(q); q.multiply(qn.setFromAxisAngle(up, Math.PI / 2 + (rc() - 0.5) * 0.05));
+        const l = 0.85 + rc() * 0.2;
+        barriers.add(P.x, P.y - 0.03, P.z, q, 1.15, 1.15, 1.15, new THREE.Color(l, l, l));
+        colliders.add({ x: P.x, z: P.z, r: 0.92, top: P.y + 0.95 });
+      }
+    }
+    barriers.build();
+    const barrels = new TiledInstances(group, props.geo.barrel, scan('barrel'));
+    const looseTyres = new TiledInstances(group, tyre, scan('tyre'));
+    for (const [s0, lat] of [[-29.5, 14.3], [-19, 14.9], [-37.5, 19.6], [30.5, -14.4], [40, -20.2]]) {
+      const nb = 2 + ((rc() * 2.4) | 0);
+      for (let k = 0; k < nb; k++) {
+        sidePoint(s0 + (k % 2) * 0.66 + (rc() - 0.5) * 0.1, lat + ((k / 2) | 0) * 0.68 * Math.sign(lat), P);
+        q.setFromAxisAngle(up, rc() * 6.3);
+        barrels.add(P.x, P.y - 0.02, P.z, q, 1, 1, 1);
+        colliders.add({ x: P.x, z: P.z, r: 0.32, top: P.y + 0.9 });
+      }
+      sidePoint(s0 + 1.9 + rc(), lat + (rc() - 0.3) * 1.2 * Math.sign(lat), P);
+      looseTyres.add(P.x, P.y - 0.02, P.z, groundQuat(P.x, P.z, 1, q), 1, 1, 1, new THREE.Color(1.5, 1.45, 1.4));
+    }
+    barrels.build(); looseTyres.build();
+    const carMat = scan('car', { side: THREE.DoubleSide });
+    for (const [s0, lat, yaw] of [[-47, 21.5, 0.5], [49, -21, -0.35]]) {
+      const car = new THREE.Mesh(props.geo.car, carMat);
+      sidePoint(s0, lat, P);
+      car.position.copy(P);
+      headingQuat(q); q.multiply(qn.setFromAxisAngle(up, yaw)); q.premultiply(groundQuat(P.x, P.z, 1, qn));
+      car.quaternion.copy(q);
+      car.castShadow = car.receiveShadow = true;
+      group.add(car);
+      ax.set(0, 0, 1).applyQuaternion(q);
+      for (const d of [-1.1, 1.1]) colliders.add({ x: P.x + ax.x * d, z: P.z + ax.z * d, r: 1.05, top: P.y + 1.4 });
+    }
 
     // sponsor boards along the start straight
     const sponsorMat = lambert({ map: sponsorTexture() });
@@ -651,5 +735,14 @@ export function createScenery(terrain, track, tex, checkpoints, sky) {
 
   if (sky) group.add(buildFakeShadows(casters, terrain, sky));
 
-  return { group, colliders };
+  // far tiles show the low-detail boulders
+  const LOD_NEAR = 100;
+  const update = (camPos) => {
+    for (const t of lods) {
+      const near = t.box.distanceToPoint(camPos) < LOD_NEAR;
+      t.hi.visible = near; t.lo.visible = !near;
+    }
+  };
+
+  return { group, colliders, update, landmarks };
 }
