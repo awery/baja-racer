@@ -1,0 +1,131 @@
+// Physics and terrain regression checks. No browser, no DOM: about a minute.
+//
+//   node tools/dev/check.mjs            everything
+//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb
+//
+// What must hold:
+//   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
+//   laps       the autopilot's first lap on both race tracks takes exactly the reference time,
+//              i.e. nothing changed in the driving physics by accident
+//   obstacles  the truck gets over every Proving Ground obstacle at 8 / 16 / 26 / 36 m/s
+//              (flipping on the big whoops at the two higher speeds is the known, accepted outcome)
+//   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
+//              from rest in each on full throttle
+//   climb      a line threading the rock climb's boulders reaches the top at 5 and 8 m/s
+// If you change the physics or a course on purpose, update the reference values below in the
+// same commit and say so in its message.
+import { createHash } from 'crypto';
+import { Track, trackById } from '../../js/track.js';
+import { Terrain } from '../../js/terrain.js';
+import { Vehicle, ColliderGrid } from '../../js/vehicle.js';
+import { Autopilot } from '../../js/autopilot.js';
+import { Race } from '../../js/race.js';
+import { stampBounds } from '../../js/stamps.js';
+
+const REF = {
+  mesaHash: 'c17b563c39d8daddc7831c4e1e005689184aeb7d',
+  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091 },
+};
+const want = process.argv.slice(2);
+const on = (g) => !want.length || want.includes(g);
+const DT = 1 / 240;
+let failed = 0;
+const report = (ok, text) => { if (!ok) failed++; console.log((ok ? '  ok    ' : '  FAIL  ') + text); };
+
+async function world(id) {
+  const def = trackById(id), track = new Track(def), terrain = new Terrain(track);
+  await terrain.generate();
+  return { def, track, terrain };
+}
+// hold a heading of +x along z = zc
+const along = (v, zc) => { const err = Math.PI / 2 - Math.atan2(v.R[2], v.R[8]); return Math.max(-1, Math.min(1, err * 2.2 + (v.pos.z - zc) * 0.06)); };
+
+if (on('hash')) {
+  console.log('hash');
+  const { track, terrain } = await world('mesa');
+  const h = createHash('sha1');
+  h.update(Buffer.from(terrain.height.buffer)); h.update(Buffer.from(terrain.info.buffer)); h.update(Buffer.from(track.py.buffer));
+  const got = h.digest('hex');
+  report(got === REF.mesaHash, `Mesa Loop terrain ${got === REF.mesaHash ? 'unchanged' : 'CHANGED: ' + got}`);
+}
+
+if (on('laps')) {
+  console.log('laps');
+  for (const id of ['mesa', 'ridge']) {
+    const { def, track, terrain } = await world(id);
+    const v = new Vehicle(terrain), ap = new Autopilot(track, def.autopilot), race = new Race(track);
+    const s = {}; track.sample(track.length - 14, s); v.reset(s.x, s.z, Math.atan2(s.tx, s.tz));
+    race.startCountdown();
+    const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+    for (let i = 0; i < 200 * 240 && !race.lapTimes.length; i++) { const inp = ap.update(v); race.update(DT, v); v.step(DT, race.state === 'countdown' ? IDLE : inp); }
+    const t = race.lapTimes[0];
+    report(t === REF.lap[id], `${id}: autopilot lap ${t} s${t === REF.lap[id] ? '' : ' (reference ' + REF.lap[id] + ')'}`);
+  }
+}
+
+let pg = null;
+const proving = async () => pg || (pg = await world('proving'));
+
+if (on('obstacles')) {
+  console.log('obstacles');
+  const { def, terrain } = await proving();
+  for (const st of def.terrain.stamps) {
+    if (st.type === 'ring' || ['sandpit', 'mudbog', 'ford', 'rockclimb'].includes(st.type)) continue;
+    const b = stampBounds(st), res = [];
+    let bad = false;
+    for (const target of [8, 16, 26, 36]) {
+      const v = new Vehicle(terrain); v.reset(b.x0 - 12, st.z, Math.PI / 2, target);
+      let t = 0, air = 0, out = 'ok';
+      while (v.pos.x < b.x1 + 25 && t < 30) { v.step(DT, { throttle: v.speed < target ? 1 : 0, brake: 0, steer: along(v, st.z), handbrake: false }); t += DT; air = Math.max(air, v.airTime); if (v.upY < 0.2) { out = 'flipped'; break; } }
+      if (t >= 30) out = 'stuck';
+      if (out !== 'ok' && !(st.label === 'BIG WHOOPS' && target >= 26 && out === 'flipped')) bad = true;
+      res.push(`${target}: ${out}${air > 0.2 ? ' (air ' + air.toFixed(1) + ' s)' : ''}`);
+    }
+    report(!bad, `${(st.label || st.type).padEnd(16)} ${res.join(' | ')}`);
+  }
+}
+
+if (on('soft')) {
+  console.log('soft');
+  const { def, terrain } = await proving();
+  // [type, slowest speed inside when entering flat out at 25 m/s must lie in this range (km/h)]
+  for (const [type, lo, hi] of [['sandpit', 80, 115], ['mudbog', 45, 85], ['ford', 30, 65]]) {
+    const st = def.terrain.stamps.find((s) => s.type === type);
+    const v = new Vehicle(terrain); v.reset(st.x0 - 14, st.z, Math.PI / 2, 25);
+    let t = 0, vmin = 99;
+    while (v.pos.x < st.x1 + 10 && t < 40) { v.step(DT, { throttle: 1, brake: 0, steer: along(v, st.z), handbrake: false }); t += DT; if (v.pos.x > st.x0 + 6 && v.pos.x < st.x1) vmin = Math.min(vmin, v.speed); }
+    const kmh = vmin * 3.6;
+    // and from rest in the middle, on full throttle
+    const u = new Vehicle(terrain); u.reset(type === 'ford' ? st.x0 + (st.x1 - st.x0) * 0.7 : (st.x0 + st.x1) / 2, st.z, Math.PI / 2, 0);
+    for (let i = 0; i < 240; i++) u.step(DT, { throttle: 0, brake: 0, steer: 0, handbrake: false });
+    const x0 = u.pos.x; for (let i = 0; i < 4 * 240; i++) u.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    const moved = u.pos.x - x0;
+    report(t < 40 && kmh > lo && kmh < hi && moved > 5, `${st.label.padEnd(13)} flat out from 90 km/h: slowest ${kmh.toFixed(0)} km/h (expect ${lo}-${hi}); from rest: ${moved.toFixed(1)} m in 4 s (expect > 5)`);
+  }
+}
+
+if (on('climb')) {
+  console.log('climb');
+  const { def, terrain } = await proving();
+  const st = def.terrain.stamps.find((s) => s.type === 'rockclimb');
+  const grid = new ColliderGrid(10);
+  for (const [u, w, size] of st.boulders) { const x = st.x0 + u, z = st.z + w; grid.add({ x, z, r: size, top: terrain.heightAt(x, z) + size * 1.1 }); }
+  const line = [[-10, 0], [8, 0], [19, -3.8], [28, 1.6], [36, -2.6], [45, 3.6], [53, -1], [61, 4.6], [69, 0.4], [78, -2.8], [88, 3.6], [100, 0], [125, 0], [140, 0]];
+  for (const target of [5, 8]) {
+    const v = new Vehicle(terrain); v.colliders = grid; v.reset(st.x0 - 18, st.z, Math.PI / 2, 4);
+    let wi = 0, t = 0, out = 'up and over';
+    while (t < 60 && wi < line.length) {
+      const tx = st.x0 + line[wi][0], tz = st.z + line[wi][1];
+      if (Math.hypot(tx - v.pos.x, tz - v.pos.z) < 3.2 || v.pos.x > tx) { wi++; continue; }
+      let err = Math.atan2(tx - v.pos.x, tz - v.pos.z) - Math.atan2(v.R[2], v.R[8]);
+      while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
+      v.step(DT, { throttle: v.speed < target ? 0.9 : 0, brake: v.speed > target + 2 ? 0.4 : 0, steer: Math.max(-1, Math.min(1, err * 2.5)), handbrake: false }); t += DT;
+      if (v.upY < 0.2) { out = 'flipped'; break; }
+    }
+    if (wi < line.length && out !== 'flipped') out = 'stuck ' + (v.pos.x - st.x0).toFixed(0) + ' m up';
+    report(out === 'up and over', `rock climb, threading the boulders at ${target} m/s: ${out} in ${t.toFixed(0)} s`);
+  }
+}
+
+console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
+process.exit(failed ? 1 : 0);

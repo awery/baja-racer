@@ -147,6 +147,16 @@ racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distan
 
 To add a course, append an entry to `TRACKS` in `js/track.js`.
 
+## Development tools
+
+- `node tools/dev/check.mjs` — physics and terrain regression checks (no browser).
+- `node tools/dev/shot.mjs "<url query>" out.png` — screenshot the game in headless Chrome.
+- `tools/dev/frametime.js` — frame-cost probe to pass to the screenshot tool.
+- `node tools/dev/audio-check.mjs` — offline analysis of the engine sound.
+- `tools/props/` — the Blender pipeline for the scanned props.
+
+`CLAUDE.md` and `.claude/skills/` hold the working notes for AI coding sessions on this repo.
+
 ## Scenery props
 
 Boulders, stones, shrubs, quiver trees and the paddock clutter (barriers, drums, tyres, covered

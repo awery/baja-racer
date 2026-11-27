@@ -1,0 +1,67 @@
+---
+name: verify-game
+description: Checks to run before committing a change to Baja Dust. Covers the physics and terrain regression script with its exact reference lap times, visual checks, frame-time comparison against the previous commit, and the offline engine-sound analysis, plus what none of them can prove. Use after changing physics, terrain, courses, shaders, scenery, audio or anything that could cost frame time.
+---
+
+# Verifying a change
+
+Pick the checks by what you touched. All commands run from the repo root.
+
+| You changed | Run |
+|---|---|
+| `vehicle.js`, `terrain.js`, `track.js`, `stamps.js`, `autopilot.js`, `race.js`, `noise.js` | `node tools/dev/check.mjs` |
+| anything drawn (shaders, materials, scenery, HUD, CSS) | screenshots (run-game skill), on the courses and lighting presets it can affect, night included |
+| shaders, geometry counts, textures, lights, particles | frame-time comparison (below) |
+| `audio.js`, `engineWorklet.js` | `node tools/dev/audio-check.mjs [prefix]` |
+
+## Physics and terrain: `node tools/dev/check.mjs`
+
+About a minute, no browser. Groups can be named: `hash laps obstacles soft climb`.
+
+- **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
+- **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop) and
+  93.00833333333091 s (Rattlesnake Ridge). Any accidental change to the driving physics moves
+  these. New physics terms must be exact no-ops where they do not apply (multiply by a zero
+  mask, or branch), not merely small.
+- **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed
+  by sand, mud and water within the expected ranges, pull away from rest in each, and be able
+  to thread the rock climb.
+
+If you change physics or a course on purpose, update the reference values at the top of
+`tools/dev/check.mjs` in the same commit and say so in the message. The user should be told
+that lap records and ghosts from before are no longer comparable.
+
+## Frame time
+
+The target is integrated graphics, where pixel shading is the bottleneck. Rough
+levels at 1280x720 in a headless run: 12-14 ms a frame on the race tracks, about 20 ms on the
+Proving Ground start view. The game lowers its resolution by itself above about 19.5 ms.
+
+Readings drift by 1 ms or more between runs (heat, background load), so a single before/after
+pair proves nothing. Compare alternately, at least twice per version, at the same place:
+
+```sh
+git worktree add -f "$SCRATCH/base" HEAD            # the last commit, next to your working tree
+( cd "$SCRATCH/base" && python3 serve.py 8378 & )   # note the PID and kill it by PID afterwards
+for i in 1 2 3; do for port in 8378 8377; do
+  PORT=$port node tools/dev/shot.mjs "nomenu&freeze&s=640" "$SCRATCH/x.png" 1200 1280 720 "$(cat tools/dev/frametime.js)" | grep eval
+done; done
+git worktree remove --force "$SCRATCH/base"
+```
+
+`s=640` on Mesa Loop is the densest view; also try `s=1400`, `s=40`, and the Proving Ground.
+Report differences under about 1 ms as "not measurable", not as zero. To find what costs time,
+hide things in the evaluated script (`object.visible = false`) and measure again.
+
+## Engine sound: `node tools/dev/audio-check.mjs [prefix]`
+
+Renders 11 s offline and checks that the strongest tone is the firing frequency (rpm / 15) at
+idle, under load, at the redline, on the overrun and cruising, with no clipping. With a prefix
+it also writes a WAV the user can listen to and a spectrogram you can read. You cannot hear it:
+say so, and ask the user how it sounds.
+
+## What these checks do not prove
+
+Driving feel, motion (camera, antenna, particles, water) and sound quality. Nobody has
+hand-driven the build you tested. State that plainly in the report, and name which of the checks
+above you actually ran.

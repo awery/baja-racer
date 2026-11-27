@@ -1,0 +1,75 @@
+---
+name: extend-game
+description: How Baja Dust is put together and the recipes for extending it. Covers adding a course, a Proving Ground obstacle or ground type, a lighting preset or sky, truck parts and lamps, controls and HUD items, and the invariants that must not be broken (Mesa Loop terrain, scenery random sequence, no build step, the integrated-GPU budget, three.js shader hooks). Use before adding or changing a game feature.
+---
+
+# Extending Baja Dust
+
+`README.md` has the file table and the player-facing description; keep it in step with what you
+change. This skill is the part the README does not say: where things plug in and what breaks.
+
+## Invariants
+
+1. **Mesa Loop's terrain and physics stay bit-identical.** Stored ghost laps replay on them.
+   `node tools/dev/check.mjs hash laps` must pass. New terrain or physics features are switched
+   by data on the course (`terrain.stamps`, `terrain.freeRoam`, `terrain.surf`) and must be exact
+   no-ops elsewhere.
+2. **Scenery placement uses one random sequence** (`rnd = mulberry32(4242)` in `scenery.js`).
+   Consuming one more or one fewer number moves every rock, cactus and bush after it on every
+   course. New placements take their own generator (`mulberry32(<new seed>)`).
+3. **No build step, no network at run time.** Plain ES modules; three.js r187 is vendored in
+   `vendor/three` and mapped in `index.html`. A new three.js addon is copied into
+   `vendor/three/addons/` from the same release.
+4. **Budget for integrated graphics.** Pixel shading is the limit. Terrain and scenery are
+   Lambert with an injected sky/ground ambient; only the truck is PBR. No full-screen post
+   passes. Each real light costs every lit pixel and adding or removing one recompiles every
+   shader, so lights are created once per preset and switched by intensity; glows, light pools
+   and distant shadows are additive sprites or decals. Texture reads on the terrain are counted.
+5. **No paid services.** Assets must be CC0 or made here. Show third-party asset candidates to the
+   owner before they are integrated.
+
+## Where things plug in
+
+| To add | Touch |
+|---|---|
+| Course | an entry in `TRACKS` (`js/track.js`): control points counter-clockwise, `features`, `autopilot`, `terrain` (seed, hills, `mesas`, `playa`). Menu, minimap, records and URL flag follow from the data. |
+| Free-drive course | as above with `playground: true`, `spawn`, `terrain.freeRoam`, `terrain.stamps` |
+| Proving Ground obstacle | a shape in `TYPES` (`js/stamps.js`): `len(st)` and `at(st, x, z, out)` returning added height and setting `out.w` (coverage); then an entry in the course's `stamps` with a `label` (name board and minimap mark are automatic). Lanes run along +x; keep run-ups clear, the east end of lane 6 in particular. Add it to `tools/dev/check.mjs` if it needs its own drive test. |
+| Solid boulders on an obstacle | `boulders: [[metres along, metres across, size], ...]` on the stamp; `scenery.js` places them with collision |
+| Ground type (like sand, mud, water) | `surface` on the stamp type; a channel of `terrain.surf` (alpha is free); per-wheel values in `Terrain.surfaceAt` and `vehicle.js` (grip in `mu`, drag in `plough`, sinkage in `comp`); look in the `SURFACES` block of `terrainMesh.js`; spray in `Dust.emitSoft`; sound in `audio.js`; tracks in `tyreTracks.js` |
+| Time of day | an entry in `LIGHTING` (`js/presets.js`): light direction and colour, ambient, fog (also the sky's horizon colour), `sky` (zenith, glow, disk, clouds, stars), grade, dust colours; for night also `night: true`, `headlights.levels`, `floodlight`, `trackMarks`. Switching reloads the page. |
+| Truck part | `buildBody` / `createTruck` in `js/truckModel.js`. Body frame: +x left, +y up, +z forward, origin at the centre of gravity. New materials go in `createMaterials` (they all pass through `addSunVisibility`). Moving parts update in `update(vehicle, dt)`. The ghost truck shares the materials but skips sprites. |
+| Control | `js/input.js` (driving keys by position, one-letter commands by label; gamepad edges map to key names), `handleKeys` in `js/main.js`, the key list in `js/hud.js` (`data-code` on position keys), the README table |
+| On-screen message | `hud.message(main, sub, seconds, 'small' | 'small good' | 'small bad')` |
+| Scenery prop | the prop-pipeline skill, then `js/props.js` and `js/scenery.js` |
+
+Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>`,
+`bajadust.jump.<course>`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
+
+## Shader hooks (three.js r187)
+
+- `addSkyAmbient(material, { upNormal, noLightMap, detail })` in `js/lighting.js` adds the
+  hemisphere ambient, the baked terrain shadow / occlusion map and, optionally, close-up grain.
+  Use it (via `lambert(...)` in `scenery.js`) for anything standing in the world.
+- Local lights (headlights, floodlight) are separated from the sun in the light loop by
+  `lightLoops()`: baked shadows only dim the sun or moon, and local lights are wrapped a little
+  onto grazed surfaces. The marker it splits on is `NUM_SUN_LIGHTS` (new in recent three.js),
+  falling back to `NUM_DIR_LIGHTS`.
+- `installGrading()` rewrites `CustomToneMapping` in the tone-mapping chunk and must run before
+  any material compiles. The painted sky calls the same function, so sky and fog match.
+- A render target with an sRGB colour space used as `scene.background` is not tone mapped;
+  a linear one is.
+- The tone-mapping chunk already declares `toneMappingExposure`; declaring it again in a
+  `ShaderMaterial` that includes the chunk is a compile error.
+- Textures for geometry from the GLB use `flipY = false`, and normal maps `normalScale (s, -s)`.
+- Chained `onBeforeCompile` hooks must each set `customProgramCacheKey`.
+
+## Working habits that have paid off here
+
+- Prototype physics in node first (the modules listed in the README as DOM-free), then look at
+  it in the browser.
+- For anything visual, take a screenshot before and after, from the chase camera first: that is
+  the view the player lives in, and the truck's rear is what they see most.
+- When a visual trick depends on lighting, check it at night as well.
+- Comments say why, not what. Commit one feature at a time, with a message that says what the
+  player will notice.

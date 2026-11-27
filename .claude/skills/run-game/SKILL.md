@@ -1,0 +1,83 @@
+---
+name: run-game
+description: Launch Baja Dust and look at it. Start the local server, take headless-Chrome screenshots on the real GPU, jump to any course, place, time of day or camera with URL flags, drive it with simulated key presses, and read game state through window.game. Use when asked to run, start, show or screenshot the game, or to confirm a change in the real app.
+---
+
+# Running and looking at Baja Dust
+
+No build step: plain ES modules served as static files. Everything below runs from the repo root.
+
+## For the user
+
+```sh
+python3 serve.py            # http://localhost:8080 (serve.py disables browser caching; use it, not http.server)
+```
+
+After a change, tell the user to reload the page. A stale mix of old and new modules was a real
+problem before `serve.py` existed.
+
+## For you: screenshots
+
+```sh
+node tools/dev/shot.mjs "<url query>" <out.png> [waitMs] [width] [height] ["<js to evaluate>"]
+```
+
+- Starts `serve.py` on port 8377 for the call if nothing is listening there, and stops it again.
+  Do not start or `pkill` servers yourself: `pkill -f serve.py` also matches the shell running it.
+- Uses the real GPU by default (`GL=swiftshader` for a machine without one).
+- Waits for the game to finish loading, then `waitMs`, then evaluates the JavaScript (an async
+  IIFE is fine; its value is printed as `eval:`), then captures. Console errors are printed: an
+  empty tail means no shader or script errors.
+- Write images to the session scratchpad, then open them with the Read tool. To compare several,
+  paste them into one sheet with Pillow (system Python has Pillow but no numpy).
+- Run one browser at a time; two at once distort timing and can exhaust the GPU.
+
+### URL flags
+
+| Flag | Effect |
+|---|---|
+| `track=mesa` / `ridge` / `proving` | course (otherwise the last one used) |
+| `light=golden` / `midday` / `night` | time of day |
+| `nomenu` | skip the menu: race countdown, or free drive on the Proving Ground |
+| `auto` | autopilot drives (follows the course centreline only) |
+| `ff=<seconds>` | simulate that many seconds before the first frame (with `nomenu&auto`: laps) |
+| `s=<metres>` | start at that distance along the course centreline |
+| `freeze` | physics stopped (stable framing for stills; key handling still works) |
+| `nohud` | no HUD or gauges |
+| `cam=x,y,z[,tx,ty,tz]` | camera fixed in the truck's frame (+x left, +y up, +z forward), looking at the target point |
+| `fps`, `aa=0` | show the FPS overlay; disable MSAA |
+
+World-space camera: pass any `cam=` (to switch the debug camera on), then evaluate
+`game.debug.world = [x, y, z, lookX, lookY, lookZ]`.
+
+Useful framings: rear of the truck `cam=0.9,0.9,-4.2,0,0.3,-2`; front `cam=2.2,0.5,4.4,0,0.25,1.5`;
+side `cam=-5.2,0.6,-1.5,0,0.2,-0.3`. Proving Ground overview: `cam=0,3,-8` plus
+`game.debug.world=[-250,90,230,-20,-2,-40]`.
+
+### window.game
+
+`game.vehicle` (`pos`, `vel`, `R`, `speed`, `wheels[]`, `reset(x, z, heading, speed)`; heading
+`Math.PI/2` points along +x), `game.terrain` (`heightAt`, `surfaceAt`), `game.track`, `game.race`,
+`game.truck` (`setDust`, `setHeadlights`), `game.chase`, `game.telemetry`, `game.audio`,
+`game.scenery` (`landmarks`, `colliders`), `game.renderer`, `game.scene`, `game.camera`,
+`game.startRace()`, `game.toMenu()`.
+
+To look at something specific, put the truck there: `game.vehicle.reset(x, z, heading, speed)`.
+Proving Ground obstacle positions are the `stamps` in `js/track.js` (lanes run along +x).
+
+### Pressing keys
+
+```js
+window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' }));   // and 'keyup' to release
+```
+
+Always give both `code` and `key`. Driving and look keys are read by position (`code`: KeyW/A/S/D,
+KeyQ/E), one-letter commands by label (`key`: r, c, p, m, h, f, g, x, t, l, b). On AZERTY, for
+instance, the driving keys are Z Q S D and the look keys A E.
+
+## What a headless run does not show
+
+- Dynamic resolution is idle (`document.hasFocus()` is false), so frame times are at full size.
+- Motion: you only see stills. Take several, or measure state over time in the evaluated script.
+- Sound: use `node tools/dev/audio-check.mjs` (see the verify-game skill).
+- Feel: nobody has hand-driven a headless run. Say so when reporting.
