@@ -14,9 +14,10 @@ const CONTROLS_HTML = `
     <div><kbd>C</kbd><span>Camera</span></div>
     <div><kbd>P</kbd><span>Pause</span></div>
     <div><kbd>M</kbd><span>Mute</span></div>
+    <div><kbd>H</kbd><span>Headlights</span></div>
     <div><kbd>F</kbd><span>FPS graph</span></div>
   </div>
-  <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset</p>`;
+  <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights</p>`;
 
 export class Hud {
   // tracks: [{ id, name, blurb, length, best }] for the menu's course picker

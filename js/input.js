@@ -45,7 +45,7 @@ export class Input {
       thr = Math.max(thr, rt); brk = Math.max(brk, lt);
       if (p.buttons[0]?.pressed || p.buttons[5]?.pressed) hand = true;      // A / RB
       const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
-      edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape');
+      edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH');      // LB: headlights
       break;
     }
     s.throttle = thr; s.brake = brk; s.steer = steer; s.handbrake = hand;

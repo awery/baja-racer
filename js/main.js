@@ -105,10 +105,17 @@ hud.setLoading(0.98, 'Warming up the engine'); await tick();
 const vehicle = new Vehicle(terrain);
 vehicle.colliders = scenery.colliders;
 const truck = createTruck({ night: lightDef.night });
+let beam = null, headlightsOn = true;
+function setHeadlights(on) {
+  headlightsOn = on;
+  truck.setHeadlights(on);
+  // dimmed to nothing rather than removed: taking a light out of the scene would recompile every shader
+  if (beam) beam.intensity = on ? lightDef.headlights.intensity : 0;
+}
 if (lightDef.headlights) {
   // one wide spot from the roof bar, aimed at the ground some way ahead; it rides with the truck
   const h = lightDef.headlights;
-  const beam = new THREE.SpotLight(new THREE.Color().fromArray(h.color), h.intensity, h.distance, h.angle, h.penumbra, h.decay);
+  beam = new THREE.SpotLight(new THREE.Color().fromArray(h.color), h.intensity, h.distance, h.angle, h.penumbra, h.decay);
   beam.position.set(0, 1.2, 0.9);
   beam.target.position.set(0, -0.2, 30);
   truck.group.add(beam, beam.target);
@@ -208,6 +215,7 @@ hud.onAction = (act) => {
 function handleKeys() {
   if (input.hit('KeyM')) { audio.start(); audio.setMuted(!audio.muted); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
   if (input.hit('KeyF')) perf.toggle();
+  if (input.hit('KeyH')) { setHeadlights(!headlightsOn); hud.message(headlightsOn ? 'HEADLIGHTS ON' : 'HEADLIGHTS OFF', '', 0.8, 'small'); }
   if (mode === 'menu') {
     if (input.hit('Enter', 'NumpadEnter')) startRace();
     if (input.hit('KeyT')) selectTrack(TRACKS[(TRACKS.indexOf(trackDef) + 1) % TRACKS.length].id);

@@ -41,6 +41,7 @@ network access, accounts or external services are needed.
 | Camera            | `C`                 | X            |
 | Pause             | `P` / `Esc`         | Back         |
 | Mute              | `M`                 |              |
+| Headlights on/off | `H`                 | LB           |
 | FPS counter + plot| `F`                 |              |
 | Switch track (menu)| `T`                |              |
 | Time of day (menu) | `L`                |              |

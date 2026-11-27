@@ -818,7 +818,7 @@ export function createTruck(opts = {}) {
   root.add(body);
   // soft halos around the rear lights (additive sprites; the stop-lamp ones swell under braking)
   const rl = body.userData.rearLights;
-  const halos = { brake: [], reverse: [] };
+  const halos = { brake: [], reverse: [], front: [] };
   if (!opts.ghost) {
     const glowTex = makeGlowTexture();
     const halo = (x, y, z, color, size, opacity) => {
@@ -836,13 +836,20 @@ export function createTruck(opts = {}) {
     halo(-rl.podX, rl.podY, rl.podZ, 0x3070ff, 0.46, 0.7);
     if (opts.night) {
       // lamps blazing: bumper lights and the roof bar
-      mats.lamp.emissiveIntensity = 5;
-      for (const x of [-0.36, -0.12, 0.12, 0.36]) halo(x, 0.09, 2.8, 0xfff2dc, 0.75, 0.8);
+      for (const x of [-0.36, -0.12, 0.12, 0.36]) halos.front.push(halo(x, 0.09, 2.8, 0xfff2dc, 0.75, 0.8));
       const bar = halo(0, ROOF_Y + 0.075, ROOF_F + 0.07, 0xfff2dc, 1, 0.75);
       bar.scale.set(2.3, 0.7, 1);
+      halos.front.push(bar);
     }
   }
   let brakeLevel = 0, reverseLevel = 0;
+  // front lamps and roof bar (the light they throw on the ground is main.js's business)
+  const LAMP_ON = opts.night ? 5 : 2.2;
+  function setHeadlights(on) {
+    mats.lamp.emissiveIntensity = on ? LAMP_ON : 0.03;
+    for (const h of halos.front) h.visible = on;
+  }
+  if (!opts.ghost) setHeadlights(true);
 
   // spare tyres in the bed
   const wgeo = buildWheelGeometries();
@@ -990,5 +997,5 @@ export function createTruck(opts = {}) {
   }
   update(null);
 
-  return { group: root, update, materials: mats };
+  return { group: root, update, materials: mats, setHeadlights };
 }
