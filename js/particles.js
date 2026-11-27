@@ -117,7 +117,10 @@ export class Dust {
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i];
       if (!w.contact) { this.acc[i] = 0; continue; }
-      const slip = Math.min(1, Math.abs(w.slipLat) / 6) + (w.spinning ? 0.9 : 0) + (w.locked ? 0.8 : 0);
+      // a locked wheel only raises dust while it is being dragged along; held on the handbrake
+      // at a standstill (the start-line countdown) it raises none
+      const dragged = Math.min(1, Math.max(0, (speed - 0.8) / 3));
+      const slip = Math.min(1, Math.abs(w.slipLat) / 6) + (w.spinning ? 0.9 : 0) + (w.locked ? 0.8 * dragged : 0);
       const dusty = 1 - 0.45 * w.playa;
       let rate = (Math.max(0, speed - 2.5) * (w.front ? 0.5 : 1.25) + slip * 26) * dusty;
       if (rate > 60) rate = 60;
