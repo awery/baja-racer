@@ -142,6 +142,15 @@ export const TRACKS = [
         { type: 'hill', label: 'CLIMB 25%', x0: -170, up: 32, top: 10, down: 20, z: -100, w: 14, h: 8 },
         { type: 'hill', label: 'CLIMB 40%', x0: -85, up: 20, top: 10, down: 20, z: -100, w: 14, h: 8 },
         { type: 'hill', label: 'CLIMB 70%', x0: -10, up: 11.5, top: 10, down: 22, z: -100, w: 14, h: 8 },
+        {
+          type: 'rockclimb', label: 'ROCK CLIMB', x0: 55, up: 84, top: 12, down: 26, z: -102, w: 18, h: 12, seed: 7,
+          // boulders to thread between: [metres up the lane, metres across from its centre line, size]
+          boulders: [
+            [10, -6.5, 1.3], [10, 6.8, 1.2], [19, 1.5, 1.4], [27, -5.0, 1.5], [29, 7.2, 1.1], [36, 3.5, 1.3], [37, -8, 1.0],
+            [45, -2.0, 1.6], [52, 6.0, 1.4], [54, -7.2, 1.2], [61, 0.8, 1.2], [68, -5.5, 1.5], [70, 6.5, 1.3],
+            [78, 2.5, 1.4], [80, -7.5, 1.1], [88, -1.0, 1.2], [90, 7.5, 1.3],
+          ],
+        },
         { type: 'ring', label: 'SKID PAD', cx: 165, cz: 0, r: 38, t: 1.6 },
         { type: 'ring', cx: 165, cz: 0, r: 15, t: 1.6 },
       ],

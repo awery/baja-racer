@@ -82,10 +82,11 @@ name board at its entry and an orange mark on the minimap:
 | 3 | Jumps: 1.0 m and 1.7 m kickers, then a 2.6 m tabletop |
 | 4 | Three 0.8 m ledges (drop off them one way, climb them the other), diagonal ditches |
 | 5 | Side slopes of 20° and 30° |
-| 6 | Hill climbs at 25%, 40% and 70% |
+| 6 | Hill climbs at 25%, 40% and 70%, then the rock climb: a 12 m ridge that rises in benches (pitches up to about 45%) over a rock garden, two washouts and changing side slope, with boulders to thread between |
 | East end | Skid pad: two marked circles on open ground |
 
-The whole lake bed counts as a driving surface, so there is no off-track drag. The read-out at the
+The whole lake bed counts as a driving surface, so there is no off-track drag. The boulders on
+the rock climb are solid; the small stones and the lumps in its surface are there to drive over. The read-out at the
 bottom left has one bar per wheel showing how far its suspension is compressed (the tick is the
 ride height; the bar turns red when it bottoms out and dims when the wheel is off the ground),
 plus air time, the length and height of the last jump, and the body's pitch and roll. `G` shows

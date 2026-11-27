@@ -402,6 +402,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const x = (rnd() * 2 - 1) * (HALF - 12), z = (rnd() * 2 - 1) * (HALF - 12);
     const td = terrain.trackDistance(x, z);
     terrain.surfaceAt(x, z, surf);
+    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
     if (surf.playa > 0.25) continue;
     const n = terrain.normalAt(x, z, nrm);
     const slope = 1 - n.y;
@@ -435,6 +436,38 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     if (big) casters.push({ x, z, h: (hgt - sink) * 0.85, w: minor * 0.95, pole: false, contact: major * 1.25 });
     placed++;
   }
+  // proving ground: the boulders of the technical climbs, at authored positions, plus loose stones
+  for (const st of track.def.terrain.stamps || []) {
+    if (!st.boulders) continue;
+    const rb = mulberry32(1000 + (st.seed || 0));
+    for (const [u, v, size] of st.boulders) {
+      const x = st.x0 + u, z = st.z + v, y = terrain.heightAt(x, z);
+      const kind = bigRocks[(rb() * bigRocks.length) | 0];
+      e.set((rb() - 0.5) * 0.2, rb() * Math.PI * 2, (rb() - 0.5) * 0.2); q.setFromEuler(e);
+      q.premultiply(groundQuat(x, z, 0.85, qn));
+      const sx = size * (0.9 + rb() * 0.25), sy = size * (0.8 + rb() * 0.3), sz = size * (0.9 + rb() * 0.25);
+      const hgt = kind.m.height * sy, sink = hgt * Math.min(0.48, kind.m.seat + 0.16);
+      tintC.setHSL(0.07 + rb() * 0.03, 0.1 + rb() * 0.2, 0.74 + rb() * 0.22);
+      kind.set.add(x, y - sink, z, q, sx, sy, sz, tintC.clone());
+      const ha = kind.m.half[0] * sx, hb = kind.m.half[1] * sz, minor = Math.min(ha, hb), major = Math.max(ha, hb), top = y - sink + hgt * 0.9;
+      colliders.add({ x, z, r: minor * 0.85, top });
+      if (major > minor * 1.3) {
+        ax.set(ha > hb ? 1 : 0, 0, ha > hb ? 0 : 1).applyQuaternion(q); ax.y = 0; ax.normalize();
+        const d = (major - minor) * 0.85;
+        for (const sd of [-1, 1]) colliders.add({ x: x + ax.x * d * sd, z: z + ax.z * d * sd, r: minor * 0.8, top });
+      }
+      casters.push({ x, z, h: (hgt - sink) * 0.85, w: minor * 0.95, pole: false, contact: major * 1.25 });
+    }
+    // loose stones on the lane: small enough to drive over, so they are only for show
+    const len = st.up + st.top;
+    for (let i = 0; i < 110; i++) {
+      const x = st.x0 + 4 + rb() * (len - 6), z = st.z + (rb() * 2 - 1) * (st.w / 2 + 2);
+      const kind = smallRocks[(rb() * smallRocks.length) | 0], size = 0.14 + rb() * rb() * 0.34;
+      e.set((rb() - 0.5) * 0.6, rb() * Math.PI * 2, (rb() - 0.5) * 0.6); q.setFromEuler(e);
+      tintC.setHSL(0.07 + rb() * 0.03, 0.1 + rb() * 0.2, 0.7 + rb() * 0.25);
+      kind.set.add(x, terrain.heightAt(x, z) - kind.m.height * size * 0.3, z, q, size, size * (0.7 + rb() * 0.5), size, tintC.clone());
+    }
+  }
   [...bigRocks, ...smallRocks].forEach((r) => r.set.build());
 
   // ---- saguaros
@@ -447,6 +480,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 6.5) continue;
     terrain.surfaceAt(x, z, surf);
+    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
     if (surf.playa > 0.05) continue;
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.1) continue;
@@ -476,6 +510,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 2.2) continue;
     terrain.surfaceAt(x, z, surf);
+    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
     if (surf.playa > 0.35 && (rnd() > 0.04 || freeRoam)) continue;       // free-drive lake beds stay clear
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.22) continue;
@@ -504,6 +539,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 0.6 || td > 115) continue;      // only where the player can see them up close
     terrain.surfaceAt(x, z, surf);
+    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
     if (surf.playa > 0.3) continue;
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.25) continue;
@@ -534,6 +570,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       const td = terrain.trackDistance(x, z);
       if (td < edge + 7 || td > 170) continue;
       terrain.surfaceAt(x, z, surf);
+    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
       if (surf.playa > 0.05) continue;
       const n = terrain.normalAt(x, z, nrm);
       if (1 - n.y > 0.07) continue;

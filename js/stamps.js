@@ -13,6 +13,26 @@ const shoulder = (st, z, edge) => 1 - smoothstep(st.w / 2, st.w / 2 + edge, Math
 // fade in and out along the lane
 const ends = (st, x, d) => smoothstep(st.x0, st.x0 + d, x) * (1 - smoothstep(st.x1 - d, st.x1, x));
 
+// repeatable pseudo-random number in 0..1 for a grid cell
+function cellRand(i, j, s) {
+  let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+// rock garden: rounded lumps 0.2 - 0.55 m high and 2.5 - 4.5 m across, scattered one per 3.6 m cell at most
+function lumps(u, v, seed) {
+  const C = 3.6, cu = Math.floor(u / C), cv = Math.floor(v / C);
+  let h = 0;
+  for (let i = cu - 1; i <= cu + 1; i++) for (let j = cv - 1; j <= cv + 1; j++) {
+    const r = cellRand(i, j, seed);
+    if (r > 0.6) continue;
+    const lu = (i + 0.2 + 0.6 * cellRand(i, j, seed + 1)) * C, lv = (j + 0.2 + 0.6 * cellRand(i, j, seed + 2)) * C;
+    const d = Math.hypot(u - lu, v - lv) / (1.25 + cellRand(i, j, seed + 3));
+    if (d < 1) h = Math.max(h, (0.2 + 0.58 * r) * Math.pow(0.5 + 0.5 * Math.cos(Math.PI * d), 0.8));
+  }
+  return h;
+}
+
 const TYPES = {
   // rollers; with `stagger` the left and right halves are half a wavelength apart
   whoops: {
@@ -101,6 +121,30 @@ const TYPES = {
       const u = x - st.x0;
       const f = u < st.up ? u / st.up : u < st.up + st.top ? 1 : 1 - (u - st.up - st.top) / st.down;
       return st.h * Math.max(0, f) * out.w;
+    },
+  },
+  // technical climb: the grade comes in benches (easy, then steep), the lane tilts one way and then
+  // the other, two washouts cut across it and the surface is a rock garden. The big boulders that
+  // stand on it (st.boulders) are scenery with collision, placed by scenery.js.
+  rockclimb: {
+    len: (st) => st.up + st.top + st.down,
+    at(st, x, z, out) {
+      out.w = shoulder(st, z, st.h * 0.9);
+      const u = x - st.x0, v = Math.max(-st.w / 2, Math.min(st.w / 2, z - st.z));
+      let f;
+      if (u < st.up) {
+        const t = u / st.up, k = Math.floor(t * 4), bench = (k + smoothstep(0.5, 1, t * 4 - k)) / 4;
+        f = t + (bench - t) * 0.65;
+      } else if (u < st.up + st.top) f = 1;
+      else f = 1 - smoothstep(0, 1, (u - st.up - st.top) / st.down);
+      const rough = smoothstep(0, 6, u) * (1 - smoothstep(st.up + st.top - 2, st.up + st.top + 6, u));
+      let h = st.h * f;
+      h += rough * (Math.sin((u / 46) * TAU) * 0.11 * v + lumps(u, z - st.z, st.seed));
+      for (const c of [st.up * 0.36, st.up * 0.74]) {
+        const d = (u - c + v * 0.6) / 2.2;
+        if (Math.abs(d) < 1) h -= rough * 0.45 * (0.5 + 0.5 * Math.cos(Math.PI * d));
+      }
+      return h * out.w;
     },
   },
   // a circle marked on the ground (no height change)

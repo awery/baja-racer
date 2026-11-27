@@ -291,6 +291,8 @@ export class Terrain {
           const o = iz * N + ix;
           H[o] += dh;
           lat[o] = Math.min(lat[o], LAT_RANGE * (1 - so.w));
+          // built-up earth, not lake bed: it is drawn (and behaves) as graded dirt
+          if (st.type !== 'ring') info[o * 4 + 3] = Math.min(info[o * 4 + 3], Math.round(255 * (1 - so.w)));
         }
       }
     }
