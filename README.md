@@ -39,6 +39,8 @@ network access, accounts or external services are needed.
 | Handbrake         | `Space`             | A / RB       |
 | Reset to track    | `R`                 | Y            |
 | Camera            | `C`                 | X            |
+| View the truck's left / right side (hold) | `Q` / `E` | Right stick, half way |
+| View the truck's front (hold) | `B`, or `Q` + `E` | Right stick, fully over |
 | Pause             | `P` / `Esc`         | Back         |
 | Mute              | `M`                 |              |
 | Headlights on/off | `H`                 | LB           |

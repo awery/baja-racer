@@ -357,7 +357,7 @@ function frame(now) {
     if (attractT < 0.2) camera.position.set(cx, cy, cz);
     camera.lookAt(p.x, p.y + 0.35, p.z);
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
-  } else chase.update(dt, vehicle);
+  } else { chase.lookTarget = input.state.look; chase.update(dt, vehicle); }
 
   terrainView.update(camera.position);
   scenery.update(camera.position);

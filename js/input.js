@@ -8,7 +8,10 @@ export class Input {
   constructor() {
     this.down = new Set();
     this.pressed = new Set();           // edge-triggered, cleared each frame
-    this.state = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+    // look: where the camera should sit around the truck, in radians from straight behind
+    // (positive = round to the truck's left side, +-PI = in front of it, looking back)
+    this.state = { throttle: 0, brake: 0, steer: 0, handbrake: false, look: 0 };
+    this._lookSide = 1;
     this.kbSteer = 0;
     this.usingGamepad = false;
     this._padPrev = [];
@@ -34,6 +37,10 @@ export class Input {
     const d = dir - this.kbSteer;
     this.kbSteer += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
     let steer = this.kbSteer, hand = this.any(KEYS.handbrake);
+    // held keys: Q / E swing the camera to the truck's left / right side, B (or Q + E) to the front
+    const lq = this.down.has('KeyQ'), le = this.down.has('KeyE');
+    if (lq !== le) this._lookSide = lq ? 1 : -1;
+    let look = (this.down.has('KeyB') || (lq && le)) ? Math.PI * this._lookSide : lq ? Math.PI / 2 : le ? -Math.PI / 2 : 0;
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) {
@@ -43,12 +50,15 @@ export class Input {
       if (ax !== 0 || rt > 0.05 || lt > 0.05) this.usingGamepad = true;
       if (this.usingGamepad && dir === 0) steer = -Math.sign(ax) * Math.pow(Math.abs(ax), 1.6);
       thr = Math.max(thr, rt); brk = Math.max(brk, lt);
+      // right stick: orbit the camera, half way = side view, full = front view
+      const rx = p.axes.length > 2 && Math.abs(p.axes[2]) > 0.15 ? p.axes[2] : 0;
+      if (rx !== 0 && look === 0) look = -Math.sign(rx) * ((Math.abs(rx) - 0.15) / 0.85) * Math.PI;
       if (p.buttons[0]?.pressed || p.buttons[5]?.pressed) hand = true;      // A / RB
       const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
       edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH');      // LB: headlights
       break;
     }
-    s.throttle = thr; s.brake = brk; s.steer = steer; s.handbrake = hand;
+    s.throttle = thr; s.brake = brk; s.steer = steer; s.handbrake = hand; s.look = look;
     return s;
   }
 

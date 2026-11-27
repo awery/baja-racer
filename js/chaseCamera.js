@@ -1,4 +1,5 @@
 // Third-person chase camera with a little lag, speed-dependent FOV and impact shake.
+// `lookTarget` swings it around the truck (side and front views) while a look control is held.
 import * as THREE from 'three';
 
 const MODES = [
@@ -12,6 +13,8 @@ export class ChaseCamera {
     this.camera = camera; this.terrain = terrain;
     this.mode = 0;
     this.yaw = 0;
+    this.orbit = 0;               // current angle round the truck: 0 behind, + towards its left side, PI in front
+    this.lookTarget = 0;          // where the look controls want it
     this.pos = new THREE.Vector3();
     this.look = new THREE.Vector3();
     this.shake = 0;
@@ -22,7 +25,7 @@ export class ChaseCamera {
 
   get modeName() { return MODES[this.mode].name; }
   nextMode() { this.mode = (this.mode + 1) % MODES.length; }
-  reset() { this.snap = true; }
+  reset() { this.snap = true; this.orbit = 0; }
 
   update(dt, v) {
     const M = MODES[this.mode];
@@ -43,8 +46,12 @@ export class ChaseCamera {
     while (dy < -Math.PI) dy += 2 * Math.PI;
     this.yaw += dy * Math.min(1, 4.2 * dt);
 
+    // swing round the truck; no wrap-around, so the front view returns the way it came
+    const od = this.lookTarget - this.orbit;
+    this.orbit += Math.sign(od) * Math.min(Math.abs(od), Math.max(1.5, Math.abs(od) * 7) * dt);
+    const camYaw = this.yaw - this.orbit;
     const dist = M.dist + Math.min(2.2, speed * 0.04);
-    const tx = p.x - Math.sin(this.yaw) * dist, tz = p.z - Math.cos(this.yaw) * dist;
+    const tx = p.x - Math.sin(camYaw) * dist, tz = p.z - Math.cos(camYaw) * dist;
     let ty = p.y + M.height - 0.95 + 0.35;
     const ground = this.terrain.heightAt(tx, tz) + 0.7;
     if (ty < ground) ty = ground;
@@ -52,7 +59,9 @@ export class ChaseCamera {
     this.pos.x = tx; this.pos.z = tz;
     this.pos.y += (ty - this.pos.y) * Math.min(1, 5 * dt);
     if (this.pos.y < ground) this.pos.y = ground;
-    this._t.set(p.x + Math.sin(this.yaw) * 2.5, p.y + M.look, p.z + Math.cos(this.yaw) * 2.5);
+    // aim a little ahead of the truck when behind it, at the truck itself from the side or front
+    const lead = 2.5 * Math.max(0, Math.cos(this.orbit));
+    this._t.set(p.x + Math.sin(this.yaw) * lead, p.y + M.look, p.z + Math.cos(this.yaw) * lead);
     this.look.lerp(this._t, Math.min(1, 9 * dt));
     this.look.x = this._t.x; this.look.z = this._t.z;
 
@@ -67,7 +76,7 @@ export class ChaseCamera {
     const cam = this.camera;
     cam.position.copy(this.pos);
     cam.position.y += sy;
-    cam.position.x += Math.cos(this.yaw) * sx; cam.position.z -= Math.sin(this.yaw) * sx;
+    cam.position.x += Math.cos(camYaw) * sx; cam.position.z -= Math.sin(camYaw) * sx;
     cam.lookAt(this.look);
     const fov = M.fov + Math.min(14, speed * 0.26);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, 3 * dt); cam.updateProjectionMatrix(); }
