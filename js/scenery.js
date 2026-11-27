@@ -197,6 +197,18 @@ function useAtlas(material) {
 // ---------------------------------------------------------------------------------------
 // course furniture textures
 // ---------------------------------------------------------------------------------------
+function lampGlowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.1, 'rgba(255,255,255,0.7)'); g.addColorStop(0.35, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function bannerTexture() {
   const c = document.createElement('canvas');
   c.width = 2048; c.height = 256;
@@ -340,6 +352,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const casters = [];
   const lods = [];                                   // tiles that swap to a lighter mesh far away
   const landmarks = [];                              // trees, for the debug camera
+  let nightLamp = null;                              // set at night: adds a lamp glow at a point
   const upAxis = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), qn = new THREE.Quaternion(), ax = new THREE.Vector3();
   // rotation that stands an object on the ground at (x, z); `follow` 0..1 = how much it leans with the slope
   const groundQuat = (x, z, follow, out) => {
@@ -348,6 +361,10 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     return out.setFromUnitVectors(upAxis, nv);
   };
   const scan = (name, o = {}) => lambert({ map: props.tex[name], ...o });
+  // At night the course furniture shows a little of its own light (reflective tape, lit banners),
+  // so the course can be read beyond the headlights. No-ops by day.
+  const night = !!(sky && sky.preset.night);
+  const lit = (k, map) => (night ? { emissive: new THREE.Color(k, k, k), ...(map ? { emissiveMap: map } : {}) } : {});
   const group = new THREE.Group();
   group.name = 'scenery';
   const colliders = new ColliderGrid(10);
@@ -541,7 +558,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const stakeGeo = mergeGeometries([
     new THREE.CylinderGeometry(0.03, 0.035, 1.25, 6).translate(0, 0.62, 0),
   ]);
-  const stakeMat = lambert({ color: 0xffffff });
+  const stakeMat = lambert({ color: 0xffffff, ...lit(0.22) });
   const stakes = new TiledInstances(group, stakeGeo, stakeMat, { castShadow: true });
   const ribbonGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6).translate(0, 1.1, 0);
   const ribbons = new TiledInstances(group, ribbonGeo, lambert({ color: 0xffffff }), { castShadow: false });
@@ -561,7 +578,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const boardGeoL = new THREE.PlaneGeometry(2.2, 0.55).translate(0, 1.25, 0);
   const boardGeoR = boardGeoL.clone();
   { const uv = boardGeoR.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
-  const boardMat = lambert({ map: chevTex, side: THREE.DoubleSide });
+  const boardMat = lambert({ map: chevTex, side: THREE.DoubleSide, ...lit(0.3, chevTex) });
   const boardsL = new TiledInstances(group, boardGeoL, boardMat), boardsR = new TiledInstances(group, boardGeoR, boardMat);
   const postGeo = mergeGeometries([new THREE.BoxGeometry(0.06, 1.5, 0.06).translate(-0.9, 0.75, -0.04), new THREE.BoxGeometry(0.06, 1.5, 0.06).translate(0.9, 0.75, -0.04)]);
   const posts = new TiledInstances(group, postGeo, lambert({ color: 0x6b5a45 }));
@@ -588,7 +605,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const flagShape = new THREE.Shape();
   flagShape.moveTo(0, 0); flagShape.lineTo(0.95, 0.3); flagShape.quadraticCurveTo(1.15, 2.2, 0.12, 3.9); flagShape.lineTo(0, 3.9); flagShape.closePath();
   const flagGeo = new THREE.ShapeGeometry(flagShape, 8).translate(0.03, 1.2, 0);
-  const flagMat = lambert({ color: 0xff6a12, side: THREE.DoubleSide }, { upNormal: true });
+  const flagMat = lambert({ color: 0xff6a12, side: THREE.DoubleSide, ...(night ? { emissive: new THREE.Color(0.3, 0.1, 0.02) } : {}) }, { upNormal: true });
   const poleMat = lambert({ color: 0xdedede });
   for (const cp of checkpoints) {
     if (cp === 0) continue;
@@ -635,7 +652,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const truss = new THREE.Mesh(mergeGeometries(parts), trussMat);
     truss.castShadow = true;
     g.add(truss);
-    const bannerMat = lambert({ map: bannerTexture() });
+    const bannerTex = bannerTexture();
+    const bannerMat = lambert({ map: bannerTex, ...lit(0.7, bannerTex) });
     for (const dz of [-0.29, 0.29]) {
       const banner = new THREE.Mesh(new THREE.PlaneGeometry(span * 2 - 0.4, 1.25), bannerMat);
       banner.position.set(0, topY - 0.625, dz);
@@ -645,6 +663,22 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
     void baseY;
     group.add(g);
+
+    if (night) {
+      // one real light over the start line, plus glows where lamps would hang
+      const fl = sky.preset.floodlight;
+      const flood = new THREE.PointLight(new THREE.Color().fromArray(fl.color), fl.intensity, fl.distance, fl.decay);
+      flood.position.set(mid.x, topY + 2.2, mid.z);
+      group.add(flood);
+      const glowTex = lampGlowTexture();
+      const lamp = (x, y, z, size, color, opacity) => {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
+        sp.position.set(x, y, z); sp.scale.setScalar(size);
+        group.add(sp);
+      };
+      for (const c of [A, B]) lamp(c.x, topY + 0.5, c.z, 4.2, 0xfff0d0, 0.9);
+      nightLamp = lamp;
+    }
     colliders.add({ x: A.x, z: A.z, r: 0.5, top: A.y + H }); colliders.add({ x: B.x, z: B.z, r: 0.5, top: B.y + H });
 
     // tyre stacks around the gantry feet (the scanned tyre stands upright: lay it flat, 1.5x)
@@ -704,7 +738,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
 
     // sponsor boards along the start straight
-    const sponsorMat = lambert({ map: sponsorTexture() });
+    const sponsorTex = sponsorTexture();
+    const sponsorMat = lambert({ map: sponsorTex, ...lit(0.12, sponsorTex) });
     const boardGeo = new THREE.PlaneGeometry(22, 1.1);
     for (const side of [1, -1]) for (const s0 of [-70, -42, 18, 46]) for (const flip of [0, Math.PI]) {
       const board = new THREE.Mesh(boardGeo, sponsorMat);
@@ -729,6 +764,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       tent.position.copy(P); headingQuat(q); tent.quaternion.copy(q);
       tent.castShadow = true;
       group.add(tent);
+      if (nightLamp) nightLamp(P.x, P.y + 2.35, P.z, 3.0, 0xffc880, 0.75);      // a lantern under each canopy
       colliders.add({ x: P.x, z: P.z, r: 2.2, top: P.y + 3 });
     }
   }

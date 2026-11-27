@@ -26,7 +26,7 @@ export class TyreTracks {
     g.setAttribute('aInfo', this.aInfo);
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     this.material = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uColor: { value: new THREE.Color(0.3, 0.215, 0.14) } }]),
       vertexShader: /* glsl */`
         attribute vec4 aInfo; uniform float uTime;
         varying float vU; varying float vA; varying float vD;
@@ -39,6 +39,7 @@ export class TyreTracks {
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */`
+        uniform vec3 uColor;
         varying float vU; varying float vA; varying float vD;
         #include <fog_pars_fragment>
         void main() {
@@ -46,7 +47,7 @@ export class TyreTracks {
           float lug = 0.72 + 0.28 * step(0.5, fract(vD * 4.2 + abs(vU - 0.5) * 1.6));
           float a = vA * edge * lug;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(vec3(0.3, 0.215, 0.14), a);
+          gl_FragColor = vec4(uColor, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>

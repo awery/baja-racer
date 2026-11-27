@@ -46,8 +46,9 @@ Race format: 3 laps against the clock from a standing start, with six checkpoint
 best lap on each track is stored in the browser (localStorage) and replayed as a translucent ghost
 truck.
 
-Two lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows)
-and **Midday**. Like the track, changing it reloads the page.
+Three lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows),
+**Midday** and **Night** (moonlight, stars, and the truck's headlights). Like the track, changing
+it reloads the page.
 
 The FPS overlay shows the frame rate, average / 1%-low / worst frame times, the current render
 resolution, draw calls and triangles, plus a rolling frame-time plot with 60 and 30 fps guide
@@ -75,7 +76,7 @@ lines. Its on/off state is remembered.
 `track.js`, `terrain.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` (course), `?light=golden` / `?light=midday` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 
@@ -99,6 +100,12 @@ Shadows come from three sources that hand over to each other:
   broad ambient-occlusion term — the truck and dust dim when they pass through these shadows;
 - soft stand-in shadows under cacti, boulders and bushes beyond the real-time area.
 
+At night the moon takes the sun's place in all three, dim and blue. The truck carries one wide
+spot light (its light bar), a floodlight hangs over the start line, and the course markers,
+corner boards and banners glow faintly so the track can be read beyond the beam. Those local
+lights ignore the baked moon shadows, and are bent slightly towards surfaces they only graze so
+that flat ground far ahead still catches the beam.
+
 ## Performance
 
 The renderer lowers its internal resolution automatically if the frame rate drops, so it stays
@@ -109,7 +116,8 @@ playable on integrated graphics. `?aa=0` turns off multisampling for a little ex
 - [three.js](https://threejs.org) r187 — MIT (see `vendor/three/LICENSE`).
 - Textures and sky from [Poly Haven](https://polyhaven.com), all CC0 (public domain):
   `gravelly_sand`, `sandy_gravel_02`, `worn_rock_natural_01`, `mud_cracked_dry_03` (1k) and the
-  HDRIs `kloofendal_48d_partly_cloudy_puresky` (midday) and `table_mountain_1_puresky` (golden hour).
+  HDRIs `kloofendal_48d_partly_cloudy_puresky` (midday), `table_mountain_1_puresky` (golden hour)
+  and `kloppenheim_02_puresky` (night; backdrop darkened and tinted for the game).
 - Scenery models from [Poly Haven](https://polyhaven.com/models), all CC0, reduced and re-baked
   for the game: `namaqualand_boulder_02`–`06`, `namaqualand_boulders_01`, `namaqualand_rocks_01`,
   `quiver_tree_01`, `quiver_tree_02`, `dead_quiver_trunk`, `wild_rooibos_bush`,

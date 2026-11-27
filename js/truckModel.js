@@ -834,6 +834,13 @@ export function createTruck(opts = {}) {
     halos.brake.push(halo(0, rl.barY, rl.barZ, 0xff2408, 0.5, 0.1));
     halo(rl.podX, rl.podY, rl.podZ, 0xff9a1a, 0.42, 0.55);
     halo(-rl.podX, rl.podY, rl.podZ, 0x3070ff, 0.46, 0.7);
+    if (opts.night) {
+      // lamps blazing: bumper lights and the roof bar
+      mats.lamp.emissiveIntensity = 5;
+      for (const x of [-0.36, -0.12, 0.12, 0.36]) halo(x, 0.09, 2.8, 0xfff2dc, 0.75, 0.8);
+      const bar = halo(0, ROOF_Y + 0.075, ROOF_F + 0.07, 0xfff2dc, 1, 0.75);
+      bar.scale.set(2.3, 0.7, 1);
+    }
   }
   let brakeLevel = 0, reverseLevel = 0;
 

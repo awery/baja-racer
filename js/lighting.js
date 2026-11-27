@@ -15,6 +15,24 @@ export const lightUniforms = {
   uSunVis: { value: 1 },
 };
 
+// three.js's light loops, split so that local lights (headlights, the start-line floodlight) can
+// be told apart from the sun / moon: baked terrain shadows only block the latter. `wrap` also lets
+// the local lights reach surfaces they graze - a lamp two metres up would otherwise leave flat
+// ground and upright foliage almost unlit a few truck lengths away.
+function lightLoops(wrap) {
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  let i = src.indexOf('#if ( NUM_SUN_LIGHTS > 0 ) && defined( RE_Direct )');
+  if (i < 0) i = src.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )');
+  if (i < 0) return null;                              // unknown three.js layout: leave the shader alone
+  let local = src.slice(0, i);
+  if (wrap) local = local.replaceAll('RE_Direct( directLight, geometryPosition, geometryNormal,', `RE_Direct( directLight, geometryPosition, normalize( geometryNormal + directLight.direction * ${wrap.toFixed(2)} ),`);
+  return local + '\nlocalDiffuse = reflectedLight.directDiffuse; localSpecular = reflectedLight.directSpecular;\n' + src.slice(i);
+}
+const LOOPS_WRAPPED = lightLoops(0.6), LOOPS_PLAIN = lightLoops(0);
+const splitLights = (fs, loops) => (loops
+  ? fs.replace('#include <lights_fragment_begin>', 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 );\n' + loops)
+  : fs.replace('#include <lights_fragment_begin>', 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 );\n#include <lights_fragment_begin>'));
+
 // opts.upNormal   light as if facing the sky (foliage cards)
 // opts.noLightMap skip the baked light map (geometry outside the height map)
 export function addSkyAmbient(material, opts = {}) {
@@ -46,28 +64,28 @@ export function addSkyAmbient(material, opts = {}) {
     fs = fs.replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
       {
         ${opts.noLightMap ? 'vec2 baked = vec2(1.0);' : 'vec2 baked = texture2D(uLightTex, vLightUv).rg;'}
-        reflectedLight.directDiffuse *= baked.r;
+        reflectedLight.directDiffuse = localDiffuse + ( reflectedLight.directDiffuse - localDiffuse ) * baked.r;
         float hemi = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
         reflectedLight.indirectDiffuse += mix(uGroundAmb, uSkyAmb, hemi) * baked.g * BRDF_Lambert(diffuseColor.rgb);
       }`);
-    shader.fragmentShader = fs;
+    shader.fragmentShader = splitLights(fs, LOOPS_WRAPPED);
   };
   material.customProgramCacheKey = () => key;
   return material;
 }
 
-// For PBR materials on the truck: scale direct sunlight by the baked visibility at the truck
+// For PBR materials on the truck: scale direct sun / moon light by the baked visibility at the truck
 export function addSunVisibility(material) {
   const prev = material.onBeforeCompile;
   const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sunvis';
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
     shader.uniforms.uSunVis = lightUniforms.uSunVis;
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = splitLights(shader.fragmentShader, LOOPS_PLAIN)
       .replace('#include <common>', '#include <common>\nuniform float uSunVis;')
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
-        reflectedLight.directDiffuse *= uSunVis;
-        reflectedLight.directSpecular *= uSunVis;
+        reflectedLight.directDiffuse = localDiffuse + ( reflectedLight.directDiffuse - localDiffuse ) * uSunVis;
+        reflectedLight.directSpecular = localSpecular + ( reflectedLight.directSpecular - localSpecular ) * uSunVis;
         #ifdef USE_CLEARCOAT
           clearcoatSpecularDirect *= uSunVis;
         #endif`);

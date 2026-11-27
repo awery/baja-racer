@@ -1,4 +1,5 @@
 // Lighting presets (time of day). Plain data, no dependencies, so the terrain bake can use it in node.
+// `sunDir` etc. describe the main directional light: the sun by day, the moon at night.
 //
 // sunDir points towards the sun. For the golden-hour sky the photographed sun sits at 13 degrees;
 // the light is placed a few degrees higher so mesa shadows do not swallow the whole course.
@@ -42,6 +43,34 @@ export const LIGHTING = {
     dustLit: [0.74, 0.62, 0.47], dustShade: [0.42, 0.42, 0.44],
     glare: { color: [1.0, 0.95, 0.85], size: 0.4, strength: 0.45 },
     grade: { saturation: 1.06, contrast: 0.14, shadows: [0.98, 1.0, 1.03], highlights: [1.02, 1.0, 0.97] },
+  },
+  // Moonlit night. The photographed moon sits at 18 degrees; the light is placed at 24. The moon
+  // plays the sun's part (direct light, real-time and baked shadows), just dim and blue; the truck's
+  // headlights and the start-line floodlight do the rest.
+  night: {
+    id: 'night',
+    name: 'Night',
+    night: true,
+    hdr: 'assets/sky/night_1k.hdr',
+    sky: 'assets/sky/night_4k.jpg',
+    sunDir: [0.74, 0.407, 0.535],
+    sunColor: [0.56, 0.71, 1.0],
+    sunIntensity: 0.85,
+    envIntensity: 0.3,
+    ambientSky: [0.1, 0.145, 0.25],
+    ambientGround: [0.05, 0.056, 0.078],
+    fogColor: [0.035, 0.055, 0.1],
+    fogDensity: 0.0003,
+    exposure: 1.0,
+    shadowRange: 58,
+    fakeShadow: 0.32,
+    dustLit: [0.15, 0.17, 0.23], dustShade: [0.05, 0.06, 0.09], dustPale: [0.22, 0.25, 0.32],
+    trackMarks: [0.05, 0.04, 0.035],      // tyre tracks are not lit, so their colour has to follow the scene
+    glare: { color: [0.7, 0.82, 1.0], size: 0.22, strength: 0.35 },
+    grade: { saturation: 0.92, contrast: 0.22, shadows: [0.88, 0.96, 1.16], highlights: [1.0, 1.0, 1.0] },
+    // spot light carried by the truck (candela; falls off as 1 / distance^decay, gone by `distance`)
+    headlights: { color: [1.0, 0.95, 0.86], intensity: 200, distance: 230, angle: 0.55, penumbra: 1, decay: 1.2 },
+    floodlight: { color: [1.0, 0.92, 0.78], intensity: 32, distance: 85, decay: 1.4 },
   },
 };
 

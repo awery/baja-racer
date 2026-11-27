@@ -104,7 +104,15 @@ hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
 vehicle.colliders = scenery.colliders;
-const truck = createTruck();
+const truck = createTruck({ night: lightDef.night });
+if (lightDef.headlights) {
+  // one wide spot from the roof bar, aimed at the ground some way ahead; it rides with the truck
+  const h = lightDef.headlights;
+  const beam = new THREE.SpotLight(new THREE.Color().fromArray(h.color), h.intensity, h.distance, h.angle, h.penumbra, h.decay);
+  beam.position.set(0, 1.2, 0.9);
+  beam.target.position.set(0, -0.2, 30);
+  truck.group.add(beam, beam.target);
+}
 scene.add(truck.group);
 const ghostTruck = createTruck({ ghost: true, materials: truck.materials });
 ghostTruck.group.visible = false;
@@ -112,9 +120,11 @@ scene.add(ghostTruck.group);
 const dust = new Dust(scene);
 dust.sunVis = (x, z) => terrain.sunVisAt(x, z);
 dust.material.uniforms.uColor.value.fromArray(lightDef.dustLit);
-dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustLit).lerp(new THREE.Color(0.9, 0.86, 0.78), 0.55);
+if (lightDef.dustPale) dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustPale);
+else dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustLit).lerp(new THREE.Color(0.9, 0.86, 0.78), 0.55);
 dust.material.uniforms.uColorShade.value.fromArray(lightDef.dustShade);
 const tyreTracks = new TyreTracks(scene, terrain);
+if (lightDef.trackMarks) tyreTracks.material.uniforms.uColor.value.fromArray(lightDef.trackMarks);
 const chase = new ChaseCamera(camera, terrain);
 const input = new Input();
 const audio = new GameAudio();
