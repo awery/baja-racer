@@ -50,6 +50,7 @@ function makeWheel(cfg, side, front) {
     cx: 0, cy: 0, cz: 0,            // contact point (world)
     nx: 0, ny: 1, nz: 0,            // ground normal
     off: 0, playa: 0,               // surface under the wheel
+    sand: 0, mud: 0, water: 0,      // soft sand / mud (0..1), depth of water (m)
     fs: 0,
   };
 }
@@ -217,7 +218,9 @@ export class Vehicle {
           if (t < tBest) tBest = t;
         }
       }
-      const comp = w.tMax - tBest;
+      // soft ground gives under the tyre: less at speed, when it skims over the top
+      let comp = w.tMax - tBest;
+      if (w.sand > 0 || w.mud > 0) comp -= 0.08 * w.sand * (1 - 0.6 * smoothstep(4, 28, speedAbs)) + 0.2 * w.mud * (1 - 0.4 * smoothstep(3, 20, speedAbs));
       w._hx = hx; w._hy = hy; w._hz = hz;
       if (comp > 0) {
         w.contact = true; grounded++;
@@ -230,8 +233,10 @@ export class Vehicle {
         w.nx = n.x; w.ny = n.y; w.nz = n.z;
         const sf = T.surfaceAt(w.cx, w.cz, this._surf);
         w.off = sf.off; w.playa = sf.playa;
+        w.sand = sf.sand; w.mud = sf.mud; w.water = sf.water;
       } else {
         w.comp = 0;
+        w.sand = 0; w.mud = 0; w.water = 0;
       }
     }
 
@@ -304,7 +309,16 @@ export class Vehicle {
       const vlong = vpx * fwx + vpy * fwy + vpz * fwz;
       const vlat = vpx * sx + vpy * sy + vpz * sz;
 
-      const mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off);
+      let mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off);
+      // soft ground: less grip, and it has to be ploughed through (applied below, outside the tyre's grip limit)
+      let plough = 0;
+      if (w.sand > 0 || w.mud > 0 || w.water > 0) {
+        mu *= (1 - 0.22 * w.sand) * (1 - 0.5 * w.mud) * (1 - 0.25 * Math.min(1, w.water * 4));
+        const sp = Math.abs(vlong);
+        plough = load * (w.sand * lerp(0.25, 0.12, smoothstep(3, 30, sp)) + w.mud * (0.32 + 0.012 * sp))
+          + w.water * (150 * sp + 17 * sp * sp);                // water: mostly speed squared
+        plough = Math.sign(vlong) * Math.min(plough, sp * C_STICK);
+      }
       const maxF = mu * load;
 
       // lateral: slip-angle curve, damper at very low speed
@@ -336,6 +350,7 @@ export class Vehicle {
       // friction circle
       const k = Math.hypot(fx / (maxF * 1.05 + 1), fy / (maxF + 1));
       if (k > 1) { fx /= k; fy /= k; }
+      fx -= plough;
       w.slipLat = vlat; w.slipLong = w.spinning ? 1 : 0;
 
       const tfx = fwx * fx + sx * fy, tfy = fwy * fx + sy * fy, tfz = fwz * fx + sz * fy;

@@ -2,6 +2,8 @@
 // DOM-free. Every obstacle is a lane running along +x, centred on z = st.z and st.w metres wide
 // (except the painted rings). `stampAt` returns the height to add at a point and sets out.w to how
 // much of the point belongs to the obstacle (1 inside, fading to 0 over its shoulder).
+// A type with `surface` ('sand', 'mud' or 'water') also changes what the ground is made of there;
+// water fills its basin up to the level of the ground just outside it.
 import { smoothstep } from './noise.js';
 
 const TAU = Math.PI * 2;
@@ -147,6 +149,39 @@ const TYPES = {
       return h * out.w;
     },
   },
+  // soft sand: a shallow pit of wind ripples
+  sandpit: {
+    surface: 'sand',
+    len: (st) => st.x1 - st.x0,
+    at(st, x, z, out) {
+      out.w = shoulder(st, z, 2.5) * ends(st, x, 6);
+      const u = x - st.x0, v = z - st.z;
+      return out.w * (-0.14 + 0.2 * roller(u / 5.5 + 0.35 * Math.sin(v / 3.1)) + 0.09 * roller(u / 2.3 + v / 7));
+    },
+  },
+  // mud bog: a churned hollow with two deep wheel ruts wandering along it
+  mudbog: {
+    surface: 'mud',
+    len: (st) => st.x1 - st.x0,
+    at(st, x, z, out) {
+      out.w = shoulder(st, z, 2) * ends(st, x, 6);
+      const u = x - st.x0, v = z - st.z + 0.9 * Math.sin(u / 9);
+      const rut = Math.exp(-((Math.abs(v) - 1.05) ** 2) / 0.22);
+      return out.w * (-0.36 - 0.14 * rut + 0.42 * lumps(u * 1.3, (z - st.z) * 1.3, 31) + 0.05 * roller(u / 2.1 - v / 3.3));
+    },
+  },
+  // water splash: a basin that slopes in, a shallow stretch, then a deeper one, and out again
+  ford: {
+    surface: 'water',
+    len: (st) => st.x1 - st.x0,
+    at(st, x, z, out) {
+      out.w = shoulder(st, z, 3.5) * ends(st, x, 3);
+      const u = x - st.x0, L = st.x1 - st.x0;
+      const f = smoothstep(0, st.ramp, u) * (1 - smoothstep(L - st.ramp, L, u));
+      const depth = st.shallow + (st.deep - st.shallow) * smoothstep(L * 0.42, L * 0.56, u);
+      return -depth * f * shoulder(st, z, 3.5);
+    },
+  },
   // a circle marked on the ground (no height change)
   ring: {
     at(st, x, z, out) {
@@ -165,6 +200,9 @@ export function stampBounds(st) {
     z0: T.z0 ? T.z0(st) : st.z - st.w / 2 - m, z1: T.z1 ? T.z1(st) : st.z + st.w / 2 + m,
   };
 }
+
+// 'sand', 'mud', 'water' or undefined
+export const stampSurface = (st) => TYPES[st.type].surface;
 
 export function stampAt(st, x, z, out) {
   out.w = 0;

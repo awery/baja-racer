@@ -83,7 +83,7 @@ name board at its entry and an orange mark on the minimap:
 | 4 | Three 0.8 m ledges (drop off them one way, climb them the other), diagonal ditches |
 | 5 | Side slopes of 20° and 30° |
 | 6 | Hill climbs at 25%, 40% and 70%, with open ground beyond for a run-up from either end |
-| 7 | Rock climb: a 12 m ridge that rises in benches (pitches up to about 45%) over a rock garden, two washouts and changing side slope, with boulders to thread between |
+| 7 | Soft sand pit; rock climb (a 12 m ridge that rises in benches, pitches up to about 45%, over a rock garden, two washouts and changing side slope, with boulders to thread between); mud bog; water splash (0.3 m, then 0.8 m deep) |
 | East end | Skid pad: two marked circles on open ground |
 
 The whole lake bed counts as a driving surface, so there is no off-track drag. The boulders on
@@ -97,6 +97,23 @@ work, `R` puts the truck back on its wheels where it stands, and the look keys w
 
 The obstacles are entries in the course's `terrain.stamps` list in `js/track.js`; the shapes are
 in `js/stamps.js`.
+
+### Sand, mud and water
+
+Three kinds of soft ground, each felt through the wheels and shown in its own way:
+
+- **Soft sand**: the wheels sink a little and the sand has to be ploughed through, most of all at
+  low speed (above about 100 km/h the truck skims). Lift off and it stops. More dust than anywhere.
+- **Mud**: half the grip, heavy drag, the truck sits down in it and the wheels spin; from a
+  standstill it only crawls out on full throttle. Wet sheen on the ground, clods off the tyres,
+  mud spattering up the bodywork, dark tracks leading out.
+- **Water**: drag grows with depth and with the square of the speed, so hitting the deep part
+  fast is like a wall. The surface reflects the sky and sun, shows the bed in the shallows, and
+  rings spread from the wheels; spray flies, and the water rinses mud and dust off the truck.
+
+They are stamp types with a `surface` (`sandpit`, `mudbog`, `ford`). The terrain keeps a surface
+map (`terrain.surf`: sand, mud, water depth) that `vehicle.js` reads per wheel; `js/water.js`
+draws the water. Courses without such stamps pay nothing for any of it.
 
 ## How it is put together
 
@@ -114,7 +131,8 @@ in `js/stamps.js`.
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
 | `js/sky.js`, `js/lighting.js` | Painted sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading, shared detail noise |
-| `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain |
+| `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain (including sand, mud and water) |
+| `js/water.js`         | Water surface: sky reflection, depth, rings from the wheels |
 | `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
 | `js/audio.js`, `js/engineWorklet.js` | Synthesised sound; the engine is a per-sample V8 exhaust model (firing order, two banks, pipe resonances) |

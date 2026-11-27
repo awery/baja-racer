@@ -5,7 +5,7 @@
 //   info   : Uint8Array(N*N*4)  r,g = surface normal x,z (packed), b = lateral distance to the
 //            track centreline (0..LAT_RANGE m), a = dry-lake (playa) mask
 import { Noise2D, clamp, lerp, smoothstep } from './noise.js';
-import { stampAt, stampBounds } from './stamps.js';
+import { stampAt, stampBounds, stampSurface } from './stamps.js';
 
 export const N = 2048;
 export const CELL = 0.75;
@@ -13,6 +13,8 @@ export const HALF = (N * CELL) / 2;       // 768 m
 export const LAT_RANGE = 24;              // metres encoded in info.b
 export const LN = 1024;                   // baked light map resolution (sun visibility + ambient occlusion)
 export const LCELL = (N * CELL) / LN;
+export const SN = 1024;                   // surface map resolution (soft sand, mud, water depth)
+export const WATER_MAX = 1.5;             // metres of water that surface-map value 255 stands for
 
 const COARSE = 8;                          // coarse grid = every 8 fine cells (6 m)
 const DF_CELL = 3;                         // distance-field cell (m)
@@ -38,6 +40,9 @@ export class Terrain {
     this.light = new Uint8Array(LN * LN * 2).fill(255);     // r = sun visibility, g = ambient occlusion
     this.minH = 0; this.maxH = 0;
     this.playaLevel = 0;
+    // r = soft sand, g = mud, b = water depth (0..WATER_MAX); only for courses that have such ground
+    this.surf = (P.stamps || []).some((st) => stampSurface(st)) ? new Uint8Array(SN * SN * 4) : null;
+    this.waters = [];                    // pools: { x0, x1, z0, z1, level }
   }
 
   // ---- large-scale analytic shape (no track influence) -----------------------------
@@ -291,10 +296,28 @@ export class Terrain {
           const o = iz * N + ix;
           H[o] += dh;
           lat[o] = Math.min(lat[o], LAT_RANGE * (1 - so.w));
+          const kind = stampSurface(st);
+          if (kind === 'sand' || kind === 'mud') {
+            const k = ((iz * SN / N) | 0) * SN + ((ix * SN / N) | 0), c = kind === 'sand' ? 0 : 1;
+            this.surf[k * 4 + c] = Math.max(this.surf[k * 4 + c], Math.round(255 * so.w));
+          }
           // built-up earth, not lake bed: it is drawn (and behaves) as graded dirt
           if (st.type !== 'ring') info[o * 4 + 3] = Math.min(info[o * 4 + 3], Math.round(255 * (1 - so.w)));
         }
       }
+    }
+    // 5c. pools: water stands level with the ground just outside the basin
+    for (const st of P.stamps || []) {
+      if (stampSurface(st) !== 'water') continue;
+      const b = stampBounds(st), level = this.heightAt(st.x0 - 4, st.z) - 0.03;
+      const sc = SN / (2 * HALF);
+      const kx0 = Math.max(0, Math.floor((b.x0 + HALF) * sc)), kx1 = Math.min(SN - 1, Math.ceil((b.x1 + HALF) * sc));
+      const kz0 = Math.max(0, Math.floor((b.z0 + HALF) * sc)), kz1 = Math.min(SN - 1, Math.ceil((b.z1 + HALF) * sc));
+      for (let kz = kz0; kz <= kz1; kz++) for (let kx = kx0; kx <= kx1; kx++) {
+        const d = level - this.heightAt(-HALF + (kx + 0.5) / sc, -HALF + (kz + 0.5) / sc);
+        if (d > 0) this.surf[(kz * SN + kx) * 4 + 2] = Math.min(255, Math.round((d / WATER_MAX) * 255));
+      }
+      this.waters.push({ x0: b.x0 - 2, x1: b.x1 + 2, z0: st.z - st.w / 2 - 6, z1: st.z + st.w / 2 + 6, level });
     }
     await onProgress(0.82, 'Laying out the desert');
 
@@ -419,6 +442,17 @@ export class Terrain {
     out.off = smoothstep(this.track.halfWidth - 0.5, this.track.halfWidth + 3.5, d);
     out.playa = this.info[o + 3] / 255;
     if (this.p.freeRoam) out.off *= 1 - out.playa;       // the whole lake bed is fair game
+    out.sand = 0; out.mud = 0; out.water = 0;
+    if (this.surf) {
+      // bilinear, so the wheels do not feel the map's 1.5 m steps
+      let sx = ((x + HALF) / (2 * HALF)) * SN - 0.5, sz = ((z + HALF) / (2 * HALF)) * SN - 0.5;
+      if (sx < 0) sx = 0; else if (sx > SN - 1.001) sx = SN - 1.001;
+      if (sz < 0) sz = 0; else if (sz > SN - 1.001) sz = SN - 1.001;
+      const ix = sx | 0, iz = sz | 0, tx = sx - ix, tz = sz - iz, S = this.surf, k = (iz * SN + ix) * 4;
+      const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz), w01 = (1 - tx) * tz, w11 = tx * tz;
+      const at = (c) => (S[k + c] * w00 + S[k + 4 + c] * w10 + S[k + SN * 4 + c] * w01 + S[k + SN * 4 + 4 + c] * w11) / 255;
+      out.sand = at(0); out.mud = at(1); out.water = at(2) * WATER_MAX;
+    }
     return out;
   }
 

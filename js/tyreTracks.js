@@ -59,7 +59,7 @@ export class TyreTracks {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
     scene.add(this.mesh);
-    this.w = [0, 1, 2, 3].map(() => ({ head: 0, active: false, lx: 0, lz: 0, dist: 0 }));
+    this.w = [0, 1, 2, 3].map(() => ({ head: 0, active: false, lx: 0, lz: 0, dist: 0, wet: 0 }));
     this.time = 0;
   }
 
@@ -94,7 +94,9 @@ export class TyreTracks {
         const lx = cx + sx * HALF_W, lz = cz + sz * HALF_W, rx = cx - sx * HALF_W, rz = cz - sz * HALF_W;
         const ly = T.heightAt(lx, lz) + 0.035, ry = T.heightAt(rx, rz) + 0.035;
         const slide = Math.min(1, Math.abs(pw.slipLat) / 5) + (pw.spinning || pw.locked ? 0.5 : 0);
-        const alpha = Math.min(0.75, (0.3 + 0.22 * pw.off - 0.1 * pw.playa) * (0.8 + 0.7 * slide));
+        // a tyre that has been through water or mud leaves dark tracks for a while afterwards
+        if (pw.water > 0.03 || pw.mud > 0.3) s.wet = 1; else s.wet = Math.max(0, s.wet - Math.hypot(v.vel.x, v.vel.z) * dt / 45);
+        const alpha = pw.water > 0.03 || pw.mud > 0.5 ? 0 : Math.min(0.85, (0.3 + 0.22 * pw.off - 0.1 * pw.playa + 0.3 * pw.mud + 0.4 * s.wet) * (0.8 + 0.7 * slide));
         if (!s.active) {
           s.head = (s.head + 1) % SEG; this._set(i, s.head, lx, ly, lz, rx, ry, rz, 0, s.dist);
           s.head = (s.head + 1) % SEG;

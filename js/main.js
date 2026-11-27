@@ -20,6 +20,7 @@ import { Race, formatTime, TOTAL_LAPS, bestLapFor } from './race.js';
 import { Hud } from './hud.js';
 import { PerfMeter } from './perfMeter.js';
 import { Telemetry } from './telemetry.js';
+import { createWater } from './water.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (params.get('cam') || '').split(',').filter(Boolean).map(Number), ff: Number(params.get('ff') || 0), s: params.get('s'), freeze: params.has('freeze'), nohud: params.has('nohud') };
@@ -164,6 +165,13 @@ ghostTruck.group.visible = false;
 scene.add(ghostTruck.group);
 const dust = new Dust(scene);
 dust.sunVis = (x, z) => terrain.sunVisAt(x, z);
+// soft ground (proving ground): water sheets, spray and thrown mud
+const water = createWater(terrain, terrainView.surfTex, lightDef);
+if (water) scene.add(water.group);
+const splash = terrain.surf ? Dust.splash(scene, lightDef.night ? 0.22 : 1) : null;
+if (splash) splash.sunVis = dust.sunVis;
+const softState = {};
+let mudLevel = 0, rippleTimer = 0;
 dust.material.uniforms.uColor.value.fromArray(lightDef.dustLit);
 if (lightDef.dustPale) dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustPale);
 else dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustLit).lerp(new THREE.Color(0.9, 0.86, 0.78), 0.55);
@@ -188,7 +196,8 @@ const smp = {};
 
 let dustLevel = 0.2;                        // dust film on the truck's paint: builds up with distance
 function placeOnGrid(s = track.length - 14) {
-  dustLevel = 0.2; truck.setDust(dustLevel);
+  dustLevel = 0.2; mudLevel = 0; truck.setDust(dustLevel, mudLevel);
+  if (splash) splash.clear();
   track.sample(s, smp);
   vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
   autopilot.hint = -1;
@@ -352,7 +361,22 @@ function effects(dt) {
   dust.update(dt);
   tyreTracks.update(dt, vehicle);
   // about 5 km of driving takes the paint from lightly dusted to caked
-  if (vehicle.groundedWheels > 0 && dustLevel < 1) { dustLevel = Math.min(1, dustLevel + (Math.abs(vehicle.speed) * dt) / 7000); truck.setDust(dustLevel); }
+  if (vehicle.groundedWheels > 0 && dustLevel < 1) dustLevel = Math.min(1, dustLevel + (Math.abs(vehicle.speed) * dt) / 7000);
+  if (splash) {
+    splash.emitSoft(vehicle, dt, softState, (s) => audio.splash(s));
+    splash.update(dt);
+    water.update(dt);
+    let wet = 0, mud = 0, wx = 0, wz = 0, nw = 0;
+    for (const w of vehicle.wheels) if (w.contact) { mud += w.mud * (w.spinning ? 2.5 : 1); if (w.water > 0.04) { wet += w.water; wx += w.cx; wz += w.cz; nw++; } }
+    const sp = Math.abs(vehicle.speed);
+    // mud cakes on within a few truck lengths of churning; water rinses mud and dust off again
+    mudLevel = Math.min(1, mudLevel + mud * (0.04 + sp * 0.012) * dt);
+    if (nw) { const rinse = Math.min(1, wet) * (0.15 + sp * 0.03) * dt; mudLevel = Math.max(0, mudLevel - rinse); dustLevel = Math.max(0.05, dustLevel - rinse); }
+    // rings spreading from where the truck wades
+    rippleTimer -= dt;
+    if (nw && sp > 0.6 && rippleTimer <= 0) { water.ripple(wx / nw, wz / nw, Math.min(0.5, 0.12 + sp * 0.02)); rippleTimer = 0.22; }
+  }
+  truck.setDust(dustLevel, mudLevel);
 }
 
 function safety() {

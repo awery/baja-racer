@@ -847,19 +847,20 @@ function buildWhip() {
   return { mesh, uniforms, material: mat };
 }
 
-// A film of dust over the paint, on top of the dust drawn into the livery: thicker low down and
+// A film of dust (and, from the mud bog, spattered mud: uMud) over the paint, on top of the dust
+// drawn into the livery: thicker low down and
 // towards the tail, broken up by noise in the body's own space (so it stays put on the panels).
 // uDust is how much has settled, 0..1; the game raises it as the truck covers ground.
-const dustUniform = { value: 0.2 };
+const dustUniform = { value: 0.2 }, mudUniform = { value: 0 };
 function addDustFilm(material) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uDust = dustUniform;
+    shader.uniforms.uDust = dustUniform; shader.uniforms.uMud = mudUniform;
     shader.uniforms.uDetailTex = { value: detailNoise() };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos; uniform float uDust; uniform sampler2D uDetailTex; float dustAmt;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos; uniform float uDust, uMud; uniform sampler2D uDetailTex; float dustAmt;')
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
         {
           vec2 q = vec2(vObjPos.z + vObjPos.x * 0.31, vObjPos.y + vObjPos.x * 0.53);
@@ -867,6 +868,10 @@ function addDustFilm(material) {
           float low = smoothstep(0.75, -0.4, vObjPos.y), rear = smoothstep(-0.5, -2.6, vObjPos.z);
           dustAmt = clamp(uDust * (0.07 + 0.62 * low * low + 0.28 * rear) * (0.25 + 1.5 * n1) * (0.7 + 0.6 * n2), 0.0, 0.8);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.38, 0.25), dustAmt);
+          // mud: darker, spattered rather than filmed, thrown up from the wheels
+          float mudAmt = clamp(uMud * (0.1 + 1.0 * low + 0.3 * rear) * smoothstep(0.32, 0.62, n2 * 0.6 + n1 * 0.5 + 0.25 * uMud), 0.0, 0.94);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.115, 0.08, 0.052), mudAmt);
+          dustAmt = max(dustAmt, mudAmt);
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, dustAmt);')
       .replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
@@ -1156,5 +1161,5 @@ export function createTruck(opts = {}) {
   }
   update(null);
 
-  return { group: root, update, materials: mats, setHeadlights, setDust: (level) => { dustUniform.value = Math.min(1, Math.max(0, level)); } };
+  return { group: root, update, materials: mats, setHeadlights, setDust: (level, mud = 0) => { dustUniform.value = Math.min(1, Math.max(0, level)); mudUniform.value = Math.min(1, Math.max(0, mud)); } };
 }

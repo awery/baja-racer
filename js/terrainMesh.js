@@ -3,7 +3,7 @@
 //    the GPU from the height texture, shaded per pixel from the normal/info texture.
 //  - Far field: a static low-resolution mesh of the surrounding mountains.
 import * as THREE from 'three';
-import { N, CELL, HALF, LAT_RANGE, LN } from './terrain.js';
+import { N, CELL, HALF, LAT_RANGE, LN, SN, WATER_MAX } from './terrain.js';
 import { TRACK_HALF_WIDTH } from './track.js';
 import { addSkyAmbient, lightUniforms, detailNoise } from './lighting.js';
 
@@ -20,6 +20,10 @@ const COMMON_FRAG_PARS = /* glsl */`
   varying vec3 vWPos;
   varying vec3 vFarNormal;
   vec3 tNormalW;
+  float tWet;                 // how wet and shiny this point is (mud)
+  #ifdef SURFACES
+    uniform sampler2D uSurfTex;
+  #endif
 `;
 
 const COLOR_FRAG = /* glsl */`
@@ -42,25 +46,34 @@ const COLOR_FRAG = /* glsl */`
     vec4 nz3 = texture2D(uNoiseTex, p / 19.0 + 0.11);
     float farMix = smoothstep(18.0, 120.0, dist);
 
-    // --- sand: fine tiling up close, a large rotated tiling in the distance
-    vec2 pr = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
-    vec3 sandB = texture2D(uSandDiff, pr / 37.0).rgb;
-    #ifdef TERRAIN_FAR
-      vec3 sand = sandB;
-      vec2 dN = vec2(0.0);
-    #else
-      vec3 sand = mix(texture2D(uSandDiff, p / 4.6).rgb, sandB, farMix);
-      vec2 dN = (texture2D(uSandNor, p / 4.6).xy - 0.5) * (1.0 - farMix);
+    // --- how much of this point is dry lake bed (decided first: where it is all lake bed, the
+    // sand textures are not needed and are not read)
+    float pw = 0.0;
+    #ifndef TERRAIN_FAR
+      if (playa > 0.003) pw = smoothstep(0.25, 0.8, playa + (nz3.b - 0.5) * 0.35);
     #endif
-    vec3 tintPale = vec3(1.38, 1.35, 1.27), tintRed = vec3(1.34, 1.14, 0.95);
-    sand *= mix(tintPale, tintRed, smoothstep(0.3, 0.75, nz1.r * 0.65 + nz3.a * 0.35));
-    sand *= 0.78 + 0.44 * nz1.a;
+
+    // --- sand: fine tiling up close, a large rotated tiling in the distance
+    vec3 sandB = vec3(0.56, 0.44, 0.31), sand = vec3(0.72, 0.58, 0.42);
+    vec2 dN = vec2(0.0);
+    if (pw < 0.995) {
+      vec2 pr = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8);
+      sandB = texture2D(uSandDiff, pr / 37.0).rgb;
+      #ifdef TERRAIN_FAR
+        sand = sandB;
+      #else
+        sand = mix(texture2D(uSandDiff, p / 4.6).rgb, sandB, farMix);
+        dN = (texture2D(uSandNor, p / 4.6).xy - 0.5) * (1.0 - farMix);
+      #endif
+      vec3 tintPale = vec3(1.38, 1.35, 1.27), tintRed = vec3(1.34, 1.14, 0.95);
+      sand *= mix(tintPale, tintRed, smoothstep(0.3, 0.75, nz1.r * 0.65 + nz3.a * 0.35));
+      sand *= 0.78 + 0.44 * nz1.a;
+    }
     vec3 col = sand;
 
     #ifndef TERRAIN_FAR
     // --- dry lake bed
-    if (playa > 0.003) {
-      float pw = smoothstep(0.25, 0.8, playa + (nz3.b - 0.5) * 0.35);
+    if (pw > 0.0) {
       vec3 pl = texture2D(uPlayaDiff, p / 7.5).rgb * vec3(1.12, 1.1, 1.06) * (0.9 + 0.2 * nz1.g);
       col = mix(col, pl, pw);
       dN = mix(dN, (texture2D(uPlayaNor, p / 7.5).xy - 0.5) * (1.0 - farMix), pw);
@@ -98,15 +111,37 @@ const COLOR_FRAG = /* glsl */`
     }
     #endif
 
+    tWet = 0.0;
+    #ifdef SURFACES
+    {
+      // soft sand, mud and water (terrain.surf): r = sand, g = mud, b = water depth
+      vec4 sf = texture2D(uSurfTex, (p + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)});
+      float sandW = smoothstep(0.25, 0.75, sf.r + (nz3.r - 0.5) * 0.5);
+      if (sandW > 0.003) {
+        // pale and fine: no stones, no ruts
+        col = mix(col, sandB * vec3(1.7, 1.56, 1.3) * (0.9 + 0.2 * nz1.a), sandW);
+        dN *= 1.0 - 0.8 * sandW;
+      }
+      float mudW = smoothstep(0.25, 0.7, sf.g + (nz3.g - 0.5) * 0.6);
+      if (mudW > 0.003) {
+        vec3 mud = texture2D(uTrackDiff, p / 3.1).rgb * vec3(0.4, 0.29, 0.2) * (0.7 + 0.6 * nz3.b);
+        col = mix(col, mud, mudW);
+        tWet = mudW * (0.5 + 0.5 * nz3.a);
+      }
+      // the bed of a pool: darker the deeper it lies
+      float depth = sf.b * ${WATER_MAX.toFixed(2)};
+      col *= mix(1.0, 0.5, smoothstep(0.0, 0.35, depth)) * mix(1.0, 0.82, smoothstep(0.0, 0.02, depth));
+    }
+    #endif
     col *= 0.93 + 0.14 * nz3.a;
     tNormalW = normalize(nW + vec3(dN.x, 0.0, dN.y) * 1.5);
     diffuseColor.rgb = col;
   }
 `;
 
-function terrainMaterial(uniforms, far) {
+function terrainMaterial(uniforms, far, surfaces) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  mat.defines = far ? { TERRAIN_FAR: 1 } : {};
+  mat.defines = far ? { TERRAIN_FAR: 1 } : surfaces ? { SURFACES: 1 } : {};
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -136,9 +171,19 @@ function terrainMaterial(uniforms, far) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + COMMON_FRAG_PARS)
       .replace('#include <map_fragment>', COLOR_FRAG)
-      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);');
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);')
+      // wet ground shines: a sun glint and a sheen of sky towards grazing angles
+      .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
+        #if defined( SURFACES ) && NUM_DIR_LIGHTS > 0
+        if (tWet > 0.01) {
+          vec3 hv = normalize(directionalLights[0].direction + geometryViewDir);
+          float glint = pow(max(dot(normal, hv), 0.0), 220.0) * 1.1;
+          float sheen = pow(1.0 - max(dot(normal, geometryViewDir), 0.0), 4.0);
+          reflectedLight.indirectDiffuse += tWet * (directionalLights[0].color * glint + uSkyAmb * (0.04 + 0.32 * sheen));
+        }
+        #endif`);
   };
-  mat.customProgramCacheKey = () => (far ? 'terrain-far' : 'terrain-near');
+  mat.customProgramCacheKey = () => (far ? 'terrain-far' : surfaces ? 'terrain-near-surf' : 'terrain-near');
   return addSkyAmbient(mat, { noLightMap: far });
 }
 
@@ -177,6 +222,14 @@ export function createTerrainMesh(terrain, tex, renderer) {
     uPlayaDiff: { value: tex.playaDiff }, uPlayaNor: { value: tex.playaNor },
     uOrigins: { value: origins },
   };
+  // soft sand / mud / water depth, where the course has any
+  let surfTex = null;
+  if (terrain.surf) {
+    surfTex = new THREE.DataTexture(terrain.surf, SN, SN, THREE.RGBAFormat, THREE.UnsignedByteType);
+    surfTex.minFilter = THREE.LinearMipmapLinearFilter; surfTex.magFilter = THREE.LinearFilter;
+    surfTex.generateMipmaps = true; surfTex.needsUpdate = true;
+    uniforms.uSurfTex = { value: surfTex };
+  }
 
   // ---- clipmap geometry: LEVELS stacked grids, level index as an attribute
   const V = GRID + 1;
@@ -207,7 +260,7 @@ export function createTerrainMesh(terrain, tex, renderer) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
-  const mesh = new THREE.Mesh(geo, terrainMaterial(uniforms, false));
+  const mesh = new THREE.Mesh(geo, terrainMaterial(uniforms, false, !!surfTex));
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   mesh.renderOrder = 2;          // after the opaque props, so they occlude it
@@ -248,5 +301,5 @@ export function createTerrainMesh(terrain, tex, renderer) {
     }
   }
 
-  return { mesh, farMesh, update, uniforms };
+  return { mesh, farMesh, update, uniforms, surfTex };
 }

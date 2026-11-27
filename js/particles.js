@@ -1,4 +1,5 @@
-// Dust: CPU-simulated, GPU-instanced camera-facing puffs.
+// Dust: CPU-simulated, GPU-instanced camera-facing puffs. The same class, set up to fall instead
+// of float, does water spray and thrown mud (see `Dust.splash`).
 import * as THREE from 'three';
 
 const MAX = 1100;
@@ -29,7 +30,11 @@ function puffTexture() {
 }
 
 export class Dust {
-  constructor(scene) {
+  // opts.fall   downward acceleration (m/s2); dust has none and drifts up slightly instead
+  // opts.drag   how fast a particle loses its speed (1/s)
+  // opts.wind   whether the particles drift with the breeze
+  constructor(scene, opts = {}) {
+    this.fall = opts.fall ?? -0.12; this.drag = opts.drag ?? 1.6; this.wind = opts.wind ?? true;
     const quad = new THREE.PlaneGeometry(1, 1);
     const g = new THREE.InstancedBufferGeometry();
     g.index = quad.index;
@@ -121,7 +126,8 @@ export class Dust {
       // at a standstill (the start-line countdown) it raises none
       const dragged = Math.min(1, Math.max(0, (speed - 0.8) / 3));
       const slip = Math.min(1, Math.abs(w.slipLat) / 6) + (w.spinning ? 0.9 : 0) + (w.locked ? 0.8 * dragged : 0);
-      const dusty = 1 - 0.45 * w.playa;
+      // soft sand throws up more; mud and water none (they have their own spray)
+      const dusty = (1 - 0.45 * w.playa) * (1 + 1.3 * w.sand) * (1 - w.mud) * (1 - Math.min(1, w.water * 6));
       let rate = (Math.max(0, speed - 2.5) * (w.front ? 0.5 : 1.25) + slip * 26) * dusty;
       if (rate > 60) rate = 60;
       this.acc[i] += rate * dt;
@@ -137,6 +143,59 @@ export class Dust {
           2.2 + j() * 2.6, 0.55 + j() * 0.3, (2.6 + j() * 2.4) * big, (0.26 + 0.2 * j()) * (0.6 + 0.4 * dusty), w.playa * 0.7 + j() * 0.2);
       }
     }
+  }
+
+  // Water spray and mud from the wheels. Call on a Dust made by Dust.splash(); `state` is a
+  // per-vehicle scratch object ({}), `onEntry(strength)` is called when a wheel hits water at speed.
+  emitSoft(v, dt, state, onEntry) {
+    const R = v.R, j = Math.random;
+    const speed = Math.hypot(v.vel.x, v.vel.z);
+    const prev = state.water || (state.water = [0, 0, 0, 0]), acc = state.acc || (state.acc = [0, 0, 0, 0]);
+    for (let i = 0; i < 4; i++) {
+      const w = v.wheels[i];
+      const depth = w.contact ? w.water : 0, mud = w.contact ? w.mud : 0;
+      const side = i % 2 === 0 ? 1 : -1;              // +1 = left wheel: throws to the left
+      if (depth > 0.04) {
+        const y = w.cy + depth;
+        if (prev[i] <= 0.04 && speed > 4) {
+          // the wheel hits the water: a sheet thrown up and out
+          const n = Math.min(22, (6 + speed * 0.7) | 0);
+          for (let k = 0; k < n; k++) {
+            const out = (1.5 + j() * 4.5) * side, up = 2.5 + j() * (3 + speed * 0.22), fw = (0.15 + 0.45 * j()) * speed;
+            this.spawn(w.cx, y + 0.1, w.cz, R[0] * out + R[2] * fw, up, R[6] * out + R[8] * fw, 0.7 + j() * 0.6, 0.4, 1.3 + j() * 1.6, 0.5, 1);
+          }
+          if (onEntry) onEntry(Math.min(1, speed / 25));
+        }
+        acc[i] += Math.min(45, speed * (1.2 + 5 * depth)) * dt;
+        while (acc[i] >= 1) {
+          acc[i] -= 1;
+          const out = (0.8 + j() * 3.2) * side * (0.4 + speed / 18), up = 1.2 + j() * (1.5 + speed * 0.16);
+          this.spawn(w.cx + (j() - 0.5) * 0.5, y + 0.05, w.cz + (j() - 0.5) * 0.5, R[0] * out + v.vel.x * 0.45, up, R[6] * out + v.vel.z * 0.45,
+            0.45 + j() * 0.45, 0.25, 0.8 + j() * 1.1, 0.42, 1);
+        }
+      } else if (mud > 0.3 && (w.spinning || speed > 2.5)) {
+        // clods off the tyre: a rooster tail when the wheels spin
+        acc[i] += (4 + (w.spinning ? 26 : 0) + speed * 0.7) * mud * dt;
+        while (acc[i] >= 1) {
+          acc[i] -= 1;
+          const back = w.spinning ? 3 + j() * 6 : speed * (0.1 + 0.25 * j()), out = (j() - 0.3) * 1.6 * side;
+          this.spawn(w.cx + (j() - 0.5) * 0.3, w.cy + 0.2, w.cz + (j() - 0.5) * 0.3,
+            v.vel.x * 0.5 - R[2] * back + R[0] * out, 1.6 + j() * 3.2 + (w.spinning ? 1.5 : 0), v.vel.z * 0.5 - R[8] * back + R[6] * out,
+            0.7 + j() * 0.5, 0.1 + j() * 0.1, 0.22 + j() * 0.2, 0.95, 0);
+        }
+      } else acc[i] = 0;
+      prev[i] = depth;
+    }
+  }
+
+  // A particle system for water spray (tint 1) and mud (tint 0): the particles fall
+  static splash(scene, lit) {
+    const d = new Dust(scene, { fall: 9, drag: 0.55, wind: false });
+    const u = d.material.uniforms;
+    u.uColor.value.setRGB(0.2 * lit, 0.14 * lit, 0.09 * lit);          // mud
+    u.uColorPale.value.setRGB(0.86 * lit, 0.9 * lit, 0.95 * lit);      // water
+    u.uColorShade.value.setRGB(0.3 * lit, 0.32 * lit, 0.36 * lit);
+    return d;
   }
 
   burst(x, y, z, strength) {
@@ -160,9 +219,9 @@ export class Dust {
         i--;
         continue;
       }
-      const drag = Math.exp(-1.6 * dt);
-      this.vx[i] = this.vx[i] * drag + 0.5 * dt; this.vz[i] = this.vz[i] * drag + 0.2 * dt;
-      this.vy[i] = this.vy[i] * drag + 0.12 * dt;
+      const drag = Math.exp(-this.drag * dt), wind = this.wind ? dt : 0;
+      this.vx[i] = this.vx[i] * drag + 0.5 * wind; this.vz[i] = this.vz[i] * drag + 0.2 * wind;
+      this.vy[i] = this.vy[i] * drag - this.fall * dt;
       this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
       this.rot[i] += this.spin[i] * dt;
       const t = this.age[i] / this.life[i];

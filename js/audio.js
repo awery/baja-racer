@@ -65,6 +65,8 @@ export class GameAudio {
     this.wind = noise('bandpass', 500, 0.5);
     this.gravel = noise('lowpass', 420, 0.6);
     this.skid = noise('bandpass', 1500, 1.6);
+    this.water = noise('bandpass', 1100, 0.45);        // wading: rush of water round the wheels
+    this.mud = noise('lowpass', 240, 1.2);             // churning through mud
     this.nbuf = nbuf;
     this.ready = true;
   }
@@ -90,6 +92,11 @@ export class GameAudio {
     let slip = 0;
     for (const w of v.wheels) if (w.contact) slip += Math.abs(w.slipLat) + (w.spinning ? 4 : 0) + (w.locked ? Math.min(6, speed) : 0);
     this.skid.g.gain.setTargetAtTime(on * Math.min(0.22, Math.max(0, slip - 5) * 0.011), t, 0.06);
+    let wet = 0, mud = 0;
+    for (const w of v.wheels) if (w.contact) { wet += w.water; mud += w.mud * (w.spinning ? 1.6 : 0.6); }
+    this.water.g.gain.setTargetAtTime(on * Math.min(0.3, wet * (0.02 + speed * 0.012)), t, 0.06);
+    this.water.f.frequency.setTargetAtTime(700 + speed * 45, t, 0.1);
+    this.mud.g.gain.setTargetAtTime(on * Math.min(0.3, mud * (0.03 + speed * 0.012)), t, 0.08);
   }
 
   thump(strength) {
@@ -104,6 +111,17 @@ export class GameAudio {
     n.buffer = this.nbuf; f.type = 'lowpass'; f.frequency.value = 700 + 1500 * s;
     ng.gain.setValueAtTime(0.4 * s, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     n.connect(f).connect(ng).connect(this.master); n.start(t, Math.random()); n.stop(t + 0.26);
+  }
+
+  // a wheel hitting water
+  splash(strength) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime, s = Math.min(1, strength);
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = this.nbuf; f.type = 'bandpass'; f.Q.value = 0.5;
+    f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(600, t + 0.5);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2 + 0.4 * s, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55 + 0.35 * s);
+    n.connect(f).connect(g).connect(this.master); n.start(t, Math.random()); n.stop(t + 1);
   }
 
   beep(freq, dur = 0.14, vol = 0.2) {
