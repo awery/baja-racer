@@ -153,7 +153,9 @@ let ghostVisible = false;
 let prevImpact = 0, prevHit = 0, wasAir = 0;
 const smp = {};
 
+let dustLevel = 0.2;                        // dust film on the truck's paint: builds up with distance
 function placeOnGrid(s = track.length - 14) {
+  dustLevel = 0.2; truck.setDust(dustLevel);
   track.sample(s, smp);
   vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
   autopilot.hint = -1;
@@ -316,6 +318,8 @@ function effects(dt) {
   if (vehicle.airTime > 0) wasAir = vehicle.airTime; else if (vehicle.impact < 0.2) wasAir = 0;
   dust.update(dt);
   tyreTracks.update(dt, vehicle);
+  // about 5 km of driving takes the paint from lightly dusted to caked
+  if (vehicle.groundedWheels > 0 && dustLevel < 1) { dustLevel = Math.min(1, dustLevel + (Math.abs(vehicle.speed) * dt) / 7000); truck.setDust(dustLevel); }
 }
 
 function safety() {
@@ -439,6 +443,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

@@ -190,6 +190,17 @@ function useAtlas(material) {
         #ifdef USE_MAP
           vMapUv = uv * aAtlas.xy + aAtlas.zw;
         #endif`);
+    // Cut-outs thin out in the distance, because the smaller mip levels average the cut-out away.
+    // Raise the opacity with the mip level in use, so a far shrub keeps its bulk.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+      #ifdef USE_MAP
+      {
+        vec2 tx = vMapUv * vec2(textureSize(map, 0));
+        vec2 dx = dFdx(tx), dy = dFdy(tx);
+        float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
+        diffuseColor.a *= 1.0 + 0.3 * lod;
+      }
+      #endif`);
   };
   material.customProgramCacheKey = () => 'atlas';
   return material;
@@ -380,11 +391,11 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   // about 1 with the base at y = 0, so `size` below is roughly the rock's radius in metres.
   const bigRocks = ['a', 'b', 'c', 'd', 'e'].map((k) => {
     const name = 'boulder_' + k;
-    const mat = scan(name, { normalMap: props.tex[name + '_nor'], normalScale: new THREE.Vector2(0.8, -0.8) });
+    const mat = addSkyAmbient(new THREE.MeshLambertMaterial({ map: props.tex[name], normalMap: props.tex[name + '_nor'], normalScale: new THREE.Vector2(0.8, -0.8) }), { detail: true });
     return { m: props.models[name], set: new TiledInstances(group, props.geo[name], mat, { lod: { geometry: props.geo[name + '_lo'], list: lods } }) };
   });
   const smallRocks = ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => (
-    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], scan('rock_' + k), { castShadow: false }) }));
+    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], lambert({ map: props.tex['rock_' + k] }, { detail: true }), { castShadow: false }) }));
   const tintC = new THREE.Color();
   let placed = 0;
   for (let i = 0; i < 26000 && placed < 2100; i++) {

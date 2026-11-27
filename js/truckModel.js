@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPEC } from './vehicle.js';
-import { addSunVisibility } from './lighting.js';
+import { addSunVisibility, detailNoise } from './lighting.js';
 
 const Z_MIN = -2.7, Z_MAX = 2.7, Y_MIN = -0.45, Y_MAX = 1.11, X_MAX = 1.1;
 const NUMBER = '27';
@@ -764,6 +764,37 @@ function buildWheel(geos, mats) {
 // ---------------------------------------------------------------------------------------
 const TAIL_GLOW = 0.75, BRAKE_GLOW = 4.2;        // stop-lamp emissive: running / braking
 
+// A film of dust over the paint, on top of the dust drawn into the livery: thicker low down and
+// towards the tail, broken up by noise in the body's own space (so it stays put on the panels).
+// uDust is how much has settled, 0..1; the game raises it as the truck covers ground.
+const dustUniform = { value: 0.2 };
+function addDustFilm(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uDust = dustUniform;
+    shader.uniforms.uDetailTex = { value: detailNoise() };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos; uniform float uDust; uniform sampler2D uDetailTex; float dustAmt;')
+      .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+        {
+          vec2 q = vec2(vObjPos.z + vObjPos.x * 0.31, vObjPos.y + vObjPos.x * 0.53);
+          float n1 = texture2D(uDetailTex, q / 1.9).a, n2 = texture2D(uDetailTex, q / 0.33 + 0.4).b;
+          float low = smoothstep(0.75, -0.4, vObjPos.y), rear = smoothstep(-0.5, -2.6, vObjPos.z);
+          dustAmt = clamp(uDust * (0.07 + 0.62 * low * low + 0.28 * rear) * (0.25 + 1.5 * n1) * (0.7 + 0.6 * n2), 0.0, 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.38, 0.25), dustAmt);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, dustAmt);')
+      .replace('#include <lights_physical_fragment>', /* glsl */`#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= 1.0 - dustAmt;
+        #endif`);
+  };
+  material.customProgramCacheKey = () => 'dustfilm';
+  return material;
+}
+
 export function createMaterials() {
   const side = makeSideTexture(), top = makeTopTexture();
   const paint = { roughness: 0.42, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.0 };
@@ -795,6 +826,7 @@ export function createMaterials() {
     spring: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45, metalness: 0.3 }),
     strap: new THREE.MeshStandardMaterial({ color: 0xe0a614, roughness: 0.85, metalness: 0 }),
   };
+  for (const m of [mats.paintSide, mats.paintTop, mats.tailgate]) addDustFilm(m);
   for (const m of Object.values(mats)) addSunVisibility(m);
   return mats;
 }
@@ -997,5 +1029,5 @@ export function createTruck(opts = {}) {
   }
   update(null);
 
-  return { group: root, update, materials: mats, setHeadlights };
+  return { group: root, update, materials: mats, setHeadlights, setDust: (level) => { dustUniform.value = Math.min(1, Math.max(0, level)); } };
 }

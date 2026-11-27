@@ -5,38 +5,10 @@
 import * as THREE from 'three';
 import { N, CELL, HALF, LAT_RANGE, LN } from './terrain.js';
 import { TRACK_HALF_WIDTH } from './track.js';
-import { Noise2D } from './noise.js';
-import { addSkyAmbient, lightUniforms } from './lighting.js';
+import { addSkyAmbient, lightUniforms, detailNoise } from './lighting.js';
 
 const GRID = 128;      // cells per side in each clipmap level
 const LEVELS = 6;
-
-function makeNoiseTexture() {
-  const S = 256;
-  const data = new Uint8Array(S * S * 4);
-  const n = [new Noise2D(11), new Noise2D(23), new Noise2D(37), new Noise2D(53)];
-  // tileable noise by blending four offset samples
-  const tile = (noise, x, y, f, oct) => {
-    const u = x / S, v = y / S;
-    const a = noise.fbm(u * f, v * f, oct), b = noise.fbm((u - 1) * f, v * f, oct);
-    const c = noise.fbm(u * f, (v - 1) * f, oct), d = noise.fbm((u - 1) * f, (v - 1) * f, oct);
-    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-  };
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const o = (y * S + x) * 4;
-    data[o] = Math.max(0, Math.min(255, 128 + 190 * tile(n[0], x, y, 5, 4)));
-    data[o + 1] = Math.max(0, Math.min(255, 128 + 190 * tile(n[1], x, y, 7, 4)));
-    data[o + 2] = Math.max(0, Math.min(255, 128 + 200 * tile(n[2], x, y, 13, 3)));
-    data[o + 3] = Math.max(0, Math.min(255, 128 + 200 * tile(n[3], x, y, 3, 5)));
-  }
-  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
-  return t;
-}
 
 const COMMON_FRAG_PARS = /* glsl */`
   uniform sampler2D uInfoTex;
@@ -198,7 +170,7 @@ export function createTerrainMesh(terrain, tex, renderer) {
   const uniforms = {
     uHeightTex: { value: heightTex },
     uInfoTex: { value: infoTex },
-    uNoiseTex: { value: makeNoiseTexture() },
+    uNoiseTex: { value: detailNoise() },
     uSandDiff: { value: tex.sandDiff }, uSandNor: { value: tex.sandNor },
     uTrackDiff: { value: tex.trackDiff }, uTrackNor: { value: tex.trackNor },
     uRockDiff: { value: tex.rockDiff },

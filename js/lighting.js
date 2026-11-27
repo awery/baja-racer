@@ -7,6 +7,40 @@
 // terrain shadow (uSunVis, sampled on the CPU at the truck's position).
 import * as THREE from 'three';
 import { HALF } from './terrain.js';
+import { Noise2D } from './noise.js';
+
+// A small tiling texture of four different noises (one per channel), with mipmaps. Sampled at
+// world scale it gives the ground its colour variation, boulders and the truck's dust their
+// close-up grain; because it is mipmapped the detail simply averages away with distance.
+function makeNoiseTexture() {
+  const S = 256;
+  const data = new Uint8Array(S * S * 4);
+  const n = [new Noise2D(11), new Noise2D(23), new Noise2D(37), new Noise2D(53)];
+  // tileable noise by blending four offset samples
+  const tile = (noise, x, y, f, oct) => {
+    const u = x / S, v = y / S;
+    const a = noise.fbm(u * f, v * f, oct), b = noise.fbm((u - 1) * f, v * f, oct);
+    const c = noise.fbm(u * f, (v - 1) * f, oct), d = noise.fbm((u - 1) * f, (v - 1) * f, oct);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const o = (y * S + x) * 4;
+    data[o] = Math.max(0, Math.min(255, 128 + 190 * tile(n[0], x, y, 5, 4)));
+    data[o + 1] = Math.max(0, Math.min(255, 128 + 190 * tile(n[1], x, y, 7, 4)));
+    data[o + 2] = Math.max(0, Math.min(255, 128 + 200 * tile(n[2], x, y, 13, 3)));
+    data[o + 3] = Math.max(0, Math.min(255, 128 + 200 * tile(n[3], x, y, 3, 5)));
+  }
+  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+let _noise = null;
+export function detailNoise() { return _noise || (_noise = makeNoiseTexture()); }
 
 export const lightUniforms = {
   uSkyAmb: { value: new THREE.Vector3(0.74, 0.88, 1.12) },
@@ -33,17 +67,19 @@ const splitLights = (fs, loops) => (loops
   ? fs.replace('#include <lights_fragment_begin>', 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 );\n' + loops)
   : fs.replace('#include <lights_fragment_begin>', 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 );\n#include <lights_fragment_begin>'));
 
+// opts.detail     fine world-space grain on top of the colour map (scanned boulders seen close up)
 // opts.upNormal   light as if facing the sky (foliage cards)
 // opts.noLightMap skip the baked light map (geometry outside the height map)
 export function addSkyAmbient(material, opts = {}) {
   const prev = material.onBeforeCompile;
-  const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sky' + (opts.upNormal ? 'U' : '') + (opts.noLightMap ? 'N' : '');
+  const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sky' + (opts.upNormal ? 'U' : '') + (opts.noLightMap ? 'N' : '') + (opts.detail ? 'D' : '');
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
     Object.assign(shader.uniforms, lightUniforms);
+    if (opts.detail) shader.uniforms.uDetailTex = { value: detailNoise() };
     if (!opts.noLightMap) {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vLightUv;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vLightUv; varying vec3 vDetailPos;')
         .replace('#include <project_vertex>', /* glsl */`
           {
             vec4 lwp = vec4(transformed, 1.0);
@@ -52,12 +88,21 @@ export function addSkyAmbient(material, opts = {}) {
             #endif
             lwp = modelMatrix * lwp;
             vLightUv = (lwp.xz + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)};
+            vDetailPos = lwp.xyz;
           }
           #include <project_vertex>`);
     }
     let fs = shader.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
       uniform vec3 uSkyAmb; uniform vec3 uGroundAmb; uniform sampler2D uLightTex;
-      varying vec2 vLightUv;`);
+      varying vec2 vLightUv; varying vec3 vDetailPos; uniform sampler2D uDetailTex;`);
+    if (opts.detail) {
+      fs = fs.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+        {
+          vec2 duv = vDetailPos.xz + vDetailPos.y * vec2(0.37, 0.61);
+          float d1 = texture2D(uDetailTex, duv / 2.3).g, d2 = texture2D(uDetailTex, duv / 0.47 + 0.3).b;
+          diffuseColor.rgb *= 0.58 + 0.44 * d1 + 0.4 * d2;
+        }`);
+    }
     if (opts.upNormal) {
       fs = fs.replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
     }
