@@ -57,6 +57,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 .perf-top i { margin-left: auto; }
 /* the menu's title sits under the default spot, so park the meter top-right while it is open */
 .menu:not(.hidden) ~ .perf { left: auto; right: 18px; transform: none; }
+/* nothing to measure while loading: keep the meter (and the gauges) off the loading screen */
+.loading:not(.hidden) ~ .perf, .loading:not(.hidden) ~ .telemetry { display: none; }
 .perf canvas { display: block; width: 280px; height: 72px; margin: 5px 0 4px; background: rgba(255, 255, 255, 0.06); border-radius: 3px; }
 
 /* ---------- overlays ---------- */
