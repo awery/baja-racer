@@ -4,15 +4,16 @@ import { HALF } from './terrain.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
+// Keys that go by position carry data-code, so their caption can follow the keyboard layout
 const CONTROLS_HTML = `
   <div class="keys">
-    <div><kbd>W</kbd><kbd>↑</kbd><span>Throttle</span></div>
-    <div><kbd>S</kbd><kbd>↓</kbd><span>Brake / reverse</span></div>
-    <div><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
+    <div><kbd data-code="KeyW">W</kbd><kbd>↑</kbd><span>Throttle</span></div>
+    <div><kbd data-code="KeyS">S</kbd><kbd>↓</kbd><span>Brake / reverse</span></div>
+    <div><kbd data-code="KeyA">A</kbd><kbd data-code="KeyD">D</kbd><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
     <div><kbd>Space</kbd><span>Handbrake</span></div>
     <div><kbd>R</kbd><span>Reset to track</span></div>
     <div><kbd>C</kbd><span>Camera</span></div>
-    <div><kbd>Q</kbd><kbd>E</kbd><kbd>B</kbd><span>Hold: view sides / front</span></div>
+    <div><kbd data-code="KeyQ">Q</kbd><kbd data-code="KeyE">E</kbd><kbd>B</kbd><span>Hold: view sides / front</span></div>
     <div><kbd>P</kbd><span>Pause</span></div>
     <div><kbd>M</kbd><span>Mute</span></div>
     <div><kbd>H</kbd><span>Headlights</span></div>
@@ -119,6 +120,12 @@ export class Hud {
     const rows = ev.laps.map((t, i) => `<div class="r${t === race.bestLap ? ' best' : ''}"><span>Lap ${i + 1}</span><b>${formatTime(t)}</b></div>`).join('');
     this.resultsEl.innerHTML = `${rows}<div class="r total"><span>Total</span><b>${formatTime(ev.total)}</b></div>
       <div class="note">${race.newBest ? 'New best lap! ' : ''}${ev.recordRace ? 'New race record.' : `Race record ${formatTime(race.bestRace)}`}</div>`;
+  }
+
+  // labels: { KeyW: 'Z', ... } - what is printed on the keys that the game reads by position
+  setKeyLabels(labels) {
+    this.keyLabels = labels;
+    for (const k of this.root.querySelectorAll('kbd[data-code]')) if (labels[k.dataset.code]) k.textContent = labels[k.dataset.code];
   }
 
   message(main, sub = '', seconds = 2, cls = '') {

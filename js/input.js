@@ -1,13 +1,34 @@
 // Keyboard + gamepad input, merged into one analog control state.
+//
+// Two kinds of key, so that the game works on any keyboard layout (AZERTY, QWERTZ, Dvorak...):
+//   - the driving cluster (throttle / brake / steer, and the look keys either side of throttle) goes
+//     by the key's position on the keyboard. On AZERTY that is Z Q S D with A and E, without any
+//     setting. `labels` says what is printed on those keys, for the on-screen help.
+//   - one-letter commands (M mute, H headlights, ...) go by the letter printed on the key.
 const KEYS = {
   throttle: ['KeyW', 'ArrowUp'], brake: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], handbrake: ['Space'],
 };
 
+const POSITIONAL = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'];
+// A key's name by what is printed on it: 'KeyM' for the key that types m, wherever it sits.
+// Keys that type no Latin letter keep their positional name (Enter, arrows, and every key of a
+// non-Latin layout such as Cyrillic) - except a letter position that types punctuation, like the
+// comma where QWERTY has M on AZERTY, which must not count as that letter.
+function byLabel(e) {
+  const k = e.key || '';
+  if (/^[a-z]$/i.test(k)) return 'Key' + k.toUpperCase();
+  if (k.length === 1 && k.charCodeAt(0) < 128 && e.code.startsWith('Key')) return 'Char' + k;
+  return e.code;
+}
+
 export class Input {
   constructor() {
-    this.down = new Set();
-    this.pressed = new Set();           // edge-triggered, cleared each frame
+    this.down = new Set();              // held keys, by position
+    this.downLabel = new Set();         // held keys, by label
+    this.pressed = new Set();           // key presses by label, edge-triggered, cleared each frame
+    this.labels = Object.fromEntries(POSITIONAL.map((c) => [c, c.slice(3)]));
+    this.onLabels = null;               // called with `labels` when they turn out to differ
     // look: where the camera should sit around the truck, in radians from straight behind
     // (positive = round to the truck's left side, +-PI = in front of it, looking back)
     this.state = { throttle: 0, brake: 0, steer: 0, handbrake: false, look: 0 };
@@ -17,11 +38,25 @@ export class Input {
     this._padPrev = [];
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      this.down.add(e.code); this.pressed.add(e.code);
+      this.down.add(e.code); this.downLabel.add(byLabel(e)); this.pressed.add(byLabel(e));
+      // browsers without the layout API: learn the labels as the keys get used
+      if (POSITIONAL.includes(e.code) && /^[a-z]$/i.test(e.key)) this._setLabels({ [e.code]: e.key.toUpperCase() });
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     });
-    addEventListener('keyup', (e) => this.down.delete(e.code));
-    addEventListener('blur', () => this.down.clear());
+    addEventListener('keyup', (e) => { this.down.delete(e.code); this.downLabel.delete(byLabel(e)); });
+    addEventListener('blur', () => { this.down.clear(); this.downLabel.clear(); });
+    // Chromium can say up front what is printed on each key
+    navigator.keyboard?.getLayoutMap?.().then((map) => {
+      const found = {};
+      for (const c of POSITIONAL) { const k = map.get(c); if (k && /^[a-z]$/i.test(k)) found[c] = k.toUpperCase(); }
+      this._setLabels(found);
+    }).catch(() => {});
+  }
+
+  _setLabels(found) {
+    let changed = false;
+    for (const [c, k] of Object.entries(found)) if (this.labels[c] !== k) { this.labels[c] = k; changed = true; }
+    if (changed && this.onLabels) this.onLabels(this.labels);
   }
 
   any(list) { for (const k of list) if (this.down.has(k)) return true; return false; }
@@ -37,10 +72,11 @@ export class Input {
     const d = dir - this.kbSteer;
     this.kbSteer += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
     let steer = this.kbSteer, hand = this.any(KEYS.handbrake);
-    // held keys: Q / E swing the camera to the truck's left / right side, B (or Q + E) to the front
+    // held keys: the two either side of throttle swing the camera to the truck's left / right side,
+    // B (or both together) to the front
     const lq = this.down.has('KeyQ'), le = this.down.has('KeyE');
     if (lq !== le) this._lookSide = lq ? 1 : -1;
-    let look = (this.down.has('KeyB') || (lq && le)) ? Math.PI * this._lookSide : lq ? Math.PI / 2 : le ? -Math.PI / 2 : 0;
+    let look = (this.downLabel.has('KeyB') || (lq && le)) ? Math.PI * this._lookSide : lq ? Math.PI / 2 : le ? -Math.PI / 2 : 0;
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const p of pads) {

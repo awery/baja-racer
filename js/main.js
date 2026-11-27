@@ -134,6 +134,8 @@ const tyreTracks = new TyreTracks(scene, terrain);
 if (lightDef.trackMarks) tyreTracks.material.uniforms.uColor.value.fromArray(lightDef.trackMarks);
 const chase = new ChaseCamera(camera, terrain);
 const input = new Input();
+input.onLabels = (labels) => hud.setKeyLabels(labels);      // show Z Q S D on AZERTY, and so on
+hud.setKeyLabels(input.labels);
 const audio = new GameAudio();
 const autopilot = new Autopilot(track, trackDef.autopilot);
 

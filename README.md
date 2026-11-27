@@ -48,6 +48,12 @@ network access, accounts or external services are needed.
 | Switch track (menu)| `T`                |              |
 | Time of day (menu) | `L`                |              |
 
+The table shows a QWERTY keyboard. The driving keys (`W` `A` `S` `D`) and the two look keys
+beside them (`Q` `E`) go by their position on the keyboard, so on AZERTY they are `Z` `Q` `S` `D`
+with `A` and `E`, with nothing to configure; the in-game key list shows the letters printed on
+your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L`, `B`) go by the
+letter printed on the key.
+
 Race format: 3 laps against the clock from a standing start, with six checkpoints per lap. Your
 best lap on each track is stored in the browser (localStorage) and replayed as a translucent ghost
 truck.
