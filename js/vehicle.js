@@ -526,7 +526,8 @@ export class Vehicle {
         const invMass = 1 / S.mass + (rxn * rxn) / I[1];
         const jImp = (-(1 + 0.22) * vn) / invMass;
         vel.x += (nx * jImp) / S.mass; vel.z += (nz * jImp) / S.mass;
-        av.y += (rxn * jImp) / I[1];
+        av.y += (0.4 * rxn * jImp) / I[1];              // damped: a glancing hit turns the truck, it does not spin it
+        if (av.y > 3) av.y = 3; else if (av.y < -3) av.y = -3;
         // scrub some speed
         vel.x *= 0.985; vel.z *= 0.985;
         if (-vn > this.hit) this.hit = -vn;

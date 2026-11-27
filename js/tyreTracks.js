@@ -1,0 +1,126 @@
+// Tyre tracks: one fading ribbon per wheel laid on the ground behind the truck.
+import * as THREE from 'three';
+
+const SEG = 380;          // ribbon segments kept per wheel
+const SPACING = 0.6;      // metres between ribbon cross-sections
+const HALF_W = 0.2;
+
+export class TyreTracks {
+  constructor(scene, terrain) {
+    this.terrain = terrain;
+    const pairs = SEG * 4;
+    this.pos = new Float32Array(pairs * 2 * 3);
+    this.info = new Float32Array(pairs * 2 * 4);        // across, alpha, birth, distance
+    const idx = new Uint32Array(pairs * 6);
+    let k = 0;
+    for (let w = 0; w < 4; w++) for (let i = 0; i < SEG; i++) {
+      const a = (w * SEG + i) * 2, b = (w * SEG + ((i + 1) % SEG)) * 2;
+      idx[k++] = a; idx[k++] = a + 1; idx[k++] = b;
+      idx[k++] = a + 1; idx[k++] = b + 1; idx[k++] = b;
+    }
+    for (let i = 0; i < pairs; i++) { this.info[i * 8] = 0; this.info[i * 8 + 4] = 1; this.info[i * 8 + 2] = this.info[i * 8 + 6] = -1e6; }
+    const g = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(this.pos, 3); this.aPos.setUsage(THREE.DynamicDrawUsage);
+    this.aInfo = new THREE.BufferAttribute(this.info, 4); this.aInfo.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aPos);
+    g.setAttribute('aInfo', this.aInfo);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.material = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+      vertexShader: /* glsl */`
+        attribute vec4 aInfo; uniform float uTime;
+        varying float vU; varying float vA; varying float vD;
+        #include <fog_pars_vertex>
+        void main() {
+          vU = aInfo.x; vD = aInfo.w;
+          vA = aInfo.y * (1.0 - smoothstep(7.0, 13.0, uTime - aInfo.z));
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: /* glsl */`
+        varying float vU; varying float vA; varying float vD;
+        #include <fog_pars_fragment>
+        void main() {
+          float edge = smoothstep(0.0, 0.2, vU) * smoothstep(1.0, 0.8, vU);
+          float lug = 0.72 + 0.28 * step(0.5, fract(vD * 4.2 + abs(vU - 0.5) * 1.6));
+          float a = vA * edge * lug;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(vec3(0.3, 0.215, 0.14), a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }`,
+      transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    });
+    this.mesh = new THREE.Mesh(g, this.material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    scene.add(this.mesh);
+    this.w = [0, 1, 2, 3].map(() => ({ head: 0, active: false, lx: 0, lz: 0, dist: 0 }));
+    this.time = 0;
+  }
+
+  _set(w, i, lx, ly, lz, rx, ry, rz, alpha, dist) {
+    const p = (w * SEG + i) * 6, f = (w * SEG + i) * 8;
+    const P = this.pos, I = this.info;
+    P[p] = lx; P[p + 1] = ly; P[p + 2] = lz; P[p + 3] = rx; P[p + 4] = ry; P[p + 5] = rz;
+    I[f] = 0; I[f + 1] = alpha; I[f + 2] = this.time; I[f + 3] = dist;
+    I[f + 4] = 1; I[f + 5] = alpha; I[f + 6] = this.time; I[f + 7] = dist;
+  }
+
+  // keep the cross-section after the head collapsed onto it, so the ring's wrap-around quad has no area
+  _collapseNext(w, i) {
+    const a = (w * SEG + i) * 6, b = (w * SEG + ((i + 1) % SEG)) * 6, P = this.pos;
+    for (let k = 0; k < 6; k++) P[b + k] = P[a + k];
+    const f = (w * SEG + ((i + 1) % SEG)) * 8;
+    this.info[f + 1] = this.info[f + 5] = 0;
+  }
+
+  update(dt, v) {
+    this.time += dt;
+    this.material.uniforms.uTime.value = this.time;
+    const T = this.terrain, R = v.R;
+    // body left axis, flattened
+    let sx = R[0], sz = R[6];
+    const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+    const moving = Math.hypot(v.vel.x, v.vel.z) > 0.8;
+    for (let i = 0; i < 4; i++) {
+      const pw = v.wheels[i], s = this.w[i];
+      if (pw.contact && moving) {
+        const cx = pw.cx, cz = pw.cz;
+        const lx = cx + sx * HALF_W, lz = cz + sz * HALF_W, rx = cx - sx * HALF_W, rz = cz - sz * HALF_W;
+        const ly = T.heightAt(lx, lz) + 0.035, ry = T.heightAt(rx, rz) + 0.035;
+        const slide = Math.min(1, Math.abs(pw.slipLat) / 5) + (pw.spinning || pw.locked ? 0.5 : 0);
+        const alpha = Math.min(0.75, (0.3 + 0.22 * pw.off - 0.1 * pw.playa) * (0.8 + 0.7 * slide));
+        if (!s.active) {
+          s.head = (s.head + 1) % SEG; this._set(i, s.head, lx, ly, lz, rx, ry, rz, 0, s.dist);
+          s.head = (s.head + 1) % SEG;
+          s.active = true; s.lx = cx; s.lz = cz;
+        }
+        const d = Math.hypot(cx - s.lx, cz - s.lz);
+        this._set(i, s.head, lx, ly, lz, rx, ry, rz, alpha, s.dist + d);
+        if (d > SPACING) {
+          s.dist += d; s.lx = cx; s.lz = cz;
+          s.head = (s.head + 1) % SEG;
+          this._set(i, s.head, lx, ly, lz, rx, ry, rz, alpha, s.dist);
+        }
+        this._collapseNext(i, s.head);
+      } else if (s.active) {
+        const f = (i * SEG + s.head) * 8;
+        this.info[f + 1] = this.info[f + 5] = 0;
+        s.active = false;
+      }
+    }
+    this.aPos.needsUpdate = true; this.aInfo.needsUpdate = true;
+  }
+
+  // call when the truck is teleported, so no ribbon is stretched across the jump
+  cut() {
+    for (let i = 0; i < 4; i++) {
+      const s = this.w[i];
+      if (s.active) { const f = (i * SEG + s.head) * 8; this.info[f + 1] = this.info[f + 5] = 0; s.active = false; }
+    }
+  }
+}

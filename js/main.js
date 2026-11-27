@@ -9,6 +9,7 @@ import { setupSky } from './sky.js';
 import { createTruck } from './truckModel.js';
 import { createScenery } from './scenery.js';
 import { Dust } from './particles.js';
+import { TyreTracks } from './tyreTracks.js';
 import { ChaseCamera } from './chaseCamera.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
@@ -20,7 +21,17 @@ const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (pa
 const PHYS_DT = 1 / 240;
 
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('aa') !== '0', powerPreference: 'high-performance' });
+function fatal(msg) {
+  document.getElementById('ui').innerHTML = `<div class="overlay loading"><div class="title">BAJA <em>DUST</em></div><div class="loadmsg" style="max-width:36em;text-align:center;text-transform:none">${msg}</div></div>`;
+}
+window.addEventListener('unhandledrejection', (e) => fatal(`Something went wrong while loading: ${e.reason?.message || e.reason}`));
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('aa') !== '0', powerPreference: 'high-performance' });
+} catch (err) {
+  fatal('This game needs WebGL 2, which this browser or graphics driver does not provide.');
+  throw err;
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -81,6 +92,7 @@ const ghostTruck = createTruck({ ghost: true, materials: truck.materials });
 ghostTruck.group.visible = false;
 scene.add(ghostTruck.group);
 const dust = new Dust(scene);
+const tyreTracks = new TyreTracks(scene, terrain);
 const chase = new ChaseCamera(camera, terrain);
 const input = new Input();
 const audio = new GameAudio();
@@ -102,6 +114,7 @@ function placeOnGrid(s = track.length - 14) {
   autopilot.hint = -1;
   chase.reset();
   dust.clear();
+  tyreTracks.cut();
 }
 
 function toMenu() {
@@ -127,7 +140,7 @@ function resetToTrack() {
   track.sample(race.lastSafeS, smp);
   vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
   race.hint = -1; autopilot.hint = -1;
-  chase.reset();
+  chase.reset(); tyreTracks.cut();
   hud.message('RESET', '', 0.9, 'small');
 }
 
@@ -200,6 +213,7 @@ function effects(dt) {
   prevImpact = vehicle.impact; prevHit = vehicle.hit;
   if (vehicle.airTime > 0) wasAir = vehicle.airTime; else if (vehicle.impact < 0.2) wasAir = 0;
   dust.update(dt);
+  tyreTracks.update(dt, vehicle);
 }
 
 function safety() {
@@ -304,6 +318,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { vehicle, track, terrain, camera, renderer, scene, race, chase, dust, startRace, toMenu };
+window.game = { vehicle, track, terrain, camera, renderer, scene, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);
