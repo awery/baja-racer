@@ -822,7 +822,7 @@ function buildWhip() {
   flag.setAttribute('position', new THREE.Float32BufferAttribute([0, y1, 0, 0, y0, 0, 0, ym + 0.02, -FL * 0.5, 0, y0, 0, 0, ym - 0.02, -FL * 0.5, 0, ym + 0.02, -FL * 0.5, 0, ym + 0.02, -FL * 0.5, 0, ym - 0.02, -FL * 0.5, 0, ym, -FL], 3));
   flag.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(27).map((v, i) => (i % 3 === 0 ? 1 : 0)), 3));
   flag.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, FL * 0.5, 0, 0, 0, FL * 0.5, 0, FL * 0.5, 0, FL * 0.5, 0, FL * 0.5, 0, FL, 0], 2));
-  flag.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(27).map((v, i) => [1, 0.3, 0.04][i % 3]), 3));
+  flag.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(27).map((v, i) => [0.85, 0.1, 0.02][i % 3]), 3));
   const geo = mergeGeometries([rod, flag]);
   const uniforms = { uBend: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFlutter: { value: 0 } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
