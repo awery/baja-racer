@@ -2,34 +2,105 @@
 // features (jumps, whoops, dips). DOM-free.
 import { clamp, smoothstep } from './noise.js';
 
-// Control points (x, z) in metres. The loop runs counter-clockwise seen from above
-// (x to the right, z towards the viewer). Point 0 is the start/finish line.
-const CONTROL_POINTS = [
-  [-70, 298], [60, 300], [170, 290], [280, 250], [350, 155], [336, 42],
-  [252, -14], [168, 42], [84, 112], [-14, 84], [-42, -14], [28, -112],
-  [154, -154], [280, -210], [322, -322], [238, -406], [98, -392], [-42, -322],
-  [-168, -350], [-300, -308], [-378, -196], [-336, -70], [-238, -14], [-210, 91],
-  [-322, 168], [-364, 240], [-290, 300], [-180, 300],
-];
-
 export const TRACK_HALF_WIDTH = 7.5;
 
-// Authored features, positioned by distance along the lap (metres).
-// jump:   smooth ramp of `len` metres rising to `h`, then a short drop
-// whoops: train of rollers
-// dip:    smooth depression (wash crossing)
-// crest:  smooth rise (blind crest)
-export const FEATURES = [
-  { type: 'jump', s: 330, len: 16, h: 1.25 },
-  { type: 'whoops', s0: 760, s1: 860, amp: 0.34, wl: 9.5 },
-  { type: 'crest', s: 1160, len: 60, h: 2.4 },
-  { type: 'jump', s: 1420, len: 18, h: 1.5 },
-  { type: 'dip', s: 1700, len: 44, h: 1.7 },
-  { type: 'jump', s: 2090, len: 20, h: 1.7 },
-  { type: 'whoops', s0: 2360, s1: 2440, amp: 0.3, wl: 8.5 },
-  { type: 'dip', s: 2700, len: 36, h: 1.3 },
-  { type: 'jump', s: 3020, len: 15, h: 1.1 },
+// Course definitions.
+//
+// points:   control points (x, z) in metres. The loop runs counter-clockwise seen from above
+//           (x to the right, z towards the viewer). Point 0 is the start/finish line.
+// features: authored bumps, positioned by distance along the lap (metres)
+//             jump   - smooth ramp of `len` metres rising to `h`, then a short drop
+//             whoops - train of rollers between s0 and s1
+//             dip    - smooth depression (wash crossing)
+//             crest  - smooth rise (blind crest)
+// terrain:  landscape parameters (see terrain.js)
+//             mesas  - [x, z, rx, rz, rotation (deg), height, upper tier (0..1)]
+//             playa  - dry lake bed [x, z, rx, rz], or null
+export const TRACKS = [
+  {
+    id: 'mesa',
+    name: 'Mesa Loop',
+    blurb: 'Fast and flowing, out across the dry lake',
+    points: [
+      [-70, 298], [60, 300], [170, 290], [280, 250], [350, 155], [336, 42],
+      [252, -14], [168, 42], [84, 112], [-14, 84], [-42, -14], [28, -112],
+      [154, -154], [280, -210], [322, -322], [238, -406], [98, -392], [-42, -322],
+      [-168, -350], [-300, -308], [-378, -196], [-336, -70], [-238, -14], [-210, 91],
+      [-322, 168], [-364, 240], [-290, 300], [-180, 300],
+    ],
+    features: [
+      { type: 'jump', s: 330, len: 16, h: 1.25 },
+      { type: 'whoops', s0: 760, s1: 860, amp: 0.34, wl: 9.5 },
+      { type: 'crest', s: 1160, len: 60, h: 2.4 },
+      { type: 'jump', s: 1420, len: 18, h: 1.5 },
+      { type: 'dip', s: 1700, len: 44, h: 1.7 },
+      { type: 'jump', s: 2090, len: 20, h: 1.7 },
+      { type: 'whoops', s0: 2360, s1: 2440, amp: 0.3, wl: 8.5 },
+      { type: 'dip', s: 2700, len: 36, h: 1.3 },
+      { type: 'jump', s: 3020, len: 15, h: 1.1 },
+    ],
+    autopilot: { aLat: 8.5, vMax: 52 },
+    terrain: {
+      seed: 20261127,
+      hillAmp: 24, hillScale: 360, midAmp: 4.5, midScale: 95, badlands: 9,
+      profileWindow: 22, trackRough: 1,
+      mesas: [
+        [150, -30, 52, 78, 35, 36, 0.5], [128, -268, 44, 60, -20, 30, 0], [-140, 185, 70, 44, 15, 34, 0.6],
+        [-200, -170, 120, 78, -35, 62, 0.7], [470, -60, 70, 120, 10, 56, 0.4], [78, 196, 30, 36, 0, 20, 0],
+        [-545, 60, 100, 150, 20, 76, 0.6], [490, 400, 130, 90, -25, 48, 0.3], [-90, 540, 170, 80, 8, 64, 0.5],
+        [330, -600, 150, 85, 15, 70, 0.6], [-500, -530, 150, 120, 40, 86, 0.7], [575, -330, 80, 110, -15, 60, 0.2],
+        [-610, 420, 90, 130, -30, 70, 0.5], [215, 520, 60, 48, 50, 30, 0], [-338, 418, 34, 40, 0, 26, 0.8],
+        [20, -640, 110, 60, -10, 52, 0.4], [660, 130, 70, 100, 25, 66, 0.5], [-660, -190, 80, 120, 5, 64, 0.3],
+        [36, 20, 16, 20, 0, 15, 0], [410, 250, 26, 22, 30, 17, 0], [-455, -330, 30, 40, 60, 24, 0.7],
+      ],
+      playa: [-70, -352, 255, 92],
+    },
+  },
+  {
+    id: 'ridge',
+    name: 'Rattlesnake Ridge',
+    blurb: 'Short, steep and rough: crests, whoops and jumps',
+    points: [
+      [-34, 196], [60, 197], [144, 174], [200, 110], [191, 26], [128, -26],
+      [51, 8], [-8, 68], [-76, 51], [-94, -26], [-34, -94], [60, -110],
+      [144, -153], [162, -230], [94, -280], [-8, -255], [-102, -212], [-196, -196],
+      [-255, -119], [-238, -26], [-187, 51], [-212, 128], [-162, 191], [-94, 197],
+    ],
+    features: [
+      { type: 'whoops', s0: 45, s1: 120, amp: 0.36, wl: 9 },
+      { type: 'jump', s: 212, len: 16, h: 1.4 },
+      { type: 'crest', s: 357, len: 50, h: 2.2 },
+      { type: 'jump', s: 510, len: 18, h: 1.7 },
+      { type: 'dip', s: 586, len: 36, h: 1.6 },
+      { type: 'jump', s: 935, len: 18, h: 1.6 },
+      { type: 'jump', s: 996, len: 16, h: 1.3 },
+      { type: 'jump', s: 1285, len: 20, h: 1.7 },
+      { type: 'whoops', s0: 1340, s1: 1412, amp: 0.38, wl: 10 },
+      { type: 'jump', s: 1496, len: 16, h: 1.4 },
+      { type: 'whoops', s0: 1904, s1: 1980, amp: 0.34, wl: 9 },
+      { type: 'jump', s: 2057, len: 15, h: 1.2 },
+    ],
+    autopilot: { aLat: 8, vMax: 40 },
+    terrain: {
+      seed: 20270311,
+      hillAmp: 30, hillScale: 250, midAmp: 6, midScale: 80, badlands: 10,
+      profileWindow: 13, trackRough: 1.8,
+      mesas: [
+        [-166, -60, 34, 52, 15, 28, 0.6], [42, -189, 36, 30, 0, 24, 0.8], [81, 106, 48, 34, -20, 30, 0.5],
+        [-136, 119, 26, 30, 0, 20, 0], [380, -90, 80, 130, 10, 60, 0.5], [350, 310, 110, 80, -25, 50, 0.4],
+        [-480, 80, 90, 140, 15, 70, 0.6], [-420, -420, 120, 90, 35, 66, 0.6], [330, -480, 110, 70, 20, 58, 0.5],
+        [-60, 450, 160, 70, 5, 56, 0.5], [-430, 380, 80, 100, -20, 60, 0.3], [600, 180, 80, 110, 20, 64, 0.5],
+        [-640, -150, 80, 120, 5, 62, 0.3], [60, -620, 130, 70, -10, 60, 0.4], [620, -420, 90, 110, -15, 62, 0.3],
+        [-40, -430, 230, 50, 6, 55, 0.4],
+      ],
+      playa: null,
+    },
+  },
 ];
+
+export function trackById(id) {
+  return TRACKS.find((t) => t.id === id) || TRACKS[0];
+}
 
 function catmull(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -37,13 +108,16 @@ function catmull(p0, p1, p2, p3, t) {
 }
 
 export class Track {
-  constructor() {
+  constructor(def = TRACKS[0]) {
+    this.def = def;
+    this.id = def.id;
+    this.name = def.name;
     this.halfWidth = TRACK_HALF_WIDTH;
     this._build();
   }
 
   _build() {
-    const cps = CONTROL_POINTS, n = cps.length;
+    const cps = this.def.points, n = cps.length;
     // dense sampling
     const dense = [];
     const SUB = 64;
@@ -128,7 +202,7 @@ export class Track {
   featureOffset(s) {
     let h = 0;
     const L = this.length;
-    for (const f of FEATURES) {
+    for (const f of this.def.features) {
       if (f.type === 'whoops') {
         if (s > f.s0 && s < f.s1) {
           const env = smoothstep(f.s0, f.s0 + 10, s) * (1 - smoothstep(f.s1 - 10, f.s1, s));

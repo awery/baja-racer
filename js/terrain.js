@@ -16,23 +16,16 @@ const DF_CELL = 3;                         // distance-field cell (m)
 const DF_N = Math.ceil((2 * HALF) / DF_CELL) + 1;
 const DF_R = 120;                          // distance-field radius (m)
 
-// Mesas / buttes: [x, z, rx, rz, rotation (deg), height, upper tier (0..1)]
-const MESAS = [
-  [150, -30, 52, 78, 35, 36, 0.5], [128, -268, 44, 60, -20, 30, 0], [-140, 185, 70, 44, 15, 34, 0.6],
-  [-200, -170, 120, 78, -35, 62, 0.7], [470, -60, 70, 120, 10, 56, 0.4], [78, 196, 30, 36, 0, 20, 0],
-  [-545, 60, 100, 150, 20, 76, 0.6], [490, 400, 130, 90, -25, 48, 0.3], [-90, 540, 170, 80, 8, 64, 0.5],
-  [330, -600, 150, 85, 15, 70, 0.6], [-500, -530, 150, 120, 40, 86, 0.7], [575, -330, 80, 110, -15, 60, 0.2],
-  [-610, 420, 90, 130, -30, 70, 0.5], [215, 520, 60, 48, 50, 30, 0], [-338, 418, 34, 40, 0, 26, 0.8],
-  [20, -640, 110, 60, -10, 52, 0.4], [660, 130, 70, 100, 25, 66, 0.5], [-660, -190, 80, 120, 5, 64, 0.3],
-  [36, 20, 16, 20, 0, 15, 0], [410, 250, 26, 22, 30, 17, 0], [-455, -330, 30, 40, 60, 24, 0.7],
-];
-for (const m of MESAS) { const a = (m[4] * Math.PI) / 180; m[7] = Math.cos(a); m[8] = Math.sin(a); m[9] = Math.max(m[2], m[3]) * 1.75 + 10; }
-
-// Dry lake bed the track crosses: [x, z, rx, rz]
-const PLAYA = [-70, -352, 255, 92];
-
 export class Terrain {
-  constructor(track, seed = 20261127) {
+  constructor(track) {
+    const P = (this.p = track.def.terrain);
+    const seed = P.seed;
+    // per-mesa rotation and bounding radius, precomputed
+    this.mesas = P.mesas.map((m) => {
+      const a = (m[4] * Math.PI) / 180;
+      return [m[0], m[1], m[2], m[3], m[4], m[5], m[6], Math.cos(a), Math.sin(a), Math.max(m[2], m[3]) * 1.75 + 10];
+    });
+    this.playa = P.playa;
     this.track = track;
     this.nA = new Noise2D(seed);
     this.nB = new Noise2D(seed + 101);
@@ -46,8 +39,9 @@ export class Terrain {
   // ---- large-scale analytic shape (no track influence) -----------------------------
   _hills(x, z) {
     const bad = smoothstep(0.05, 0.5, this.nC.get(x / 520 + 1.3, z / 520 + 8.1));
-    return 24 * this.nA.fbm(x / 360, z / 360, 4) + 4.5 * this.nB.fbm(x / 95, z / 95, 3)
-      + bad * 9 * this.nB.ridged(x / 170 - 4.4, z / 170 + 2.2, 3);
+    const P = this.p;
+    return P.hillAmp * this.nA.fbm(x / P.hillScale, z / P.hillScale, 4) + P.midAmp * this.nB.fbm(x / P.midScale, z / P.midScale, 3)
+      + bad * P.badlands * this.nB.ridged(x / 170 - 4.4, z / 170 + 2.2, 3);
   }
 
   _rim(x, z) {
@@ -63,6 +57,7 @@ export class Terrain {
   // Height of mesas / buttes at a point (0 when away from all of them)
   _mesas(x, z) {
     let h = 0, warp = 0, fine = 0, has = false;
+    const MESAS = this.mesas;
     for (let i = 0; i < MESAS.length; i++) {
       const m = MESAS[i];
       const dx = x - m[0], dz = z - m[1];
@@ -87,6 +82,8 @@ export class Terrain {
   }
 
   _playaMask(x, z) {
+    const PLAYA = this.playa;
+    if (!PLAYA) return 0;
     const dx = (x - PLAYA[0]) / PLAYA[2], dz = (z - PLAYA[1]) / PLAYA[3];
     const w = 0.16 * this.nB.fbm(x / 85 - 3.3, z / 85 + 7.7, 3);
     const d = Math.sqrt(dx * dx + dz * dz) + w;
@@ -137,11 +134,14 @@ export class Terrain {
     const cstep = COARSE * CELL;
     const coarse = new Float32Array(CN * CN);
     // playa level: average hills height over the lake bed
-    let pl = 0, pc = 0;
-    for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) {
-      pl += this._hills(PLAYA[0] + a * PLAYA[2] * 0.6, PLAYA[1] + b * PLAYA[3] * 0.6); pc++;
+    const PLAYA = this.playa, P = this.p;
+    if (PLAYA) {
+      let pl = 0, pc = 0;
+      for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) {
+        pl += this._hills(PLAYA[0] + a * PLAYA[2] * 0.6, PLAYA[1] + b * PLAYA[3] * 0.6); pc++;
+      }
+      this.playaLevel = pl / pc - 1.5;
     }
-    this.playaLevel = pl / pc - 1.5;
     const cPlaya = new Float32Array(CN * CN), cDune = new Float32Array(CN * CN);
     for (let j = 0; j < CN; j++) {
       const z = -HALF + (j - 1) * cstep;
@@ -198,8 +198,8 @@ export class Terrain {
         }
       };
       const t1 = new Float32Array(cnt);
-      pass(rawY, t1, 22);
-      pass(t1, profile, 22);
+      pass(rawY, t1, P.profileWindow);
+      pass(t1, profile, P.profileWindow);
     }
     this._profile = profile;
 
@@ -262,7 +262,7 @@ export class Terrain {
           // banking: inside of the turn is lower
           const bank = clamp(curv * 6.5, -0.11, 0.11) * clamp(side, -halfW - 3, halfW + 3);
           // surface roughness of the racing line + shallow ruts
-          const rough = 0.05 * nC.get(x / 3.1 + 70, z / 3.1) + 0.02 * nA.get(x / 1.3, z / 1.3 + 30);
+          const rough = P.trackRough * (0.05 * nC.get(x / 3.1 + 70, z / 3.1) + 0.02 * nA.get(x / 1.3, z / 1.3 + 30));
           const rut = -0.035 * Math.exp(-((d - 1.05) * (d - 1.05)) / 0.18);
           // pushed-out berm at the edges
           const berm = 0.26 * Math.exp(-((d - halfW - 1.6) * (d - halfW - 1.6)) / 2.6) * (0.6 + 0.5 * nB.get(x / 9, z / 9));

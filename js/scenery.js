@@ -179,13 +179,13 @@ function grassTexture() {
   ctx.lineCap = 'round';
   for (let i = 0; i < 70; i++) {
     const x = 64 + (rnd() - 0.5) * 34, a = -Math.PI / 2 + (rnd() - 0.5) * 1.5, len = 50 + rnd() * 70;
-    ctx.strokeStyle = `hsl(${40 + rnd() * 14}, ${32 + rnd() * 25}%, ${30 + rnd() * 24}%)`;
+    ctx.strokeStyle = `hsl(${38 + rnd() * 12}, ${22 + rnd() * 18}%, ${27 + rnd() * 18}%)`;
     ctx.lineWidth = 1.2 + rnd() * 1.6;
     ctx.beginPath(); ctx.moveTo(x, 127);
     ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.5, 127 + Math.sin(a) * len * 0.6, x + Math.cos(a) * len + (rnd() - 0.5) * 16, 127 + Math.sin(a) * len);
     ctx.stroke();
   }
-  return splitAlpha(c, 'hsl(46, 40%, 42%)');
+  return splitAlpha(c, 'hsl(42, 28%, 34%)');
 }
 
 // crossed upright quads, base at y = 0, normals pointing up so the lighting stays soft
@@ -393,7 +393,7 @@ export function createScenery(terrain, track, tex, checkpoints) {
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.25) continue;
     if (rnd() > 0.3 + 0.7 * smoothstep(0.35, 0.7, dens.fbm(x / 40 + 3, z / 40 + 9, 2) * 0.5 + 0.5)) continue;
-    const sc = 0.6 + rnd() * 1.1;
+    const sc = 0.5 + rnd() * 0.85;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
     const l = 0.8 + rnd() * 0.3;
     grass.add(x, terrain.heightAt(x, z) - 0.03, z, q, sc, sc * (0.7 + rnd() * 0.6), sc, new THREE.Color(l, l * 0.97, l * 0.85).getHex());

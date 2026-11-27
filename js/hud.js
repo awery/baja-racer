@@ -14,12 +14,14 @@ const CONTROLS_HTML = `
     <div><kbd>C</kbd><span>Camera</span></div>
     <div><kbd>P</kbd><span>Pause</span></div>
     <div><kbd>M</kbd><span>Mute</span></div>
+    <div><kbd>F</kbd><span>FPS graph</span></div>
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset</p>`;
 
 export class Hud {
-  constructor(root, track) {
-    this.root = root; this.track = track;
+  // tracks: [{ id, name, blurb, length, best }] for the menu's course picker
+  constructor(root, track, tracks = []) {
+    this.root = root; this.track = track; this.tracks = tracks;
     root.innerHTML = '';
 
     // --- loading
@@ -29,6 +31,7 @@ export class Hud {
     // --- in-race HUD
     const hud = (this.hud = el('div', 'hud hidden'));
     this.lapBox = el('div', 'panel tl', `
+      <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
       <div class="row big"><span class="lbl">LAP</span><span class="val" data-k="lap">1/${TOTAL_LAPS}</span></div>
       <div class="row time"><span class="val" data-k="time">0:00.00</span></div>
       <div class="row"><span class="lbl">LAST</span><span class="val" data-k="last">--:--.--</span></div>
@@ -51,7 +54,8 @@ export class Hud {
     this.menu = el('div', 'overlay menu hidden', `
       <div class="card">
         <div class="title">BAJA <em>DUST</em></div>
-        <div class="tag">Desert time trial &nbsp;·&nbsp; ${TOTAL_LAPS} laps &nbsp;·&nbsp; ${(track.length / 1000).toFixed(1)} km loop</div>
+        <div class="tag">Desert time trial &nbsp;·&nbsp; ${TOTAL_LAPS} laps</div>
+        <div class="tracks" data-k="tracks"></div>
         <button class="go" data-act="start">START RACE <small>Enter</small></button>
         <div class="records" data-k="records"></div>
         ${CONTROLS_HTML}
@@ -73,6 +77,7 @@ export class Hud {
       </div>`);
     root.append(this.menu, this.pause, this.finish);
     this.recordsEl = this.menu.querySelector('[data-k="records"]');
+    this.tracksEl = this.menu.querySelector('[data-k="tracks"]');
     this.resultsEl = this.finish.querySelector('[data-k="results"]');
     this.onAction = () => {};
     root.addEventListener('click', (e) => {
@@ -96,6 +101,12 @@ export class Hud {
   showHud(on) { this.hud.classList.toggle('hidden', !on); }
 
   setRecords(race) {
+    this.tracksEl.innerHTML = this.tracks.map((t) => {
+      const best = t.id === this.track.id ? race.bestLap : t.best;
+      return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
+        <b>${t.name}</b><span>${(t.length / 1000).toFixed(1)} km · ${t.blurb}</span>
+        <i>${best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
+    }).join('') + (this.tracks.length > 1 ? '<div class="trkhint"><kbd>T</kbd> switch track</div>' : '');
     this.recordsEl.innerHTML = race.bestLap != null
       ? `<span>Best lap <b>${formatTime(race.bestLap)}</b></span>${race.bestRace != null ? `<span>Best race <b>${formatTime(race.bestRace)}</b></span>` : ''}<a data-act="clear">clear</a>`
       : '<span>No lap set yet — your best lap will race you as a ghost.</span>';

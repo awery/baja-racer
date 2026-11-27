@@ -10,13 +10,15 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 
 /* ---------- in-race HUD ---------- */
 .hud { position: absolute; inset: 0; font-variant-numeric: tabular-nums; }
-.hud > *, .card { zoom: var(--ui-scale, 1); }
+.hud > *, .card, .perf { zoom: var(--ui-scale, 1); }
 .panel { position: absolute; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px; padding: 10px 14px; }
 .panel.tl { top: 18px; left: 18px; min-width: 190px; border-left: 4px solid var(--accent); }
 .panel.tl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; font-size: 19px; line-height: 1.35; }
 .panel.tl .lbl { opacity: 0.66; font-weight: 600; letter-spacing: 0.08em; font-size: 0.8em; }
 .panel.tl .val { font-weight: 700; }
 .panel.tl .row.big { font-size: 26px; }
+.panel.tl .row.trackname { font-size: 15px; color: var(--accent); margin-bottom: 2px; }
+.panel.tl .row.trackname .lbl { opacity: 1; }
 .panel.tl .row.time { font-size: 44px; font-weight: 800; font-style: italic; line-height: 1.05; margin: 2px 0 4px; justify-content: flex-start; }
 .panel.tr { top: 18px; right: 18px; padding: 6px; }
 .panel.tr canvas { display: block; width: 200px; height: 200px; }
@@ -43,6 +45,19 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
   text-shadow: 0 3px 0 rgba(0, 0, 0, 0.5); animation: blink 0.7s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0.25; } }
 
+/* ---------- performance meter ---------- */
+.perf { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: rgba(10, 11, 13, 0.72); border-radius: 6px; padding: 8px 10px 7px;
+  font-variant-numeric: tabular-nums; z-index: 5; }
+.perf-top { display: flex; align-items: baseline; gap: 6px; }
+.perf-top b { font-size: 30px; font-weight: 800; line-height: 1; min-width: 1.4em; text-align: right; }
+.perf-top b.good { color: #5fe38a; } .perf-top b.ok { color: #ffc247; } .perf-top b.bad { color: #ff5a45; }
+.perf-top span { font-size: 13px; font-weight: 700; opacity: 0.7; letter-spacing: 0.08em; }
+.perf-top i, .perf-sub { font: 11px ui-monospace, Menlo, Consolas, monospace; opacity: 0.8; font-style: normal; }
+.perf-top i { margin-left: auto; }
+/* the menu's title sits under the default spot, so park the meter top-right while it is open */
+.menu:not(.hidden) ~ .perf { left: auto; right: 18px; transform: none; }
+.perf canvas { display: block; width: 280px; height: 72px; margin: 5px 0 4px; background: rgba(255, 255, 255, 0.06); border-radius: 3px; }
+
 /* ---------- overlays ---------- */
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
 .overlay.loading { background: #0c0d0f; flex-direction: column; gap: 22px; }
@@ -55,7 +70,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 .loadmsg { font-size: 18px; opacity: 0.7; letter-spacing: 0.08em; text-transform: uppercase; }
 .card { margin-left: clamp(24px, 6vw, 96px); max-width: 560px; }
 .card.small { margin: 0; background: var(--panel); padding: 26px 34px 28px; border-radius: 8px; border-top: 5px solid var(--accent); min-width: 420px; }
-.card .tag { font-size: 22px; opacity: 0.85; margin: 10px 0 26px; letter-spacing: 0.03em; }
+.card .tag { font-size: 21px; opacity: 0.85; margin: 8px 0 16px; letter-spacing: 0.03em; }
+.menu .title { font-size: clamp(56px, 7vw, 96px); }
 .card .h { font-size: 56px; font-weight: 800; font-style: italic; line-height: 1; margin-bottom: 18px; }
 button { display: block; width: 100%; margin: 0 0 10px; padding: 12px 18px; font: inherit; font-size: 22px; font-weight: 700; font-style: italic; letter-spacing: 0.04em;
   color: var(--paper); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 5px; cursor: pointer; text-align: left; }
@@ -64,12 +80,20 @@ button.go { background: var(--accent); border-color: var(--accent); color: var(-
 button.go:hover { background: #ff9340; }
 button small { float: right; font-style: normal; font-weight: 600; font-size: 0.6em; opacity: 0.7; margin-top: 0.35em; }
 .menu button.go { max-width: 380px; }
-.records { font-size: 19px; margin: 14px 0 22px; display: flex; gap: 22px; flex-wrap: wrap; opacity: 0.92; }
+.tracks { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; align-items: stretch; }
+button.trk { width: 250px; margin: 0; padding: 10px 14px 11px; font-size: 16px; font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1.25;
+  background: rgba(14, 15, 18, 0.55); border: 2px solid rgba(255, 255, 255, 0.18); }
+button.trk b { display: block; font-size: 23px; font-style: italic; font-weight: 800; }
+button.trk span { display: block; opacity: 0.8; min-height: 2.5em; }
+button.trk i { display: block; font-style: normal; font-weight: 700; color: var(--accent); margin-top: 4px; }
+button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.16); cursor: default; }
+.trkhint { flex-basis: 100%; font-size: 14px; opacity: 0.65; }
+.records { font-size: 18px; margin: 10px 0 14px; display: flex; gap: 22px; flex-wrap: wrap; opacity: 0.92; }
 .records b { color: var(--accent); margin-left: 4px; }
 .records a { opacity: 0.55; text-decoration: underline; cursor: pointer; }
-.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 22px; font-size: 17px; margin-top: 18px; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 22px; font-size: 16px; margin-top: 14px; }
 .keys span { opacity: 0.85; margin-left: 4px; }
-.pad { font-size: 15px; opacity: 0.6; margin: 14px 0 0; }
+.pad { font-size: 14px; opacity: 0.6; margin: 10px 0 0; }
 .results .r { display: flex; justify-content: space-between; font-size: 24px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-variant-numeric: tabular-nums; }
 .results .r.best b { color: var(--accent); }
 .results .r.total { font-size: 30px; font-style: italic; border-bottom: 0; margin-top: 4px; }

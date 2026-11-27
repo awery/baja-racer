@@ -1,6 +1,6 @@
 // Baja Dust — boot + game loop.
 import * as THREE from 'three';
-import { Track } from './track.js';
+import { Track, TRACKS, trackById } from './track.js';
 import { Terrain, HALF } from './terrain.js';
 import { Vehicle } from './vehicle.js';
 import { Autopilot } from './autopilot.js';
@@ -13,8 +13,9 @@ import { TyreTracks } from './tyreTracks.js';
 import { ChaseCamera } from './chaseCamera.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
-import { Race, formatTime, TOTAL_LAPS } from './race.js';
+import { Race, formatTime, TOTAL_LAPS, bestLapFor } from './race.js';
 import { Hud } from './hud.js';
+import { PerfMeter } from './perfMeter.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (params.get('cam') || '').split(',').filter(Boolean).map(Number), ff: Number(params.get('ff') || 0), s: params.get('s'), freeze: params.has('freeze'), nohud: params.has('nohud') };
@@ -51,8 +52,18 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 16000);
 resize();
 addEventListener('resize', resize);
 
-const track = new Track();
-const hud = new Hud(document.getElementById('ui'), track);
+// which course: ?track=<id> wins, otherwise the one used last time
+const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const trackDef = trackById(params.get('track') || stored('bajadust.track') || TRACKS[0].id);
+const track = new Track(trackDef);
+const trackList = TRACKS.map((def) => ({
+  id: def.id, name: def.name, blurb: def.blurb,
+  length: def === trackDef ? track.length : new Track(def).length,
+  best: bestLapFor(def.id),
+}));
+const hud = new Hud(document.getElementById('ui'), track, trackList);
+const perf = new PerfMeter(document.getElementById('ui'));
+if (params.has('fps') || stored('bajadust.fps') === '1') perf.setVisible(true);
 hud.show('loading');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -97,7 +108,7 @@ const tyreTracks = new TyreTracks(scene, terrain);
 const chase = new ChaseCamera(camera, terrain);
 const input = new Input();
 const audio = new GameAudio();
-const autopilot = new Autopilot(track, { aLat: 8.5 });
+const autopilot = new Autopilot(track, trackDef.autopilot);
 
 // ---------------------------------------------------------------------------------------
 // game state
@@ -145,8 +156,19 @@ function resetToTrack() {
   hud.message('RESET', '', 0.9, 'small');
 }
 
+// Changing course reloads the page on the other track: the whole landscape is regenerated anyway.
+function selectTrack(id) {
+  if (id === track.id) return;
+  try { localStorage.setItem('bajadust.track', id); } catch { /* ignore */ }
+  hud.show('loading'); hud.setLoading(0, 'Loading ' + trackById(id).name);
+  const url = new URL(location.href);
+  url.searchParams.set('track', id);
+  location.assign(url);
+}
+
 hud.onAction = (act) => {
-  if (act === 'start' || act === 'restart') startRace();
+  if (act.startsWith('track:')) selectTrack(act.slice(6));
+  else if (act === 'start' || act === 'restart') startRace();
   else if (act === 'resume') { mode = 'race'; hud.show(null); }
   else if (act === 'menu') toMenu();
   else if (act === 'clear') { race.clearRecords(); hud.setRecords(race); }
@@ -154,8 +176,10 @@ hud.onAction = (act) => {
 
 function handleKeys() {
   if (input.hit('KeyM')) { audio.start(); audio.setMuted(!audio.muted); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
+  if (input.hit('KeyF')) perf.toggle();
   if (mode === 'menu') {
     if (input.hit('Enter', 'NumpadEnter')) startRace();
+    if (input.hit('KeyT')) selectTrack(TRACKS[(TRACKS.indexOf(trackDef) + 1) % TRACKS.length].id);
   } else if (mode === 'race') {
     if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
     if (input.hit('KeyR') && race.state === 'racing') resetToTrack();
@@ -297,6 +321,10 @@ function frame(now) {
   audio.update(vehicle, mode === 'race' || mode === 'finished');
   renderer.render(scene, camera);
   input.endFrame();
+  {
+    const ri = renderer.info.render;
+    perf.sample(rawDt * 1000, { pixelRatio, width: canvas.width, height: canvas.height, calls: ri.calls, triangles: ri.triangles });
+  }
 
   // dynamic resolution: keep the frame rate up on slower GPUs
   ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt; resHold -= rawDt;
@@ -323,6 +351,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { vehicle, track, terrain, camera, renderer, scene, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, vehicle, track, terrain, camera, renderer, scene, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

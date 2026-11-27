@@ -6,11 +6,16 @@ export const CHECKPOINTS = 6;
 const GHOST_HZ = 12;
 const STRIDE = 8;      // t, x, y, z, qx, qy, qz, qw
 
-function loadStore() {
-  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
+// the first track keeps the original key so records set before tracks were selectable survive
+const storeKey = (id) => (id === 'mesa' ? STORE_KEY : `${STORE_KEY}.${id}`);
+function loadStore(id) {
+  try { return JSON.parse(localStorage.getItem(storeKey(id))) || {}; } catch { return {}; }
 }
-function saveStore(o) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(o)); } catch { /* storage unavailable */ }
+function saveStore(id, o) {
+  try { localStorage.setItem(storeKey(id), JSON.stringify(o)); } catch { /* storage unavailable */ }
+}
+export function bestLapFor(id) {
+  return loadStore(id).bestLap ?? null;
 }
 function f32ToB64(a) {
   const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -29,7 +34,7 @@ export class Race {
     this.track = track;
     this.cpS = [];
     for (let i = 0; i < CHECKPOINTS; i++) this.cpS.push((i * track.length) / CHECKPOINTS);
-    const st = loadStore();
+    const st = loadStore(track.id);
     this.bestLap = st.bestLap ?? null;
     this.bestSplits = st.bestSplits ?? null;
     this.bestRace = st.bestRace ?? null;
@@ -136,12 +141,12 @@ export class Race {
   persist() {
     const o = { bestLap: this.bestLap, bestSplits: this.bestSplits, bestRace: this.bestRace };
     if (this.ghost) o.ghost = f32ToB64(this.ghost);
-    saveStore(o);
+    saveStore(this.track.id, o);
   }
 
   clearRecords() {
     this.bestLap = this.bestSplits = this.bestRace = this.ghost = null;
-    saveStore({});
+    saveStore(this.track.id, {});
   }
 
   // Ghost pose at lap time t -> writes into out {x,y,z,qx,qy,qz,qw}; returns false when there is none
