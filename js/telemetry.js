@@ -75,7 +75,7 @@ export class Telemetry {
     this.visible = false;
     this._last = {};
     this._air = null;            // jump in progress: { x, z, t, h }
-    this._marked = false;
+    this._marked = null;         // rest position the ride-height ticks were last drawn for
   }
 
   setVisible(on) { this.visible = on; this.box.classList.toggle('hidden', !on); }
@@ -108,10 +108,10 @@ export class Telemetry {
       }
     }
     if (!this.visible) return record;
-    if (!this._marked) {
-      // tick at ride height (where the suspension sits at rest)
-      v.wheels.forEach((w, i) => { this.marks[i].style.bottom = `${(((w.front ? v.spec.front : v.spec.rear).droop / w.travel) * 100).toFixed(0)}%`; });
-      this._marked = true;
+    if (this._marked !== v.wheels[0].rest) {
+      // tick at ride height (where the suspension sits at rest; the setup panel can move it)
+      v.wheels.forEach((w, i) => { this.marks[i].style.bottom = `${((w.rest / w.travel) * 100).toFixed(0)}%`; });
+      this._marked = v.wheels[0].rest;
     }
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i], f = Math.min(1, Math.max(0, w.compVis / w.travel));

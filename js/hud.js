@@ -21,6 +21,7 @@ const CONTROLS_HTML = `
     <div><kbd>F</kbd><span>FPS graph</span></div>
     <div><kbd>G</kbd><span>Suspension gauges</span></div>
     <div><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>
+    <div><kbd>V</kbd><span>Truck setup (Proving Ground)</span></div>
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights · right stick look around</p>`;
 
@@ -43,7 +44,7 @@ export class Hud {
     this.lapBox = el('div', 'panel tl', play ? `
       <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
       <div class="row big"><span class="val">FREE DRIVE</span></div>
-      <div class="row"><span class="lbl">NO CLOCK · GO ANYWHERE</span></div>` : `
+      <div class="row"><span class="lbl" data-k="freeNote">NO CLOCK · GO ANYWHERE</span></div>` : `
       <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
       <div class="row big"><span class="lbl">LAP</span><span class="val" data-k="lap">1/${TOTAL_LAPS}</span></div>
       <div class="row time"><span class="val" data-k="time">0:00.00</span></div>
@@ -58,7 +59,7 @@ export class Hud {
     this.msg = el('div', 'msg', '<div class="main"></div><div class="sub"></div>');
     this.warn = el('div', 'warn hidden', 'WRONG WAY');
     this.hint = el('div', 'hint', play
-      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
+      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>V</kbd> setup &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
       : '<kbd>R</kbd> reset &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>P</kbd> pause');
     hud.append(this.lapBox, this.speedBox, this.mapBox, this.msg, this.warn, this.hint);
     root.append(hud);
@@ -122,7 +123,7 @@ export class Hud {
         <b>${t.name}</b><span>${t.playground ? '' : (t.length / 1000).toFixed(1) + ' km · '}${t.blurb}</span>
         <i>${t.playground ? 'Free drive, no clock' : best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
     }).join('') + `<div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
-    if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing.</span>'; return; }
+    if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
     this.recordsEl.innerHTML = race.bestLap != null
       ? `<span>Best lap <b>${formatTime(race.bestLap)}</b></span>${race.bestRace != null ? `<span>Best race <b>${formatTime(race.bestRace)}</b></span>` : ''}<a data-act="clear">clear</a>`
       : '<span>No lap set yet — your best lap will race you as a ghost.</span>';
@@ -133,6 +134,9 @@ export class Hud {
     this.resultsEl.innerHTML = `${rows}<div class="r total"><span>Total</span><b>${formatTime(ev.total)}</b></div>
       <div class="note">${race.newBest ? 'New best lap! ' : ''}${ev.recordRace ? 'New race record.' : `Race record ${formatTime(race.bestRace)}`}</div>`;
   }
+
+  // free drive: say so when the truck is not the stock one (easy to forget with the panel closed)
+  setCustomSetup(custom) { if (this.k.freeNote) this._set('freeNote', custom ? 'CUSTOM SETUP · V TO CHANGE' : 'NO CLOCK · GO ANYWHERE'); }
 
   // labels: { KeyW: 'Z', ... } - what is printed on the keys that the game reads by position
   setKeyLabels(labels) {

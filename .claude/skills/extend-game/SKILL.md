@@ -40,6 +40,7 @@ change. This skill is the part the README does not say: where things plug in and
 | Ground type (like sand, mud, water) | `surface` on the stamp type; a channel of `terrain.surf` (alpha is free); per-wheel values in `Terrain.surfaceAt` and `vehicle.js` (grip in `mu`, drag in `plough`, sinkage in `comp`); look in the `SURFACES` block of `terrainMesh.js`; spray in `Dust.emitSoft`; sound in `audio.js`; tracks in `tyreTracks.js` |
 | Time of day | an entry in `LIGHTING` (`js/presets.js`): light direction and colour, ambient, fog (also the sky's horizon colour), `sky` (zenith, glow, disk, clouds, stars), grade, dust colours; for night also `night: true`, `headlights.levels`, `floodlight`, `trackMarks`. Switching reloads the page. |
 | Truck part | `buildBody` / `createTruck` in `js/truckModel.js`. Body frame: +x left, +y up, +z forward, origin at the centre of gravity. New materials go in `createMaterials` (they all pass through `addSunVisibility`). Moving parts update in `update(vehicle, dt)`. The ghost truck shares the materials but skips sprites. |
+| Setup parameter | a field in `STOCK_SETUP` and `Vehicle.applySetup` (`js/vehicle.js`), used as a multiplier that is exactly 1 (or adds exactly 0) at stock, so race laps do not move; then a row in `PARAMS` in `js/setupPanel.js`. The panel exists on free-drive courses only. |
 | Control | `js/input.js` (driving keys by position, one-letter commands by label; gamepad edges map to key names), `handleKeys` in `js/main.js`, the key list in `js/hud.js` (`data-code` on position keys), the README table |
 | On-screen message | `hud.message(main, sub, seconds, 'small' | 'small good' | 'small bad')` |
 | Scenery prop | the prop-pipeline skill, then `js/props.js` and `js/scenery.js` |
@@ -49,7 +50,7 @@ The wind has one direction everywhere, towards (+0.93, +0.37) in x, z: the dust 
 assume it. Change them together.
 
 Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>`,
-`bajadust.jump.<course>`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
+`bajadust.jump.<course>`, `bajadust.setup`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
 
 ## Shader hooks (three.js r187)
 

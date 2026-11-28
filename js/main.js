@@ -21,6 +21,7 @@ import { Hud } from './hud.js';
 import { PerfMeter } from './perfMeter.js';
 import { Telemetry } from './telemetry.js';
 import { createWater } from './water.js';
+import { SetupPanel } from './setupPanel.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (params.get('cam') || '').split(',').filter(Boolean).map(Number), ff: Number(params.get('ff') || 0), s: params.get('s'), freeze: params.has('freeze'), nohud: params.has('nohud') };
@@ -109,6 +110,9 @@ hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
 vehicle.colliders = scenery.colliders;
+// setup panel: free drive only, so times on the race courses are always set with the stock truck
+const setupPanel = PLAY ? new SetupPanel(document.getElementById('ui'), (s) => { vehicle.applySetup(s); hud.setCustomSetup(!setupPanel.isStock); }) : null;
+if (setupPanel) { vehicle.applySetup(setupPanel.values); hud.setCustomSetup(!setupPanel.isStock); }
 const truck = createTruck({ night: lightDef.night });
 // headlights: 0 off, 1 low, 2 high, 3 full (with the roof bar). H steps through them.
 const HEADLIGHT_NAMES = ['OFF', 'LOW', 'HIGH', 'FULL'];
@@ -212,6 +216,7 @@ function toMenu() {
   placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : 40);
   hud.setRecords(race);
   setSlowMotion(false); telemetry.setVisible(false);
+  if (setupPanel) setupPanel.setVisible(false);
   hud.show('menu'); hud.showHud(false);
   ghostTruck.group.visible = false;
   chase.mode = 0;
@@ -303,6 +308,10 @@ function handleKeys() {
     if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
     if (input.hit('KeyR') && (race.state === 'racing' || PLAY)) resetToTrack();
     if (input.hit('KeyG')) telemetry.toggle();
+    if (input.hit('KeyV')) {
+      if (setupPanel) setupPanel.toggle();
+      else hud.message('TRUCK SETUP', 'on the Proving Ground only', 1.6, 'small');
+    }
     if (PLAY && input.hit('KeyX')) { setSlowMotion(timeScale === 1); hud.message(timeScale === 1 ? 'NORMAL SPEED' : 'SLOW MOTION', '', 0.9, 'small'); }
     if (input.hit('KeyC')) { chase.nextMode(); hud.message(chase.modeName.toUpperCase(), '', 0.8, 'small'); }
   } else if (mode === 'paused') {
@@ -494,6 +503,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, audio, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, setupPanel, audio, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

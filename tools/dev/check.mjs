@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb, dunes
+//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb, dunes, setup
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
@@ -12,6 +12,8 @@
 //   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
 //              from rest in each on full throttle
 //   climb      a line threading the rock climb's boulders reaches the top at 5 and 8 m/s
+//   setup      with every setup slider at either end the truck rests at the height asked for, does
+//              not creep, and the simulation stays finite over the whoops (it may roll over)
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
 // If you change the physics or a course on purpose, update the reference values below in the
@@ -19,7 +21,7 @@
 import { createHash } from 'crypto';
 import { Track, trackById } from '../../js/track.js';
 import { Terrain } from '../../js/terrain.js';
-import { Vehicle, ColliderGrid } from '../../js/vehicle.js';
+import { Vehicle, ColliderGrid, STOCK_SETUP } from '../../js/vehicle.js';
 import { Autopilot } from '../../js/autopilot.js';
 import { Race } from '../../js/race.js';
 import { stampBounds } from '../../js/stamps.js';
@@ -151,6 +153,27 @@ if (on('dunes')) {
   for (let i = 0; i < 240; i++) v.step(DT, { throttle: 0, brake: 0, steer: 0, handbrake: false });
   const x0 = v.pos.x; for (let i = 0; i < 6 * 240; i++) v.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false });
   report(v.pos.x - x0 > 15, `from rest in a trough, with the wind: ${(v.pos.x - x0).toFixed(0)} m in 6 s (expect > 15)`);
+}
+
+if (on('setup')) {
+  console.log('setup');
+  const { terrain } = await proving();
+  const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  const cases = {
+    'softest, highest': { springs: 0.5, damping: 0.4, rideHeight: 0.12, antiRoll: 0, power: 1.5, frontDrive: 0, grip: 1.3 },
+    'stiffest, lowest': { springs: 2, damping: 2, rideHeight: -0.1, antiRoll: 2.5, power: 1.5, frontDrive: 1, grip: 0.7 },
+    'soft and low': { ...STOCK_SETUP, springs: 0.5, rideHeight: -0.1 },
+    'stiff and high': { ...STOCK_SETUP, springs: 2, rideHeight: 0.12, damping: 0.4 },
+  };
+  for (const [name, setup] of Object.entries(cases)) {
+    const v = new Vehicle(terrain); v.applySetup(setup); v.reset(0, 52, Math.PI / 2, 0);
+    for (let i = 0; i < 4 * 240; i++) v.step(DT, none);
+    const h = v.pos.y - terrain.heightAt(v.pos.x, v.pos.z), want = v.spec.cgHeight + setup.rideHeight, creep = Math.hypot(v.vel.x, v.vel.y, v.vel.z);
+    const w = new Vehicle(terrain); w.applySetup(setup); w.reset(-185, 100, Math.PI / 2, 20);
+    let finite = true, n = 0;
+    while (w.pos.x < -50 && n++ < 12 * 240 && w.upY > 0.2) { w.step(DT, { throttle: w.speed < 20 ? 1 : 0, brake: 0, steer: along(w, 100), handbrake: false }); if (!isFinite(w.pos.x + w.pos.y + w.pos.z + w.vel.x + w.angVel.x)) { finite = false; break; } }
+    report(Math.abs(h - want) < 0.02 && creep < 0.05 && finite, `${name.padEnd(17)} rests ${h.toFixed(3)} m up (expect ${want.toFixed(2)}), creep ${creep.toFixed(3)} m/s, whoops: ${!finite ? 'NOT FINITE' : w.upY > 0.2 ? 'through' : 'rolled over'}`);
+  }
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');

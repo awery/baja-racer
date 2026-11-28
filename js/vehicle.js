@@ -25,6 +25,10 @@ export const SPEC = {
   redline: 7200, idle: 1300,
 };
 
+// What the setup panel can change, as multipliers of SPEC (rideHeight in metres, frontDrive as
+// the share of drive sent to the front axle). At these stock values applySetup() changes nothing.
+export const STOCK_SETUP = { springs: 1, damping: 1, rideHeight: 0, antiRoll: 1, power: 1, frontDrive: SPEC.frontDrive, grip: 1 };
+
 // Points on the body that can touch the ground (body frame)
 const BODY_POINTS = [
   [0.82, -0.2, 2.62], [-0.82, -0.2, 2.62], [0.86, -0.38, 1.9], [-0.86, -0.38, 1.9],
@@ -79,6 +83,7 @@ export class Vehicle {
       w.tMax = tStatic + cfg.droop;
       w.comp = w.compVis = cfg.droop;
     }
+    this.applySetup(STOCK_SETUP);
     this.colliders = null;        // optional spatial hash of solid scenery
     this.steer = 0;               // current steering angle (rad, + = left)
     this.gear = 1;
@@ -98,8 +103,23 @@ export class Vehicle {
     this._updateBasis();
   }
 
+  // Change the truck's setup; takes effect at once, also while driving. Springs, damping and
+  // anti-roll scale the stock rates; ride height moves the point of the travel the truck rests
+  // at (the travel itself and the fully extended length stay the same).
+  applySetup(s) {
+    const u = (this.setup = { ...STOCK_SETUP, ...s });
+    for (const w of this.wheels) {
+      const cfg = w.front ? SPEC.front : SPEC.rear;
+      w.k = cfg.k * u.springs;
+      w.cBump = cfg.cBump * u.damping; w.cReb = cfg.cReb * u.damping;
+      w.rest = cfg.droop - u.rideHeight;             // suspension compression at rest
+      w.f0 = w.staticLoad - w.k * w.rest;
+    }
+    this.arbK = u.antiRoll; this.powerK = u.power; this.gripK = u.grip; this.frontDrive = u.frontDrive;
+  }
+
   reset(x, z, heading, speed = 0) {
-    const y = this.terrain.heightAt(x, z) + SPEC.cgHeight + 0.06;
+    const y = this.terrain.heightAt(x, z) + SPEC.cgHeight + 0.06 + this.setup.rideHeight;
     this.pos.x = x; this.pos.y = y; this.pos.z = z;
     // align with the ground slope
     const n = this.terrain.normalAt(x, z, this._n);
@@ -116,7 +136,7 @@ export class Vehicle {
     this.steer = 0; this.gear = 1; this.rpm = SPEC.idle; this.shiftTimer = 0;
     this.airTime = 0; this.impact = 0; this.hit = 0; this.upsideDownTime = 0;
     for (const w of this.wheels) {
-      w.comp = w.compVis = (w.front ? SPEC.front : SPEC.rear).droop;
+      w.comp = w.compVis = w.rest;
       w.omega = speed / SPEC.wheelRadius; w.contact = true; w.steer = 0;
     }
     this._updateBasis();
@@ -168,7 +188,7 @@ export class Vehicle {
     if (this.gear >= 1) {
       brakeIn = brk;
       const tq = 0.84 + 0.16 * Math.sin(Math.PI * clamp((this.rpm - 2200) / 5200, 0, 1));
-      drive = thr * Math.min(S.maxDrive, S.power / Math.max(Math.abs(vf), 1)) * tq;
+      drive = thr * Math.min(S.maxDrive * this.powerK, (S.power * this.powerK) / Math.max(Math.abs(vf), 1)) * tq;
       if (this.shiftTimer > 0) drive *= 0.3;
     } else {
       brakeIn = thr;
@@ -280,7 +300,7 @@ export class Vehicle {
       let fs = w.f0 + w.k * w.comp + (xdot > 0 ? w.cBump : w.cReb) * xdot;
       // anti-roll bar
       const other = wheels[i ^ 1];
-      fs += cfg.arb * (clamp(w.comp, 0, w.travel) - clamp(other.comp, 0, other.travel));
+      fs += cfg.arb * this.arbK * (clamp(w.comp, 0, w.travel) - clamp(other.comp, 0, other.travel));
       // progressive bump stop
       const e = w.comp - 0.78 * w.travel;
       if (e > 0) fs += 90000 * e + 500000 * e * e + (xdot > 0 ? 6500 * xdot : 0);
@@ -309,7 +329,7 @@ export class Vehicle {
       const vlong = vpx * fwx + vpy * fwy + vpz * fwz;
       const vlat = vpx * sx + vpy * sy + vpz * sz;
 
-      let mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off);
+      let mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off) * this.gripK;
       // soft ground: less grip, and it has to be ploughed through (applied below, outside the tyre's grip limit)
       let plough = 0;
       if (w.sand > 0 || w.mud > 0 || w.water > 0) {
@@ -342,7 +362,7 @@ export class Vehicle {
         if (w.driven && drive !== 0) {
           const latUse = Math.min(1, Math.abs(fy) / Math.max(1, maxF));
           const avail = maxF * Math.max(w.front ? 0.2 : 0.3, Math.sqrt(1 - latUse * latUse));
-          const want = drive * 0.5 * (w.front ? S.frontDrive : 1 - S.frontDrive);
+          const want = drive * 0.5 * (w.front ? this.frontDrive : 1 - this.frontDrive);
           if (Math.abs(want) > avail) { w.spinning = true; fx += Math.sign(want) * avail; }
           else fx += want;
         }

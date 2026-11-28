@@ -51,6 +51,7 @@ network access, accounts or external services are needed.
 | FPS counter + plot| `F`                 |              |
 | Suspension gauges | `G`                 |              |
 | Slow motion (Proving Ground) | `X`      |              |
+| Truck setup (Proving Ground) | `V`      |              |
 | Switch track (menu)| `T`                |              |
 | Time of day (menu) | `L`                |              |
 
@@ -103,6 +104,15 @@ work, `R` puts the truck back on its wheels where it stands, and the look keys w
 The obstacles are entries in the course's `terrain.stamps` list in `js/track.js`; the shapes are
 in `js/stamps.js`.
 
+### Truck setup
+
+`V` opens a panel of sliders that change the truck as you drive: spring stiffness, dampers, ride
+height, anti-roll bars, engine power, the share of drive sent to the front wheels, and tyre grip,
+plus a few presets (Stock, Soft, Stiff, Crawler, Rear-drive). Hover a slider for what it does.
+The setup is kept between sessions and applies on the Proving Ground only: races always use the
+stock truck, so lap times and ghosts stay comparable. Extreme settings can roll the truck over;
+that is the point of trying them here.
+
 ### Sand, mud and water
 
 Three kinds of soft ground, each felt through the wheels and shown in its own way:
@@ -148,6 +158,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain (including sand, mud and water) |
 | `js/water.js`         | Water surface: sky reflection, depth, rings from the wheels |
 | `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
+| `js/setupPanel.js`    | Truck setup sliders and presets (Proving Ground) |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
 | `js/audio.js`, `js/engineWorklet.js` | Synthesised sound; the engine is a per-sample V8 exhaust model (firing order, two banks, pipe resonances) |
 | `js/chaseCamera.js`, `js/input.js`, `js/hud.js`, `js/main.js` | Camera, input, HUD/menus, game loop |
