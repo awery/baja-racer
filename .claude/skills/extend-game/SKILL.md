@@ -43,6 +43,10 @@ change. This skill is the part the README does not say: where things plug in and
 | On-screen message | `hud.message(main, sub, seconds, 'small' | 'small good' | 'small bad')` |
 | Scenery prop | the prop-pipeline skill, then `js/props.js` and `js/scenery.js` |
 
+The wind has one direction everywhere, towards (+0.93, +0.37) in x, z: the dust drift in
+`particles.js`, `WIND` in `scenery.js` (windsocks) and the dunes' slip faces (which face +x) all
+assume it. Change them together.
+
 Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>`,
 `bajadust.jump.<course>`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
 

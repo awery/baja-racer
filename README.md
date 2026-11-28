@@ -132,7 +132,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/race.js`          | Laps, checkpoints, splits, records, ghost recording |
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
 | `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
-| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock |
+| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |

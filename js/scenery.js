@@ -709,6 +709,52 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     });
   }
 
+  // windsock: a striped sleeve on a pole, streaming with the wind that also carries the dust
+  // (WIND, the same direction as the drift in particles.js and as the dunes' wind). The sleeve is
+  // animated in its vertex shader: it fills and sags with slow gusts and a wave runs down it.
+  const WIND = new THREE.Vector2(0.5, 0.2).normalize(), windTime = { value: 0 };
+  let sockParts = null;
+  const windsock = (x, z) => {
+    if (!sockParts) {
+      const LEN = 2.3, c = document.createElement('canvas');
+      c.width = 8; c.height = 160;
+      const cx = c.getContext('2d');
+      for (let i = 0; i < 5; i++) { cx.fillStyle = i % 2 ? '#f4f2ec' : '#ff5a14'; cx.fillRect(0, 160 - (i + 1) * 32, 8, 32); }     // orange at the mouth
+      const stripes = new THREE.CanvasTexture(c); stripes.colorSpace = THREE.SRGBColorSpace;
+      // sleeve along +x, mouth (wide end) at the origin
+      const sleeve = new THREE.CylinderGeometry(0.13, 0.3, LEN, 14, 12, true).rotateZ(-Math.PI / 2).translate(LEN / 2, 0, 0);
+      const base = new THREE.MeshLambertMaterial({ map: stripes, side: THREE.DoubleSide, ...lit(0.25, stripes) });
+      base.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = windTime;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+          .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+            {
+              float t = clamp(position.x / ${LEN.toFixed(1)}, 0.0, 1.0);
+              float full = 0.78 + 0.22 * sin(uWindTime * 0.6) * sin(uWindTime * 0.23 + 1.0);     // gusts
+              transformed.y += -(1.0 - full) * 1.9 * t * t - 0.12 * t * t + sin(t * 7.0 - uWindTime * 8.0) * 0.07 * t;
+              transformed.z += cos(t * 5.5 - uWindTime * 6.3) * 0.06 * t;
+            }`);
+      };
+      base.customProgramCacheKey = () => 'windsock';
+      sockParts = {
+        sleeve, sleeveMat: addSkyAmbient(base, { upNormal: true }),
+        pole: mergeGeometries([
+          new THREE.CylinderGeometry(0.04, 0.06, 6.3, 8).translate(0, 3.15, 0),
+          new THREE.TorusGeometry(0.3, 0.016, 6, 18).rotateY(Math.PI / 2).translate(0.06, 6.0, 0),      // hoop that holds the mouth open
+        ]),
+        poleMat: lambert({ color: 0xc9ccd0 }),
+      };
+    }
+    const y = terrain.heightAt(x, z) - 0.1, yaw = Math.atan2(-WIND.y, WIND.x);
+    const pole = new THREE.Mesh(sockParts.pole, sockParts.poleMat), sleeve = new THREE.Mesh(sockParts.sleeve, sockParts.sleeveMat);
+    pole.position.set(x, y, z); pole.rotation.y = yaw; pole.castShadow = true;
+    sleeve.position.set(x + WIND.x * 0.06, y + 6.0, z + WIND.y * 0.06); sleeve.rotation.y = yaw; sleeve.castShadow = true;
+    group.add(pole, sleeve);
+    colliders.add({ x, z, r: 0.14, top: y + 6.3 });
+    casters.push({ x, z, h: 6.3, w: 0.12, pole: true });
+  };
+
   // start / finish gantry
   {
     track.sample(0, smp);
@@ -856,13 +902,19 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       if (nightLamp) nightLamp(P.x, P.y + 2.35, P.z, 3.0, 0xffc880, 0.75);      // a lantern under each canopy
       colliders.add({ x: P.x, z: P.z, r: 2.2, top: P.y + 3 });
     }
+
+    // a windsock beside the start line (and by the start point of a free-drive course)
+    sidePoint(4, edge + 13.5, P);
+    windsock(P.x, P.z);
+    if (track.def.spawn) windsock(track.def.spawn[0] + 24, track.def.spawn[1] - 10);       // ahead and to the left of where free drive starts
   }
 
   if (sky) group.add(buildFakeShadows(casters, terrain, sky));
 
   // far tiles show the low-detail boulders
   const LOD_NEAR = 100;
-  const update = (camPos) => {
+  const update = (camPos, dt = 0) => {
+    windTime.value += dt;
     for (const t of lods) {
       const near = t.box.distanceToPoint(camPos) < LOD_NEAR;
       t.hi.visible = near; t.lo.visible = !near;

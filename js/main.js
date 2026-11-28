@@ -454,7 +454,7 @@ function frame(now) {
   } else { chase.lookTarget = input.state.look; chase.update(dt, vehicle); }
 
   terrainView.update(camera.position);
-  scenery.update(camera.position);
+  scenery.update(camera.position, mode === 'paused' ? 0 : dt * timeScale);
   // centre the shadow map a little ahead of the truck, in the direction the camera looks
   camera.getWorldDirection(camFocus);
   camFocus.y = 0; camFocus.normalize().multiplyScalar(lightDef.shadowRange * 0.55).add(truck.group.position);
