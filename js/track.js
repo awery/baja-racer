@@ -19,7 +19,8 @@ export const TRACK_HALF_WIDTH = 7.5;
 // A course with `playground: true` has no race: it is a free-drive area. Its extras:
 // spawn:    where free drive starts [x, z, heading in degrees (90 = towards +x)]
 // terrain.freeRoam - the lake bed counts as a driving surface everywhere (no off-track drag)
-// terrain.stamps   - test obstacles pressed into the lake bed (see stamps.js), all lanes along +x
+// terrain.stamps   - test obstacles pressed into the lake bed (see stamps.js), all lanes along +x;
+//                    `label` puts up a name board (at `sign: [x, z]` if given, else at the lane's entry)
 export const TRACKS = [
   {
     id: 'mesa',
@@ -108,8 +109,8 @@ export const TRACKS = [
     spawn: [-205, 30, 90],
     // a perimeter road round the lake (the autopilot laps it in the menu); the obstacles are inside
     points: [
-      [-60, 170], [60, 170], [190, 170], [239.5, 149.5], [260, 100], [260, 0], [260, -75],
-      [260, -150], [239.5, -199.5], [190, -220], [60, -220], [-60, -220], [-190, -220],
+      [-60, 170], [60, 170], [190, 170], [360, 170], [409.5, 149.5], [430, 100], [430, 0], [430, -75],
+      [430, -150], [409.5, -199.5], [360, -220], [190, -220], [60, -220], [-60, -220], [-190, -220],
       [-239.5, -199.5], [-260, -150], [-260, -75], [-260, 0], [-260, 100], [-239.5, 149.5], [-190, 170],
     ],
     features: [],
@@ -120,11 +121,11 @@ export const TRACKS = [
       profileWindow: 22, trackRough: 0.6,
       mesas: [
         [-470, -120, 70, 110, 10, 58, 0.5], [-430, 250, 90, 70, -20, 52, 0.4], [-120, 420, 130, 60, 5, 50, 0.5],
-        [250, 400, 100, 70, 20, 56, 0.3], [480, 120, 70, 120, -10, 62, 0.6], [450, -260, 90, 80, 30, 54, 0.4],
+        [250, 400, 100, 70, 20, 56, 0.3], [620, 110, 70, 120, -10, 62, 0.6], [600, -300, 90, 80, 30, 54, 0.4],
         [120, -430, 140, 60, -5, 58, 0.5], [-250, -420, 100, 70, 15, 50, 0.3], [640, -480, 110, 90, 0, 66, 0.4],
         [-640, 460, 100, 100, 25, 64, 0.5], [-650, -420, 90, 110, -15, 60, 0.3], [620, 500, 100, 90, 10, 60, 0.4],
       ],
-      playa: [0, -25, 370, 300],
+      playa: [85, -25, 470, 300],
       freeRoam: true,
       stamps: [
         { type: 'whoops', label: 'WHOOPS', x0: -170, x1: -62, z: 100, w: 12, h: 0.7, wl: 9 },
@@ -155,6 +156,8 @@ export const TRACKS = [
         { type: 'sandpit', label: 'SOFT SAND', x0: -198, x1: -98, z: -160, w: 14 },
         { type: 'mudbog', label: 'MUD BOG', x0: 82, x1: 138, z: -160, w: 13 },
         { type: 'ford', label: 'WATER SPLASH', x0: 152, x1: 214, z: -160, w: 13, ramp: 11, shallow: 0.35, deep: 0.8 },
+        // east end: a dune field, firmer than the sand pit (`soft`), the wind blowing towards +x
+        { type: 'dunes', label: 'DUNES', x0: 236, x1: 394, z: -25, w: 290, h: 7.5, wl: 40, soft: 0.65, seed: 11, sign: [229, 52] },
         { type: 'ring', label: 'SKID PAD', cx: 165, cz: 0, r: 38, t: 1.6 },
         { type: 'ring', cx: 165, cz: 0, r: 15, t: 1.6 },
       ],

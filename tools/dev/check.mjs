@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb
+//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb, dunes
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
@@ -12,6 +12,8 @@
 //   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
 //              from rest in each on full throttle
 //   climb      a line threading the rock climb's boulders reaches the top at 5 and 8 m/s
+//   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
+//              10 m/s, and pulls away from rest in a trough
 // If you change the physics or a course on purpose, update the reference values below in the
 // same commit and say so in its message.
 import { createHash } from 'crypto';
@@ -70,7 +72,7 @@ if (on('obstacles')) {
   console.log('obstacles');
   const { def, terrain } = await proving();
   for (const st of def.terrain.stamps) {
-    if (st.type === 'ring' || ['sandpit', 'mudbog', 'ford', 'rockclimb'].includes(st.type)) continue;
+    if (st.type === 'ring' || ['sandpit', 'mudbog', 'ford', 'rockclimb', 'dunes'].includes(st.type)) continue;
     const b = stampBounds(st), res = [];
     let bad = false;
     for (const target of [8, 16, 26, 36]) {
@@ -125,6 +127,30 @@ if (on('climb')) {
     if (wi < line.length && out !== 'flipped') out = 'stuck ' + (v.pos.x - st.x0).toFixed(0) + ' m up';
     report(out === 'up and over', `rock climb, threading the boulders at ${target} m/s: ${out} in ${t.toFixed(0)} s`);
   }
+}
+
+if (on('dunes')) {
+  console.log('dunes');
+  const { def, terrain } = await proving();
+  const st = def.terrain.stamps.find((s) => s.type === 'dunes');
+  const cross = (heading, target, z) => {
+    const dir = Math.sin(heading) > 0 ? 1 : -1, from = dir > 0 ? st.x0 - 10 : st.x1 + 8, to = dir > 0 ? st.x1 + 8 : st.x0 - 10;
+    const v = new Vehicle(terrain); v.reset(from, z, heading, target * 0.8);
+    let t = 0, out = 'through';
+    while ((dir > 0 ? v.pos.x < to : v.pos.x > to) && t < 60) {
+      let err = heading - Math.atan2(v.R[2], v.R[8]); while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
+      v.step(DT, { throttle: v.speed < target ? 1 : 0, brake: 0, steer: Math.max(-1, Math.min(1, err * 2.2 + dir * (v.pos.z - z) * 0.05)), handbrake: false }); t += DT;
+      if (v.upY < 0.2) { out = 'flipped'; break; }
+    }
+    if (t >= 60) out = 'stuck';
+    report(out === 'through', `dunes ${dir > 0 ? 'with' : 'against'} the wind at ${target} m/s (z = ${z}): ${out} in ${t.toFixed(0)} s`);
+  };
+  cross(Math.PI / 2, 10, -60); cross(Math.PI / 2, 18, -60); cross(Math.PI / 2, 10, 30); cross(-Math.PI / 2, 10, -60); cross(-Math.PI / 2, 10, 30);
+  let bx = 300, bh = 1e9; for (let x = 270; x < 360; x++) { const h = terrain.heightAt(x, -60); if (h < bh) { bh = h; bx = x; } }
+  const v = new Vehicle(terrain); v.reset(bx, -60, Math.PI / 2, 0);
+  for (let i = 0; i < 240; i++) v.step(DT, { throttle: 0, brake: 0, steer: 0, handbrake: false });
+  const x0 = v.pos.x; for (let i = 0; i < 6 * 240; i++) v.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+  report(v.pos.x - x0 > 15, `from rest in a trough, with the wind: ${(v.pos.x - x0).toFixed(0)} m in 6 s (expect > 15)`);
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');

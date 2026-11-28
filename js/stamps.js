@@ -35,6 +35,23 @@ function lumps(u, v, seed) {
   return h;
 }
 
+// smooth repeatable noise, 0..1, one feature per unit
+function vnoise(x, z, seed) {
+  const i = Math.floor(x), j = Math.floor(z);
+  let fx = x - i, fz = z - j;
+  fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  const a = cellRand(i, j, seed), b = cellRand(i + 1, j, seed), c = cellRand(i, j + 1, seed), d = cellRand(i + 1, j + 1, seed);
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+}
+// one dune across the wind: a long gentle windward slope, then the slip face, which is nearly
+// straight (sand lies at its angle of repose) with only its top and foot rounded
+function duneProfile(t) {
+  t -= Math.floor(t);
+  if (t < 0.68) return 0.5 - 0.5 * Math.cos((Math.PI * t) / 0.68);
+  const f = (t - 0.68) / 0.32;
+  return 1 - (0.62 * f + 0.38 * f * f * (3 - 2 * f));
+}
+
 const TYPES = {
   // rollers; with `stagger` the left and right halves are half a wavelength apart
   whoops: {
@@ -146,6 +163,27 @@ const TYPES = {
         const d = (u - c + v * 0.6) / 2.2;
         if (Math.abs(d) < 1) h -= rough * 0.45 * (0.5 + 0.5 * Math.cos(Math.PI * d));
       }
+      return h * out.w;
+    },
+  },
+  // dune field: rows of dunes across the wind (which blows towards +x), their crests wandering
+  // and their height varying from place to place, smaller dunes riding on them at an angle.
+  // Driving with the wind you climb the long slopes and drop off the slip faces; against it,
+  // each slip face is a 30-degree wall of soft sand.
+  dunes: {
+    surface: 'sand',
+    len: (st) => st.x1 - st.x0,
+    z0: (st) => st.z - st.w / 2 - 1, z1: (st) => st.z + st.w / 2 + 1,
+    at(st, x, z, out) {
+      const e = st.edge || 22;                       // the field fades into the flat over this distance
+      out.w = smoothstep(st.x0, st.x0 + e, x) * (1 - smoothstep(st.x1 - e, st.x1, x))
+        * smoothstep(st.z - st.w / 2, st.z - st.w / 2 + e, z) * (1 - smoothstep(st.z + st.w / 2 - e, st.z + st.w / 2, z));
+      if (out.w <= 0) return 0;
+      const s = st.seed || 0, L = st.wl;
+      const wander = 0.42 * Math.sin(z / 31 + 1.7 * vnoise(z / 60, 0.5, s)) + 0.5 * (vnoise(x / 70, z / 45, s + 1) - 0.5);
+      const amp = st.h * (0.35 + 0.65 * vnoise(x / 95 + 3.1, z / 70, s + 2));
+      let h = amp * duneProfile(x / L + wander);
+      h += 0.16 * amp * duneProfile((x * 0.82 + z * 0.57) / (L * 0.36) + 2.0 * vnoise(x / 40, z / 40, s + 3));
       return h * out.w;
     },
   },

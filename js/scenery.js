@@ -689,8 +689,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const BW = 3.6, BH = BW * (ROW / W), postGeo2 = new THREE.BoxGeometry(0.07, 2.1, 0.07);
     stamps.forEach((st, i) => {
       const b = stampBounds(st);
-      const x = st.type === 'ring' ? st.cx - st.r - 6 : b.x0 - 5;
-      const z = st.type === 'ring' ? st.cz : st.z - st.w / 2 - 4.5;
+      const x = st.sign ? st.sign[0] : st.type === 'ring' ? st.cx - st.r - 6 : b.x0 - 5;
+      const z = st.sign ? st.sign[1] : st.type === 'ring' ? st.cz : st.z - st.w / 2 - 4.5;
       const y = terrain.heightAt(x, z);
       const geo = new THREE.PlaneGeometry(BW, BH);
       const uv = geo.attributes.uv, v0 = 1 - (i + 1) / stamps.length, v1 = 1 - i / stamps.length;

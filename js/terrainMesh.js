@@ -116,11 +116,15 @@ const COLOR_FRAG = /* glsl */`
     {
       // soft sand, mud and water (terrain.surf): r = sand, g = mud, b = water depth
       vec4 sf = texture2D(uSurfTex, (p + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)});
-      float sandW = smoothstep(0.25, 0.75, sf.r + (nz3.r - 0.5) * 0.5);
+      float sandW = smoothstep(0.15, 0.5, sf.r + (nz3.r - 0.5) * 0.3);
       if (sandW > 0.003) {
-        // pale and fine: no stones, no ruts
-        col = mix(col, sandB * vec3(1.7, 1.56, 1.3) * (0.9 + 0.2 * nz1.a), sandW);
-        dN *= 1.0 - 0.8 * sandW;
+        // blown sand: one fine, even colour (no stones, no ruts) with wind ripples a hand's width
+        // apart, which fade out before they would shimmer in the distance
+        float ph = (p.x * 0.94 + p.y * 0.34) * 23.0 + nz3.r * 9.0 + nz1.g * 28.0;
+        float near = 1.0 - smoothstep(9.0, 32.0, dist);
+        vec3 dune = vec3(0.5, 0.355, 0.195) * (0.9 + 0.2 * nz1.a) * (0.95 + 0.1 * nz3.a) * (1.0 + 0.05 * sin(ph) * near);
+        col = mix(col, dune, sandW);
+        dN = mix(dN, vec2(0.94, 0.34) * cos(ph) * 0.07 * near, sandW);
       }
       float mudW = smoothstep(0.25, 0.7, sf.g + (nz3.g - 0.5) * 0.6);
       if (mudW > 0.003) {

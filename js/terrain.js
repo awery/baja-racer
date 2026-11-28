@@ -299,7 +299,7 @@ export class Terrain {
           const kind = stampSurface(st);
           if (kind === 'sand' || kind === 'mud') {
             const k = ((iz * SN / N) | 0) * SN + ((ix * SN / N) | 0), c = kind === 'sand' ? 0 : 1;
-            this.surf[k * 4 + c] = Math.max(this.surf[k * 4 + c], Math.round(255 * so.w));
+            this.surf[k * 4 + c] = Math.max(this.surf[k * 4 + c], Math.round(255 * so.w * (st.soft ?? 1)));
           }
           // built-up earth, not lake bed: it is drawn (and behaves) as graded dirt
           if (st.type !== 'ring') info[o * 4 + 3] = Math.min(info[o * 4 + 3], Math.round(255 * (1 - so.w)));

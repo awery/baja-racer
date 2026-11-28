@@ -194,6 +194,7 @@ export class Hud {
       ctx.fillStyle = 'rgba(255,122,26,0.55)'; ctx.strokeStyle = 'rgba(255,122,26,0.8)'; ctx.lineWidth = 1.5;
       if (st.type === 'ring') { const [x, y] = this._mapXY(st.cx, st.cz); ctx.beginPath(); ctx.arc(x, y, st.r * this._mapScale, 0, 7); ctx.stroke(); continue; }
       const b = stampBounds(st), hw = (st.w || 10) / 2;
+      if (hw > 30) ctx.fillStyle = 'rgba(255,122,26,0.22)';          // a whole field (the dunes): a lighter wash
       const [x0, y0] = this._mapXY(b.x0, st.z - hw), [x1, y1] = this._mapXY(b.x1, st.z + hw);
       ctx.fillRect(x0, y0, x1 - x0, Math.max(2, y1 - y0));
     }

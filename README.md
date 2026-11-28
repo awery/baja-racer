@@ -84,7 +84,7 @@ name board at its entry and an orange mark on the minimap:
 | 5 | Side slopes of 20° and 30° |
 | 6 | Hill climbs at 25%, 40% and 70%, with open ground beyond for a run-up from either end |
 | 7 | Soft sand pit; rock climb (a 12 m ridge that rises in benches, pitches up to about 45%, over a rock garden, two washouts and changing side slope, with boulders to thread between); mud bog; water splash (0.3 m, then 0.8 m deep) |
-| East end | Skid pad: two marked circles on open ground |
+| East | Skid pad: two marked circles on open ground. Beyond it, a dune field about 160 m by 290 m: dunes up to 7 m high in rows across the wind, with long windward slopes and slip faces of about 35° |
 
 The whole lake bed counts as a driving surface, so there is no off-track drag. The boulders on
 the rock climb are solid; the small stones and the lumps in its surface are there to drive over. The read-out at the
@@ -105,6 +105,9 @@ in `js/stamps.js`.
 
 Three kinds of soft ground, each felt through the wheels and shown in its own way:
 
+- **Dunes** are soft sand too, a little firmer than the pit. With the wind (west to east) you
+  climb the long slopes and drop off the slip faces; against it each slip face is a wall of sand
+  that wants a run-up, and stopping in a trough can leave you stuck.
 - **Soft sand**: the wheels sink a little and the sand has to be ploughed through, most of all at
   low speed (above about 100 km/h the truck skims). Lift off and it stops. More dust than anywhere.
 - **Mud**: half the grip, heavy drag, the truck sits down in it and the wheels spin; from a
