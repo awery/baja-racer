@@ -12,15 +12,29 @@
 //   dim    the wheel is off the ground
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
-// Tiny trucks for the attitude display: side view (nose to the right) and rear view. The group
-// with class "tilt" is rotated about the middle of the picture.
+// Tiny trucks for the attitude display, drawn to the real truck's proportions (about 9 units
+// per metre from the side, 11 from behind; the ground is y = 34): side view with the nose to the
+// right, rear view from behind. Both carry the spare tyres in the bed, which is what makes the
+// outline this truck's. The group with class "tilt" is rotated about the middle of the picture.
 const SIDE_VIEW = `<svg viewBox="0 0 64 40"><line class="level" x1="2" y1="22" x2="62" y2="22"/><g class="tilt">
-  <path d="M7,25 L7,17 L25,17 L30,9.5 L42,9.5 L46.5,17 L57,18.5 L58,25 Z"/><path class="glass" d="M31.5,11.5 L41,11.5 L44,17 L28.5,17 Z"/>
-  <circle cx="18" cy="27" r="6.2"/><circle cx="47" cy="27" r="6.2"/><circle class="hub" cx="18" cy="27" r="2.3"/><circle class="hub" cx="47" cy="27" r="2.3"/></g></svg>`;
+  <line class="bar" x1="27.4" y1="16.2" x2="26.8" y2="5.5"/>
+  <path d="M8.7,26.6 L8.7,21 L24,21.1 L26.5,16.1 L36.3,16.3 L40.9,21.3 L50,22.3 L55.3,24.4 L55.3,26.4 L52.4,27.4 A6,6 0 0 0 40.4,28.4 L23.9,28.4 A6,6 0 0 0 11.9,27.6 Z"/>
+  <path class="cut" d="M27.3,17.3 L35.7,17.4 L38.9,20.7 L27.3,20.7 Z"/>
+  <line class="bar" x1="26.5" y1="16.3" x2="9.3" y2="20.2"/>
+  <rect class="part" x="-4.45" y="-1.6" width="8.9" height="3.2" rx="1.5" transform="translate(16.9 18.4) rotate(-24)"/>
+  <rect class="part" x="-4.45" y="-1.6" width="8.9" height="3.2" rx="1.5" transform="translate(12.6 19.3) rotate(-21)"/>
+  <circle class="part" cx="17.9" cy="29.55" r="4.45"/><circle class="part" cx="46.4" cy="29.55" r="4.45"/>
+  <circle class="cut" cx="17.9" cy="29.55" r="1.9"/><circle class="cut" cx="46.4" cy="29.55" r="1.9"/></g></svg>`;
 const REAR_VIEW = `<svg viewBox="0 0 64 40"><line class="level" x1="2" y1="22" x2="62" y2="22"/><g class="tilt">
-  <rect x="13" y="19" width="8" height="14.5" rx="2.2"/><rect x="43" y="19" width="8" height="14.5" rx="2.2"/>
-  <path d="M19,25 L19,15 L24.5,15 L26.5,7.5 L37.5,7.5 L39.5,15 L45,15 L45,25 Z"/><path class="glass" d="M27.6,9.5 L36.4,9.5 L37.6,14 L26.4,14 Z"/>
-  <rect class="lamp" x="20.5" y="17" width="3" height="4.5"/><rect class="lamp" x="40.5" y="17" width="3" height="4.5"/></g></svg>`;
+  <line class="bar" x1="38.6" y1="12.2" x2="38.9" y2="3.5"/>
+  <line class="axle" x1="20.5" y1="29.5" x2="43.5" y2="29.5"/>
+  <rect class="part" x="18.6" y="23" width="4" height="11" rx="1.5"/><rect class="part" x="41.4" y="23" width="4" height="11" rx="1.5"/>
+  <path d="M22.2,18 L24.3,12.1 L39.7,12.1 L41.8,18 Z"/><path class="cut" d="M25.6,13.3 L38.4,13.3 L39.6,16.9 L24.4,16.9 Z"/>
+  <rect class="part" x="26" y="11.6" width="12" height="6.9" rx="3"/>
+  <rect x="22.2" y="18" width="19.6" height="7.2" rx="1.2"/>
+  <rect class="lamp" x="23.4" y="19.3" width="1.5" height="3.4"/><rect class="lamp" x="39.1" y="19.3" width="1.5" height="3.4"/>
+  <rect class="cut" x="29.3" y="19.6" width="5.4" height="3.6" rx="0.6" opacity="0.35"/>
+  <line class="bar" x1="24" y1="26.1" x2="40" y2="26.1"/></g></svg>`;
 
 const jumpKey = (id) => 'bajadust.jump.' + id;
 const jumpText = (j) => `${j.h.toFixed(1)} m high · ${j.t.toFixed(2)} s · ${j.d.toFixed(0)} m`;

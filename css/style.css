@@ -134,10 +134,12 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .telemetry .hb { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; opacity: 0.25; }
 .telemetry .hb.on { opacity: 1; color: #ff3b30; }
 .telemetry .attitude { display: flex; flex-direction: column; justify-content: space-between; }
-.telemetry .att { position: relative; width: 78px; height: 46px; color: rgba(244, 242, 236, 0.92); }
+.telemetry .att { position: relative; width: 84px; height: 48px; color: rgba(244, 242, 236, 0.92); }
 .telemetry .att svg { display: block; width: 100%; height: 100%; fill: currentColor; overflow: visible; }
 .telemetry .att .level { stroke: rgba(255, 255, 255, 0.4); stroke-width: 1; stroke-dasharray: 3 3; }
-.telemetry .att .glass { fill: rgba(20, 24, 30, 0.85); } .telemetry .att .hub { fill: rgba(20, 24, 30, 0.7); } .telemetry .att .lamp { fill: #ff3b30; }
+.telemetry .att .cut { fill: rgba(20, 24, 30, 0.85); } .telemetry .att .lamp { fill: #ff3b30; }
+.telemetry .att .part { stroke: rgba(20, 24, 30, 0.95); stroke-width: 0.8; }        /* tyres: outlined so they read as separate from the body */
+.telemetry .att .bar { stroke: currentColor; stroke-width: 0.9; stroke-linecap: round; } .telemetry .att .axle { stroke: currentColor; stroke-width: 1.6; }
 .telemetry .att b { position: absolute; right: 0; bottom: -1px; font-size: 11px; font-weight: 700; text-shadow: 0 1px 2px #000; color: #f4f2ec; }
 .telemetry .att.steep { color: #ffb020; } .telemetry .att.tipping { color: #ff3b30; }
 .telemetry .rows { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 300px; font-size: 15px; }
