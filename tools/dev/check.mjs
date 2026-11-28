@@ -28,7 +28,7 @@ import { stampBounds } from '../../js/stamps.js';
 
 const REF = {
   mesaHash: 'c17b563c39d8daddc7831c4e1e005689184aeb7d',
-  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 82.32916666667396 },
+  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 82.06250000000753 },
 };
 const want = process.argv.slice(2);
 const on = (g) => !want.length || want.includes(g);

@@ -61,7 +61,8 @@ with `A` and `E`, with nothing to configure; the in-game key list shows the lett
 your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L`, `B`) go by the
 letter printed on the key.
 
-Race format: 3 laps against the clock from a standing start, with six checkpoints per lap. Your
+Race format: 3 laps against the clock from a standing start, with six checkpoints per lap (bars
+across the course on the minimap: yellow for the next one, faint once passed). Your
 best lap on each track is stored in the browser (localStorage) and replayed as a translucent ghost
 truck.
 
@@ -122,6 +123,7 @@ Three kinds of soft ground, each felt through the wheels and shown in its own wa
   that wants a run-up, and stopping in a trough can leave you stuck.
 - **Soft sand**: the wheels sink a little and the sand has to be ploughed through, most of all at
   low speed (above about 100 km/h the truck skims). Lift off and it stops. More dust than anywhere.
+  The surface only undulates gently; the ripples you see are drawn, not driven over.
 - **Mud**: half the grip, heavy drag, the truck sits down in it and the wheels spin; from a
   standstill it only crawls out on full throttle. Wet sheen on the ground, clods off the tyres,
   mud spattering up the bodywork, dark tracks leading out.

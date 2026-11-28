@@ -198,14 +198,15 @@ const TYPES = {
       return h * out.w;
     },
   },
-  // soft sand: a shallow pit of wind ripples
+  // soft sand: a shallow pit that undulates gently. (Loose sand does not hold tall, firm ripples:
+  // at twice this height the pit drove like a field of small whoops.)
   sandpit: {
     surface: 'sand',
     len: (st) => st.x1 - st.x0,
     at(st, x, z, out) {
-      out.w = st.natural ? patch(st, x, z, st.x1 - st.x0, 0.3) : shoulder(st, z, 2.5) * ends(st, x, 6);
+      out.w = st.natural ? patch(st, x, z, st.x1 - st.x0, 0.3) : shoulder(st, z, 2.5) * ends(st, x, 10);
       const u = x - st.x0, v = z - st.z;
-      return out.w * (-0.14 + 0.2 * roller(u / 5.5 + 0.35 * Math.sin(v / 3.1)) + 0.09 * roller(u / 2.3 + v / 7));
+      return out.w * (-0.06 + 0.07 * roller(u / 5.5 + 0.35 * Math.sin(v / 3.1)) + 0.025 * roller(u / 2.3 + v / 7));
     },
   },
   // mud bog: a churned hollow with two deep wheel ruts wandering along it
