@@ -238,25 +238,6 @@ function makeLensTextures() {
   return { map, glow };
 }
 
-// Exhaust tip: colour along the pipe (v = 0 at the lip). Stainless that has been run hot goes
-// straw, then purple, then blue a hand's width back from the end; further forward it is dull.
-// Kept faint: a tint on the steel, not a rainbow.
-function makeExhaustTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 256;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 256, 0, 0);          // canvas bottom = lip
-  for (const [t, col] of [[0, '#4a443d'], [0.012, '#b3a182'], [0.045, '#b9a684'], [0.075, '#9c8f9d'], [0.11, '#8494ad'], [0.16, '#a3adb7'], [0.22, '#b9bcc0'], [0.44, '#a7a9ad'], [0.52, '#6f6f72'], [1, '#4c4a48']]) g.addColorStop(t, col);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 256);
-  // brushed finish: faint streaks along the pipe
-  let seed = 5;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 90; i++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.03 + 0.06 * rnd()})`; ctx.fillRect(rnd() * 64, 0, 1, 256); }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
-  return t;
-}
-
 function makeGlowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -685,37 +666,22 @@ function buildBody(mats) {
   group.add(new THREE.Mesh(pods.blue[0], mats.dustBlue));
   group.userData.rearLights = { lampX: 0.69, lampY: LY + 0.035, lampZ: ZT - 0.07, barY: BAR_Y - 0.052, barZ: BAR_Z - 0.07, podX: 0.3, podY: POD_Y, podZ: POD_Z - 0.09 };
 
-  // --- exhausts: two megaphone tips under the rear bumper. Each is a turned profile (rolled lip,
-  // wide tip, step down to the pipe that runs forward under the bed), slash-cut at the end, with
-  // a sooty bore, a clamp and a hanger. The heat colours come from the tip texture.
+  // --- exhausts. A trophy truck shows none from behind: the pipes end under the body ahead of
+  // the rear wheels, turned out and down. So: two short dark stubs tucked under the sills, seen
+  // only from low at the side, each with a sooty bore.
   {
-    const TIP_R = 0.074, PIPE_R = 0.046, LEN = 0.66, LIP_Z = -2.8, Y = -0.17;
-    // radius against distance from the lip, outside surface first, then back down the bore
-    const prof = [[0.064, 0], [0.071, 0.004], [TIP_R, 0.014], [TIP_R, 0.3], [0.066, 0.335], [PIPE_R, 0.37], [PIPE_R, LEN]];
-    const outer = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 28);
-    const bore = new THREE.LatheGeometry([[0.064, 0], [0.059, 0.006], [0.058, 0.3], [0.0, 0.3]].map((p) => new THREE.Vector2(p[0], p[1])), 28);
-    for (const g of [outer, bore]) {
-      // texture runs along the pipe: v = distance from the lip
-      const p = g.attributes.position, uv = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) uv.setY(i, p.getY(i) / LEN);
-      g.rotateX(Math.PI / 2);                         // lathe axis (y) -> truck's z, lip at z = 0, pipe towards +z
-      // slash cut: the top of the lip reaches further back than the bottom
-      for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < 0.12) p.setZ(i, z - (p.getY(i) / TIP_R) * 0.03 * (1 - z / 0.12)); }
-      g.computeVertexNormals();
-    }
-    const tips = [], bores = [], bits = [], hang = [];
+    const R = 0.05, stubs = [], bores = [];
     for (const s of [1, -1]) {
-      const x = s * 0.3;
-      tips.push(outer.clone().translate(x, Y, LIP_Z));
-      bores.push(bore.clone().translate(x, Y, LIP_Z));
-      const clamp = new THREE.TorusGeometry(TIP_R + 0.004, 0.006, 6, 24); clamp.translate(x, Y, LIP_Z + 0.24);
-      bits.push(clamp.toNonIndexed(), boxGeo(0.03, 0.022, 0.026, x, Y + TIP_R + 0.012, LIP_Z + 0.24).toNonIndexed());
-      hang.push(tubeGeo(V(x, Y + PIPE_R, LIP_Z + 0.5), V(x, 0.02, LIP_Z + 0.52), 0.009, 6));
+      const a = V(s * 0.5, -0.36, -0.42), b = V(s * 0.83, -0.42, -0.5);          // from the tub out to just inside the sill
+      stubs.push(tubeGeo(a, b, R, 12));
+      const d = new THREE.Vector3().subVectors(b, a).normalize();
+      const disc = new THREE.CircleGeometry(R * 0.82, 12);
+      disc.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d));
+      disc.translate(b.x + d.x * 0.002, b.y + d.y * 0.002, b.z + d.z * 0.002);
+      bores.push(disc);
     }
-    group.add(new THREE.Mesh(mergeGeometries(tips), mats.exhaust));
+    group.add(new THREE.Mesh(mergeGeometries(stubs), mats.steel));
     group.add(new THREE.Mesh(mergeGeometries(bores), mats.soot));
-    group.add(new THREE.Mesh(mergeGeometries(bits), mats.alu));
-    group.add(new THREE.Mesh(mergeGeometries(hang), mats.black));
   }
 
   return group;
@@ -905,7 +871,6 @@ export function createMaterials() {
     lensWhite: new THREE.MeshPhysicalMaterial({ color: 0xe9e9e6, emissive: 0xffffff, emissiveIntensity: 0.05, ...lensLook }),
     dustAmber: new THREE.MeshPhysicalMaterial({ color: 0xe09018, emissive: 0xff9a10, emissiveIntensity: 3.0, ...lensLook }),
     dustBlue: new THREE.MeshPhysicalMaterial({ color: 0x3a6ee0, emissive: 0x2a66ff, emissiveIntensity: 3.6, ...lensLook }),
-    chrome: new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.25, metalness: 1, side: THREE.DoubleSide }),
     tyre: new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeTireTexture(), roughness: 0.93, metalness: 0 }),
     rim: new THREE.MeshStandardMaterial({ color: 0x8d9094, roughness: 0.32, metalness: 0.9 }),
     disc: new THREE.MeshStandardMaterial({ color: 0x8a8c8e, roughness: 0.4, metalness: 0.9 }),
@@ -914,7 +879,6 @@ export function createMaterials() {
     shockBody: new THREE.MeshStandardMaterial({ color: 0x1e4fae, roughness: 0.3, metalness: 0.8 }),
     spring: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45, metalness: 0.3 }),
     strap: new THREE.MeshStandardMaterial({ color: 0xe0a614, roughness: 0.85, metalness: 0 }),
-    exhaust: new THREE.MeshStandardMaterial({ map: makeExhaustTexture(), roughness: 0.3, metalness: 1, envMapIntensity: 1.2 }),
     soot: new THREE.MeshStandardMaterial({ color: 0x070707, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
   };
   for (const m of [mats.paintSide, mats.paintTop, mats.tailgate]) addDustFilm(m);
