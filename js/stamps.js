@@ -52,6 +52,16 @@ function duneProfile(t) {
   return 1 - (0.62 * f + 0.38 * f * f * (3 - 2 * f));
 }
 
+// Coverage (0..1) of a patch with a natural outline instead of a lane's straight sides: a
+// rounded shape filling the stamp's length and width, its edge wandering by about a fifth.
+// Used by soft-ground stamps that set `natural` (pools, mud and sand on a race course).
+function patch(st, x, z, L, soft) {
+  const a = (2 * (x - st.x0)) / L - 1, b = (z - st.z) / (st.w / 2);
+  const r = Math.pow(Math.pow(Math.abs(a), 3) + Math.pow(Math.abs(b), 3), 1 / 3);          // squarer than an ellipse
+  const n = vnoise((x - st.x0) / 11 + 3.7, (z - st.z) / 11, (st.seed || 0) + 40) - 0.5;
+  return 1 - smoothstep(1 - soft, 1, r + 0.42 * n * smoothstep(0.3, 0.9, r));
+}
+
 const TYPES = {
   // rollers; with `stagger` the left and right halves are half a wavelength apart
   whoops: {
@@ -176,10 +186,11 @@ const TYPES = {
     z0: (st) => st.z - st.w / 2 - 1, z1: (st) => st.z + st.w / 2 + 1,
     at(st, x, z, out) {
       const e = st.edge || 22;                       // the field fades into the flat over this distance
-      out.w = smoothstep(st.x0, st.x0 + e, x) * (1 - smoothstep(st.x1 - e, st.x1, x))
-        * smoothstep(st.z - st.w / 2, st.z - st.w / 2 + e, z) * (1 - smoothstep(st.z + st.w / 2 - e, st.z + st.w / 2, z));
-      if (out.w <= 0) return 0;
+      // distance in from the field's edge, less a wandering amount, so the outline is not a rectangle
       const s = st.seed || 0, L = st.wl;
+      const d = Math.min(x - st.x0, st.x1 - x, z - (st.z - st.w / 2), st.z + st.w / 2 - z);
+      out.w = smoothstep(0, e, d - 1.3 * e * vnoise(x / 47 + 9.2, z / 47, s + 7));
+      if (out.w <= 0) return 0;
       const wander = 0.42 * Math.sin(z / 31 + 1.7 * vnoise(z / 60, 0.5, s)) + 0.5 * (vnoise(x / 70, z / 45, s + 1) - 0.5);
       const amp = st.h * (0.35 + 0.65 * vnoise(x / 95 + 3.1, z / 70, s + 2));
       let h = amp * duneProfile(x / L + wander);
@@ -192,7 +203,7 @@ const TYPES = {
     surface: 'sand',
     len: (st) => st.x1 - st.x0,
     at(st, x, z, out) {
-      out.w = shoulder(st, z, 2.5) * ends(st, x, 6);
+      out.w = st.natural ? patch(st, x, z, st.x1 - st.x0, 0.3) : shoulder(st, z, 2.5) * ends(st, x, 6);
       const u = x - st.x0, v = z - st.z;
       return out.w * (-0.14 + 0.2 * roller(u / 5.5 + 0.35 * Math.sin(v / 3.1)) + 0.09 * roller(u / 2.3 + v / 7));
     },
@@ -202,7 +213,7 @@ const TYPES = {
     surface: 'mud',
     len: (st) => st.x1 - st.x0,
     at(st, x, z, out) {
-      out.w = shoulder(st, z, 2) * ends(st, x, 6);
+      out.w = st.natural ? patch(st, x, z, st.x1 - st.x0, 0.25) : shoulder(st, z, 2) * ends(st, x, 6);
       const u = x - st.x0, v = z - st.z + 0.9 * Math.sin(u / 9);
       const rut = Math.exp(-((Math.abs(v) - 1.05) ** 2) / 0.22);
       return out.w * (-0.36 - 0.14 * rut + 0.42 * lumps(u * 1.3, (z - st.z) * 1.3, 31) + 0.05 * roller(u / 2.1 - v / 3.3));
@@ -213,10 +224,16 @@ const TYPES = {
     surface: 'water',
     len: (st) => st.x1 - st.x0,
     at(st, x, z, out) {
-      out.w = shoulder(st, z, 3.5) * ends(st, x, 3);
       const u = x - st.x0, L = st.x1 - st.x0;
-      const f = smoothstep(0, st.ramp, u) * (1 - smoothstep(L - st.ramp, L, u));
       const depth = st.shallow + (st.deep - st.shallow) * smoothstep(L * 0.42, L * 0.56, u);
+      if (st.natural) {
+        // a pond: the bed shelves down from a wandering shore
+        const f = patch(st, x, z, L, 0.4);
+        out.w = f > 0 ? 1 : 0;
+        return -depth * f;
+      }
+      out.w = shoulder(st, z, 3.5) * ends(st, x, 3);
+      const f = smoothstep(0, st.ramp, u) * (1 - smoothstep(L - st.ramp, L, u));
       return -depth * f * shoulder(st, z, 3.5);
     },
   },
@@ -238,6 +255,9 @@ export function stampBounds(st) {
     z0: T.z0 ? T.z0(st) : st.z - st.w / 2 - m, z1: T.z1 ? T.z1(st) : st.z + st.w / 2 + m,
   };
 }
+
+// length along the lane (or along the course)
+export const stampLength = (st) => TYPES[st.type].len(st);
 
 // 'sand', 'mud', 'water' or undefined
 export const stampSurface = (st) => TYPES[st.type].surface;

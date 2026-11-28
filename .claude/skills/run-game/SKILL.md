@@ -36,7 +36,7 @@ node tools/dev/shot.mjs "<url query>" <out.png> [waitMs] [width] [height] ["<js 
 
 | Flag | Effect |
 |---|---|
-| `track=mesa` / `ridge` / `proving` | course (otherwise the last one used) |
+| `track=mesa` / `ridge` / `wash` / `proving` | course (otherwise the last one used) |
 | `light=golden` / `midday` / `night` | time of day |
 | `nomenu` | skip the menu: race countdown, or free drive on the Proving Ground |
 | `auto` | autopilot drives (follows the course centreline only) |

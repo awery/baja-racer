@@ -1,7 +1,7 @@
 // DOM heads-up display, menus and the minimap.
 import { formatTime, TOTAL_LAPS } from './race.js';
 import { HALF } from './terrain.js';
-import { stampBounds } from './stamps.js';
+import { stampBounds, stampSurface, stampLength } from './stamps.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
@@ -189,17 +189,29 @@ export class Hud {
       ctx.closePath();
     };
     ctx.lineJoin = 'round';
-    // proving ground: the obstacles
+    // obstacles and soft ground lying in world space (those laid along the course are drawn on it, below)
     for (const st of this.stamps) {
+      if (st.s0 !== undefined) continue;
       ctx.fillStyle = 'rgba(255,122,26,0.55)'; ctx.strokeStyle = 'rgba(255,122,26,0.8)'; ctx.lineWidth = 1.5;
       if (st.type === 'ring') { const [x, y] = this._mapXY(st.cx, st.cz); ctx.beginPath(); ctx.arc(x, y, st.r * this._mapScale, 0, 7); ctx.stroke(); continue; }
       const b = stampBounds(st), hw = (st.w || 10) / 2;
-      if (hw > 30) ctx.fillStyle = 'rgba(255,122,26,0.22)';          // a whole field (the dunes): a lighter wash
+      if (hw > 30) ctx.fillStyle = 'rgba(240,190,110,0.3)';          // a whole field (the dunes): a pale wash
       const [x0, y0] = this._mapXY(b.x0, st.z - hw), [x1, y1] = this._mapXY(b.x1, st.z + hw);
       ctx.fillRect(x0, y0, x1 - x0, Math.max(2, y1 - y0));
     }
     path(); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.stroke();
     path(); ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3.5; ctx.stroke();
+    // soft ground along the course: sand yellow, mud brown, water blue
+    for (const st of this.stamps) {
+      if (st.s0 === undefined) continue;
+      const kind = stampSurface(st);
+      ctx.strokeStyle = kind === 'water' ? '#3d9bff' : kind === 'mud' ? '#6b3f22' : '#e9b64f';
+      ctx.lineWidth = 5.5; ctx.lineCap = 'butt';
+      ctx.beginPath();
+      const i0 = Math.round(st.s0 / tr.step), i1 = Math.round((st.s0 + stampLength({ ...st, x0: 0, x1: st.len, z: 0 })) / tr.step);
+      for (let i = i0; i <= i1; i++) { const [x, y] = this._mapXY(tr.px[i % tr.count], tr.pz[i % tr.count]); if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
     // start line
     const [sx, sy] = this._mapXY(tr.px[0], tr.pz[0]);
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(tr.tz[0], tr.tx[0]));

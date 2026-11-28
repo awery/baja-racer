@@ -19,8 +19,8 @@ Pick the checks by what you touched. All commands run from the repo root.
 About a minute, no browser. Groups can be named: `hash laps obstacles soft climb`.
 
 - **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
-- **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop) and
-  93.00833333333091 s (Rattlesnake Ridge). Any accidental change to the driving physics moves
+- **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop),
+  93.00833333333091 s (Rattlesnake Ridge) and 82.32916666667396 s (Coyote Wash). Any accidental change to the driving physics moves
   these. New physics terms must be exact no-ops where they do not apply (multiply by a zero
   mask, or branch), not merely small.
 - **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed

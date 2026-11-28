@@ -19,7 +19,8 @@ export const TRACK_HALF_WIDTH = 7.5;
 // A course with `playground: true` has no race: it is a free-drive area. Its extras:
 // spawn:    where free drive starts [x, z, heading in degrees (90 = towards +x)]
 // terrain.freeRoam - the lake bed counts as a driving surface everywhere (no off-track drag)
-// terrain.stamps   - test obstacles pressed into the lake bed (see stamps.js), all lanes along +x;
+// terrain.stamps   - obstacles and soft ground pressed into the terrain (see stamps.js): lanes along +x
+//                    in world space (x0, z), or laid along a course (s0, len, w);
 //                    `label` puts up a name board (at `sign: [x, z]` if given, else at the lane's entry)
 export const TRACKS = [
   {
@@ -99,6 +100,45 @@ export const TRACKS = [
         [-40, -430, 230, 50, 6, 55, 0.4],
       ],
       playa: null,
+    },
+  },
+  {
+    id: 'wash',
+    name: 'Coyote Wash',
+    blurb: 'Dunes, a sandy wash, a lake crossing and mud',
+    // start line on the north straight, heading west; then south through the hills, east over the
+    // dunes with the wind, north across the dry lake (which is not dry everywhere) and back
+    points: [
+      [60, -250], [-60, -255], [-170, -235], [-260, -170], [-290, -70], [-230, 10],
+      [-290, 90], [-300, 180], [-240, 250], [-140, 275], [-20, 280], [100, 270],
+      [200, 235], [280, 160], [310, 60], [300, -50], [330, -150], [280, -230], [170, -250],
+    ],
+    features: [
+      { type: 'whoops', s0: 350, s1: 420, amp: 0.32, wl: 9.5 },
+      { type: 'jump', s: 1335, len: 16, h: 1.2 },
+      { type: 'jump', s: 1900, len: 16, h: 1.3 },
+    ],
+    autopilot: { aLat: 8, vMax: 44 },
+    terrain: {
+      seed: 20281203,
+      hillAmp: 22, hillScale: 320, midAmp: 4.5, midScale: 90, badlands: 8,
+      profileWindow: 20, trackRough: 1.1,
+      mesas: [
+        [0, 0, 60, 90, 20, 40, 0.5], [-110, 80, 40, 50, -10, 28, 0.6], [120, -110, 50, 40, 10, 30, 0.4],
+        [-480, -60, 80, 130, 10, 60, 0.5], [-430, 330, 90, 80, -20, 55, 0.4], [20, -470, 150, 70, 5, 58, 0.5],
+        [520, -330, 100, 90, 25, 62, 0.4], [600, 120, 70, 130, -10, 64, 0.6], [330, 470, 120, 70, 15, 56, 0.3],
+        [-140, 520, 140, 60, -5, 54, 0.5], [-620, 300, 90, 110, 20, 60, 0.3], [-560, -420, 110, 90, 30, 64, 0.5],
+        [640, -560, 100, 90, 0, 60, 0.4],
+      ],
+      playa: [300, 50, 130, 190],
+      // soft ground. Stamps with `s0` are laid along the course (see terrain.js); the dune field
+      // lies in world space, its wind blowing towards +x, the way the course crosses it.
+      stamps: [
+        { type: 'sandpit', s0: 596, len: 100, w: 40, natural: true, seed: 2 },
+        { type: 'dunes', x0: -200, x1: 120, z: 280, w: 180, h: 3.5, wl: 40, soft: 0.4, seed: 5, edge: 26 },
+        { type: 'ford', s0: 1512, len: 86, w: 70, natural: true, shallow: 0.3, deep: 0.55, seed: 4 },
+        { type: 'mudbog', s0: 1640, len: 60, w: 44, natural: true, seed: 9 },
+      ],
     },
   },
   {

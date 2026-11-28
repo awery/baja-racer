@@ -5,7 +5,7 @@
 //   info   : Uint8Array(N*N*4)  r,g = surface normal x,z (packed), b = lateral distance to the
 //            track centreline (0..LAT_RANGE m), a = dry-lake (playa) mask
 import { Noise2D, clamp, lerp, smoothstep } from './noise.js';
-import { stampAt, stampBounds, stampSurface } from './stamps.js';
+import { stampAt, stampBounds, stampSurface, stampLength } from './stamps.js';
 
 export const N = 2048;
 export const CELL = 0.75;
@@ -283,41 +283,34 @@ export class Terrain {
         H[o] = h;
       }
     }
-    // 5b. test obstacles (proving ground): pressed in on top, and marked as driving surface
-    if (P.stamps) {
-      const so = {};
-      for (const st of P.stamps) {
-        const b = stampBounds(st);
-        const ix0 = Math.max(0, Math.floor((b.x0 + HALF) / CELL)), ix1 = Math.min(N - 1, Math.ceil((b.x1 + HALF) / CELL));
-        const iz0 = Math.max(0, Math.floor((b.z0 + HALF) / CELL)), iz1 = Math.min(N - 1, Math.ceil((b.z1 + HALF) / CELL));
-        for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
-          const dh = stampAt(st, -HALF + ix * CELL, -HALF + iz * CELL, so);
-          if (so.w <= 0) continue;
-          const o = iz * N + ix;
-          H[o] += dh;
-          lat[o] = Math.min(lat[o], LAT_RANGE * (1 - so.w));
-          const kind = stampSurface(st);
-          if (kind === 'sand' || kind === 'mud') {
-            const k = ((iz * SN / N) | 0) * SN + ((ix * SN / N) | 0), c = kind === 'sand' ? 0 : 1;
-            this.surf[k * 4 + c] = Math.max(this.surf[k * 4 + c], Math.round(255 * so.w * (st.soft ?? 1)));
-          }
-          // built-up earth, not lake bed: it is drawn (and behaves) as graded dirt
-          if (st.type !== 'ring') info[o * 4 + 3] = Math.min(info[o * 4 + 3], Math.round(255 * (1 - so.w)));
+    // 5b. stamps (obstacles, soft ground): pressed in on top, and marked as driving surface
+    for (const st of P.stamps || []) {
+      const kind = stampSurface(st);
+      this._eachStampCell(st, (ix, iz, dh, w) => {
+        const o = iz * N + ix;
+        H[o] += dh;
+        lat[o] = Math.min(lat[o], LAT_RANGE * (1 - w));
+        if (kind === 'sand' || kind === 'mud') {
+          const k = ((iz * SN / N) | 0) * SN + ((ix * SN / N) | 0), c = kind === 'sand' ? 0 : 1;
+          this.surf[k * 4 + c] = Math.max(this.surf[k * 4 + c], Math.round(255 * w * (st.soft ?? 1)));
         }
-      }
+        // built-up earth, not lake bed: it is drawn (and behaves) as graded dirt
+        if (st.type !== 'ring') info[o * 4 + 3] = Math.min(info[o * 4 + 3], Math.round(255 * (1 - w)));
+      });
     }
-    // 5c. pools: water stands level with the ground just outside the basin
+    // 5c. pools: water stands level with the ground just before the basin, and only inside it
     for (const st of P.stamps || []) {
       if (stampSurface(st) !== 'water') continue;
-      const b = stampBounds(st), level = this.heightAt(st.x0 - 4, st.z) - 0.03;
-      const sc = SN / (2 * HALF);
-      const kx0 = Math.max(0, Math.floor((b.x0 + HALF) * sc)), kx1 = Math.min(SN - 1, Math.ceil((b.x1 + HALF) * sc));
-      const kz0 = Math.max(0, Math.floor((b.z0 + HALF) * sc)), kz1 = Math.min(SN - 1, Math.ceil((b.z1 + HALF) * sc));
-      for (let kz = kz0; kz <= kz1; kz++) for (let kx = kx0; kx <= kx1; kx++) {
-        const d = level - this.heightAt(-HALF + (kx + 0.5) / sc, -HALF + (kz + 0.5) / sc);
-        if (d > 0) this.surf[(kz * SN + kx) * 4 + 2] = Math.min(255, Math.round((d / WATER_MAX) * 255));
-      }
-      this.waters.push({ x0: b.x0 - 2, x1: b.x1 + 2, z0: st.z - st.w / 2 - 6, z1: st.z + st.w / 2 + 6, level });
+      let level;
+      if (st.s0 === undefined) level = this.heightAt(st.x0 - 4, st.z) - 0.03;
+      else { const sm = track.sample(st.s0 - 4); level = this.heightAt(sm.x, sm.z) - 0.03; }
+      const box = this._eachStampCell(st, (ix, iz) => {
+        const d = level - H[iz * N + ix];
+        if (d <= 0) return;
+        const k = (((iz * SN / N) | 0) * SN + ((ix * SN / N) | 0)) * 4 + 2;
+        this.surf[k] = Math.max(this.surf[k], Math.min(255, Math.round((d / WATER_MAX) * 255)));
+      });
+      this.waters.push({ x0: box.x0 - 2, x1: box.x1 + 2, z0: box.z0 - 2, z1: box.z1 + 2, level });
     }
     await onProgress(0.82, 'Laying out the desert');
 
@@ -345,6 +338,46 @@ export class Terrain {
     // 7. final centreline heights
     for (let i = 0; i < cnt; i++) track.py[i] = this.heightAt(track.px[i], track.pz[i]);
     await onProgress(0.9, 'Planting cacti');
+  }
+
+  // Calls fn(ix, iz, addedHeight, coverage) for every height cell a stamp covers, and returns the
+  // world box it looked at. A lane stamp lies along +x in world space (x0, z). A stamp with `s0`
+  // is laid along the course instead: `len` metres from lap distance s0, `w` wide, following the
+  // bends (keep it off tight corners and away from the start line).
+  _eachStampCell(st, fn) {
+    const so = {};
+    let box, local = st, map = null;
+    if (st.s0 === undefined) {
+      const b = stampBounds(st);
+      box = { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 };
+    } else {
+      const tr = this.track;
+      local = { ...st, x0: 0, x1: st.len, z: 0 };
+      const i0 = Math.max(0, Math.floor(st.s0 / tr.step) - 6), i1 = Math.min(tr.count - 1, Math.ceil((st.s0 + stampLength(local)) / tr.step) + 6);
+      const pad = st.w / 2 + 12;
+      box = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+      for (let i = i0; i <= i1; i++) {
+        box.x0 = Math.min(box.x0, tr.px[i] - pad); box.x1 = Math.max(box.x1, tr.px[i] + pad);
+        box.z0 = Math.min(box.z0, tr.pz[i] - pad); box.z1 = Math.max(box.z1, tr.pz[i] + pad);
+      }
+      // world point -> [metres along the stamp, metres left of the centreline]
+      map = (x, z) => {
+        let best = i0, bd = 1e18;
+        for (let i = i0; i <= i1; i++) { const dx = x - tr.px[i], dz = z - tr.pz[i], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = i; } }
+        const dx = x - tr.px[best], dz = z - tr.pz[best];
+        so.u = best * tr.step + dx * tr.tx[best] + dz * tr.tz[best] - st.s0;
+        so.v = dx * tr.tz[best] - dz * tr.tx[best];
+      };
+    }
+    const ix0 = Math.max(0, Math.floor((box.x0 + HALF) / CELL)), ix1 = Math.min(N - 1, Math.ceil((box.x1 + HALF) / CELL));
+    const iz0 = Math.max(0, Math.floor((box.z0 + HALF) / CELL)), iz1 = Math.min(N - 1, Math.ceil((box.z1 + HALF) / CELL));
+    for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
+      let x = -HALF + ix * CELL, z = -HALF + iz * CELL;
+      if (map) { map(x, z); x = so.u; z = so.v; }
+      const dh = stampAt(local, x, z, so);
+      if (so.w > 0) fn(ix, iz, dh, so.w);
+    }
+    return box;
   }
 
   // ---- baked lighting ---------------------------------------------------------------

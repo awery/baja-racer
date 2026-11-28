@@ -386,6 +386,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const q = new THREE.Quaternion(), e = new THREE.Euler();
   const edge = track.halfWidth;
   const freeRoam = !!track.def.terrain.freeRoam;
+  // nothing grows or lies on test obstacles, in water, in mud or on blown sand
+  const bare = (sf) => (freeRoam && sf.lat < 23) || sf.water > 0.01 || sf.mud > 0.15 || sf.sand > 0.15;
 
   // ---- rocks: scanned boulders and stones. Model footprints are normalised to a radius of
   // about 1 with the base at y = 0, so `size` below is roughly the rock's radius in metres.
@@ -402,7 +404,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const x = (rnd() * 2 - 1) * (HALF - 12), z = (rnd() * 2 - 1) * (HALF - 12);
     const td = terrain.trackDistance(x, z);
     terrain.surfaceAt(x, z, surf);
-    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
+    if (bare(surf)) continue;
     if (surf.playa > 0.25) continue;
     const n = terrain.normalAt(x, z, nrm);
     const slope = 1 - n.y;
@@ -480,7 +482,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 6.5) continue;
     terrain.surfaceAt(x, z, surf);
-    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
+    if (bare(surf)) continue;
     if (surf.playa > 0.05) continue;
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.1) continue;
@@ -510,7 +512,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 2.2) continue;
     terrain.surfaceAt(x, z, surf);
-    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
+    if (bare(surf)) continue;
     if (surf.playa > 0.35 && (rnd() > 0.04 || freeRoam)) continue;       // free-drive lake beds stay clear
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.22) continue;
@@ -539,7 +541,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 0.6 || td > 115) continue;      // only where the player can see them up close
     terrain.surfaceAt(x, z, surf);
-    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
+    if (bare(surf)) continue;
     if (surf.playa > 0.3) continue;
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.25) continue;
@@ -570,7 +572,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       const td = terrain.trackDistance(x, z);
       if (td < edge + 7 || td > 170) continue;
       terrain.surfaceAt(x, z, surf);
-    if (freeRoam && surf.lat < 23) continue;          // nothing grows or lies on the test obstacles
+    if (bare(surf)) continue;
       if (surf.playa > 0.05) continue;
       const n = terrain.normalAt(x, z, nrm);
       if (1 - n.y > 0.07) continue;

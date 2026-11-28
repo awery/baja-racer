@@ -5,7 +5,7 @@
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
-//   laps       the autopilot's first lap on both race tracks takes exactly the reference time,
+//   laps       the autopilot's first lap on each race track takes exactly the reference time,
 //              i.e. nothing changed in the driving physics by accident
 //   obstacles  the truck gets over every Proving Ground obstacle at 8 / 16 / 26 / 36 m/s
 //              (flipping on the big whoops at the two higher speeds is the known, accepted outcome)
@@ -26,7 +26,7 @@ import { stampBounds } from '../../js/stamps.js';
 
 const REF = {
   mesaHash: 'c17b563c39d8daddc7831c4e1e005689184aeb7d',
-  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091 },
+  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 82.32916666667396 },
 };
 const want = process.argv.slice(2);
 const on = (g) => !want.length || want.includes(g);
@@ -53,7 +53,7 @@ if (on('hash')) {
 
 if (on('laps')) {
   console.log('laps');
-  for (const id of ['mesa', 'ridge']) {
+  for (const id of ['mesa', 'ridge', 'wash']) {
     const { def, track, terrain } = await world(id);
     const v = new Vehicle(terrain), ap = new Autopilot(track, def.autopilot), race = new Race(track);
     const s = {}; track.sample(track.length - 14, s); v.reset(s.x, s.z, Math.atan2(s.tx, s.tz));
