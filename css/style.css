@@ -115,11 +115,24 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
   border-radius: 6px; border-left: 4px solid var(--accent); padding: 10px 14px; font-variant-numeric: tabular-nums; zoom: var(--ui-scale, 1); }
 .telemetry .wheels { display: grid; grid-template-columns: 22px 22px; gap: 6px 14px; }
 .telemetry .w { position: relative; width: 22px; height: 44px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
-.telemetry .w i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); }
+.telemetry .w i { position: absolute; left: 0; right: 0; bottom: 0; background: #4fd07a; }
+.telemetry .w.under i { background: #4aa3ff; }
+.telemetry .w.over i { background: #ffb020; }
 .telemetry .w em { position: absolute; left: 0; right: 0; height: 2px; background: rgba(255, 255, 255, 0.75); }
 .telemetry .w span { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; font-size: 10px; font-weight: 700; padding-top: 2px; text-shadow: 0 1px 2px #000; }
 .telemetry .w.max i { background: #ff3b30; }
 .telemetry .w.air { opacity: 0.45; }
+.telemetry .inputs { display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 64px; }
+.telemetry .pedals { display: flex; gap: 10px; }
+.telemetry .p { position: relative; width: 20px; height: 56px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
+.telemetry .p i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; }
+.telemetry .p.thr i { background: #4fd07a; } .telemetry .p.brk i { background: #ff3b30; }
+.telemetry .p span { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; font-size: 10px; font-weight: 700; padding-top: 2px; text-shadow: 0 1px 2px #000; }
+.telemetry .steer { position: relative; width: 64px; height: 8px; background: rgba(255, 255, 255, 0.12); border-radius: 4px; }
+.telemetry .steer::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255, 255, 255, 0.5); }
+.telemetry .steer i { position: absolute; top: -3px; width: 8px; height: 14px; margin-left: -4px; left: 50%; background: var(--accent); border-radius: 2px; }
+.telemetry .hb { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; opacity: 0.25; }
+.telemetry .hb.on { opacity: 1; color: #ff3b30; }
 .telemetry .rows { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 300px; font-size: 15px; }
 .telemetry .rows > div { display: flex; justify-content: space-between; gap: 14px; }
 .telemetry .rows span { opacity: 0.66; font-weight: 600; letter-spacing: 0.08em; font-size: 0.8em; }

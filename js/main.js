@@ -423,7 +423,7 @@ function frame(now) {
     if (mode !== 'menu') { race.update(sdt, vehicle); handleRaceEvents(); }
     safety();
     effects(sdt);
-    if (telemetry.update(vehicle, terrain, mode === 'race' && !DEBUG.auto)) hud.message('HIGHEST JUMP', telemetry.best.h.toFixed(1) + ' m', 1.8, 'small good');
+    if (telemetry.update(vehicle, terrain, mode === 'race' && !DEBUG.auto, inp)) hud.message('HIGHEST JUMP', telemetry.best.h.toFixed(1) + ' m', 1.8, 'small good');
   } else input.update(dt);
 
   truck.update(vehicle, mode === 'paused' || DEBUG.freeze ? 0 : dt * timeScale);

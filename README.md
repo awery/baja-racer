@@ -89,7 +89,9 @@ name board at its entry and an orange mark on the minimap:
 The whole lake bed counts as a driving surface, so there is no off-track drag. The boulders on
 the rock climb are solid; the small stones and the lumps in its surface are there to drive over. The read-out at the
 bottom left has one bar per wheel showing how far its suspension is compressed (the tick is the
-ride height; the bar turns red when it bottoms out and dims when the wheel is off the ground),
+ride height). The bar's colour is the load on that wheel: blue when it is carrying little, green
+normally, amber when heavily loaded or into the bump stop, red when bottomed out, dimmed when the
+wheel is off the ground. Beside them are your brake and throttle, steering and handbrake,
 plus air time, the last jump, the highest jump so far on that course (kept between sessions), and
 the body's pitch and roll. `G` shows
 or hides it on any course. `X` runs the world at quarter speed so you can watch the suspension
