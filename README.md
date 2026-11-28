@@ -93,7 +93,8 @@ ride height). The bar's colour is the load on that wheel: blue when it is carryi
 normally, amber when heavily loaded or into the bump stop, red when bottomed out, dimmed when the
 wheel is off the ground. Beside them are your brake and throttle, steering and handbrake,
 plus air time, the last jump, the highest jump so far on that course (kept between sessions), and
-the body's pitch and roll. `G` shows
+the body's pitch and roll, drawn as a tiny truck from the side and from behind that tilts with it
+(amber past 25°, red past 40°). `G` shows
 or hides it on any course. `X` runs the world at quarter speed so you can watch the suspension
 work, `R` puts the truck back on its wheels where it stands, and the look keys work as usual.
 
