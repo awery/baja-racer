@@ -559,7 +559,11 @@ function buildBody(mats) {
 
   // --- dark parts: chassis tub, inner fenders, bed cage, bumpers
   const dark = [];
-  dark.push(boxGeo(0.86, 0.6, 4.7, 0, -0.12, -0.05));              // central tub
+  // The tub stops behind the cab: the live axle swings through the space under the bed, so
+  // there is only a floor above it (a tub running to the tail showed as a black box under the
+  // bumper and swallowed the differential).
+  dark.push(boxGeo(0.86, 0.6, 3.25, 0, -0.12, 0.675));             // central tub, nose to cab rear
+  dark.push(boxGeo(1.24, 0.06, 1.56, 0, 0.23, -1.66));             // bed floor, clear of the axle at full bump
   dark.push(boxGeo(1.7, 0.1, 2.0, 0, -0.36, 0.05));                // floor between the axles
   dark.push(boxGeo(1.72, 0.5, 0.06, 0, 0.14, 0.72));               // firewall / arch liners
   dark.push(boxGeo(1.46, 0.34, 0.06, 0, 0.02, 2.36));
@@ -583,7 +587,8 @@ function buildBody(mats) {
     cage.push(tubeGeo(V(s * 0.45, 0.2, 2.72), V(s * 0.5, 0.16, 2.45), 0.02));
     cage.push(tubeGeo(V(s * 0.45, -0.02, 2.74), V(s * 0.45, 0.2, 2.72), 0.02));
     // rear bumper stays
-    cage.push(tubeGeo(V(s * 0.5, 0.0, -2.74), V(s * 0.5, 0.0, -2.5), R));
+    cage.push(tubeGeo(V(s * 0.5, 0.0, -2.74), V(s * 0.5, 0.0, -2.46), R));
+    cage.push(tubeGeo(V(s * 0.5, 0.0, -2.46), V(s * 0.5, 0.24, -2.4), R));
   }
   cage.push(tubeGeo(V(-0.7, 0.8, -1.45), V(0.7, 0.8, -1.45), R));
   cage.push(tubeGeo(V(-0.74, 0.6, -2.5), V(0.74, 0.6, -2.5), R));
@@ -598,11 +603,10 @@ function buildBody(mats) {
   cage.push(tubeGeo(V(WHIP[0], ROOF_Y - 0.01, WHIP[2]), V(WHIP[0], ROOF_Y + 0.07, WHIP[2] - 0.006), 0.016, 8));
   group.add(new THREE.Mesh(mergeGeometries(cage), mats.steel));
 
-  // --- aluminium: skid plate, grille surround, fuel cell, radiator
+  // --- aluminium: front skid plate, fuel cell
   const alu = [];
   alu.push(boxGeo(1.25, 0.02, 0.86, 0, -0.26, 2.3, -0.42));        // front skid
   alu.push(boxGeo(0.9, 0.36, 0.52, 0, 0.7, -1.02));                // fuel cell
-  alu.push(boxGeo(1.1, 0.02, 0.6, 0, -0.14, -2.38, 0.35));         // rear skid
   group.add(new THREE.Mesh(mergeGeometries(alu), mats.alu));
 
   // --- grille / lights
@@ -1041,6 +1045,8 @@ export function createTruck(opts = {}) {
   }
   // live axle + differential
   link(mats.steel, 0.062, (o) => o.copy(wheels[2].c).add(tmp.set(-0.12, 0, 0)), (o) => o.copy(wheels[3].c).add(tmp.set(0.12, 0, 0)));
+  // propeller shaft from the gearbox at the back of the tub to the differential
+  link(mats.steel, 0.036, (o) => o.set(0, -0.14, -0.93), (o) => o.copy(wheels[2].c).add(wheels[3].c).multiplyScalar(0.5).add(tmp.set(0, 0, 0.2)));
   const diff = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), mats.steel);
   diff.scale.set(1, 1, 1.15);
   root.add(diff);
