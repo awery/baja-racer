@@ -610,7 +610,6 @@ function buildBody(mats) {
   blackParts.push(boxGeo(1.02, 0.17, 0.03, 0, 0.03, 2.655));        // grille opening
   blackParts.push(boxGeo(1.14, 0.075, 0.09, 0, ROOF_Y + 0.075, ROOF_F - 0.04));        // roof light bar housing
   for (const s of [1, -1]) blackParts.push(boxGeo(0.04, 0.05, 0.08, s * 0.45, ROOF_Y + 0.03, ROOF_F - 0.04));
-  for (const s of [1, -1]) blackParts.push(boxGeo(0.02, 0.36, 0.3, s * 0.93, -0.12, -2.25));     // mud flaps
   group.add(new THREE.Mesh(mergeGeometries(blackParts), mats.black));
 
   const barLamps = [];
