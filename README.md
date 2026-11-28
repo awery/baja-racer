@@ -150,6 +150,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/race.js`          | Laps, checkpoints, splits, records, ghost recording |
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
 | `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
+| `js/helicopter.js`    | The film helicopter that follows the truck: model, flight, lights |
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
 | `js/particles.js`     | Dust |
@@ -190,6 +191,14 @@ triangles instead of 100,000, with its colour and surface detail re-baked into a
 normal map. Shrubs are too leafy to draw 7,500 times as geometry, so each scanned plant was
 rendered side-on into one atlas texture and is drawn as two crossed cut-out quads. Saguaros and
 the course furniture are still generated in code. `tools/props/` has the conversion scripts.
+
+## The helicopter
+
+A film helicopter shadows the truck on every course. It weaves from one side of the course to the
+other 40 to 90 m ahead and 20 to 40 m up, so it drifts in and out of the chase camera's view,
+banks into its turns, climbs over mesas, and hovers facing the truck when the truck stops. You
+hear its rotor when it is close. It is not drawn in the menu or in the Helicopter camera, which
+are the views from it.
 
 ## Sky
 

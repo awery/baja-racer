@@ -65,6 +65,17 @@ export class GameAudio {
     this.wind = noise('bandpass', 500, 0.5);
     this.gravel = noise('lowpass', 420, 0.6);
     this.skid = noise('bandpass', 1500, 1.6);
+    // helicopter: low noise chopped at the blade-passing rate (three blades, about 6.5 turns a second)
+    {
+      const src = loop(nbuf), lp = ctx.createBiquadFilter(), chop = ctx.createGain(), out = ctx.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 210; lp.Q.value = 0.9;
+      chop.gain.value = 0.5; out.gain.value = 0;
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.type = 'sawtooth'; lfo.frequency.value = 19.5; depth.gain.value = 0.5;
+      lfo.connect(depth).connect(chop.gain); lfo.start();
+      src.connect(lp).connect(chop).connect(out).connect(this.master);
+      this.heli = out;
+    }
     this.water = noise('bandpass', 1100, 0.45);        // wading: rush of water round the wheels
     this.mud = noise('lowpass', 240, 1.2);             // churning through mud
     this.nbuf = nbuf;
@@ -76,7 +87,8 @@ export class GameAudio {
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.05);
   }
 
-  update(v, active) {
+  // heliDist: metres from the camera to the helicopter
+  update(v, active, heliDist = 1e4) {
     if (!this.ready) return;
     const t = this.ctx.currentTime, k = 0.045;
     const rpm = v.rpm, thr = v.throttle;
@@ -84,6 +96,7 @@ export class GameAudio {
 
     const speed = Math.hypot(v.vel.x, v.vel.y, v.vel.z);
     const on = active ? 1 : 0;
+    this.heli.gain.setTargetAtTime(on * Math.min(0.5, 9 / Math.max(9, heliDist)) * 1.4, t, 0.15);
     this.wind.g.gain.setTargetAtTime(on * Math.min(0.2, speed * speed * 0.00009), t, 0.1);
     this.wind.f.frequency.setTargetAtTime(350 + speed * 14, t, 0.1);
     const grounded = v.groundedWheels / 4;
