@@ -843,8 +843,10 @@ export function createMaterials() {
     paintSide: new THREE.MeshPhysicalMaterial({ map: side, ...paint, side: THREE.DoubleSide }),
     paintTop: new THREE.MeshPhysicalMaterial({ map: top, ...paint }),
     glass: new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, color: 0x0b0f14, roughness: 0.06, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 }),
-    chassis: new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.8, metalness: 0.2 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.45, metalness: 0.75 }),
+    // dark metal rather than black paint: as metals these take their brightness from the sky and
+    // ground they reflect, so they need a mid-grey base to read as gunmetal instead of as holes
+    chassis: new THREE.MeshStandardMaterial({ color: 0x55534f, roughness: 0.4, metalness: 0.9 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x625f5a, roughness: 0.26, metalness: 1.0 }),
     alu: new THREE.MeshStandardMaterial({ color: 0xb9bbbd, roughness: 0.38, metalness: 0.9 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.7, metalness: 0.1 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfafcff, emissive: 0xffffff, emissiveIntensity: 2.2, roughness: 0.2, map: lensTex.map, emissiveMap: lensTex.glow }),
