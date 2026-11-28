@@ -666,24 +666,6 @@ function buildBody(mats) {
   group.add(new THREE.Mesh(pods.blue[0], mats.dustBlue));
   group.userData.rearLights = { lampX: 0.69, lampY: LY + 0.035, lampZ: ZT - 0.07, barY: BAR_Y - 0.052, barZ: BAR_Z - 0.07, podX: 0.3, podY: POD_Y, podZ: POD_Z - 0.09 };
 
-  // --- exhausts. A trophy truck shows none from behind: the pipes end under the body ahead of
-  // the rear wheels, turned out and down. So: two short dark stubs tucked under the sills, seen
-  // only from low at the side, each with a sooty bore.
-  {
-    const R = 0.05, stubs = [], bores = [];
-    for (const s of [1, -1]) {
-      const a = V(s * 0.5, -0.36, -0.42), b = V(s * 0.83, -0.42, -0.5);          // from the tub out to just inside the sill
-      stubs.push(tubeGeo(a, b, R, 12));
-      const d = new THREE.Vector3().subVectors(b, a).normalize();
-      const disc = new THREE.CircleGeometry(R * 0.82, 12);
-      disc.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d));
-      disc.translate(b.x + d.x * 0.002, b.y + d.y * 0.002, b.z + d.z * 0.002);
-      bores.push(disc);
-    }
-    group.add(new THREE.Mesh(mergeGeometries(stubs), mats.steel));
-    group.add(new THREE.Mesh(mergeGeometries(bores), mats.soot));
-  }
-
   return group;
 }
 
@@ -879,7 +861,6 @@ export function createMaterials() {
     shockBody: new THREE.MeshStandardMaterial({ color: 0x1e4fae, roughness: 0.3, metalness: 0.8 }),
     spring: new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45, metalness: 0.3 }),
     strap: new THREE.MeshStandardMaterial({ color: 0xe0a614, roughness: 0.85, metalness: 0 }),
-    soot: new THREE.MeshStandardMaterial({ color: 0x070707, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
   };
   for (const m of [mats.paintSide, mats.paintTop, mats.tailgate]) addDustFilm(m);
   for (const m of Object.values(mats)) addSunVisibility(m);
