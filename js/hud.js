@@ -2,6 +2,7 @@
 import { formatTime, TOTAL_LAPS } from './race.js';
 import { HALF } from './terrain.js';
 import { stampBounds, stampSurface, stampLength } from './stamps.js';
+import { CHECKPOINTS } from './race.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
@@ -220,12 +221,35 @@ export class Hud {
     const [sx, sy] = this._mapXY(tr.px[0], tr.pz[0]);
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(tr.tz[0], tr.tx[0]));
     ctx.fillStyle = '#ff7a1a'; ctx.fillRect(-2, -8, 4, 16); ctx.restore();
+    // checkpoints (the same places as race.cpS; the start line is the first). They are drawn
+    // every frame, because the one to reach next is picked out and the ones behind are dimmed.
+    this._mapCps = [];
+    if (!this.play) {
+      const smp = {};
+      for (let i = 1; i < CHECKPOINTS; i++) {
+        tr.sample((i * tr.length) / CHECKPOINTS, smp);
+        const [x, y] = this._mapXY(smp.x, smp.z);
+        this._mapCps.push({ x, y, a: Math.atan2(smp.tz, smp.tx) });
+      }
+    }
   }
 
   _drawMap(v, race, ghostPose) {
     const ctx = this.map.getContext('2d');
     ctx.clearRect(0, 0, 200, 200);
     ctx.drawImage(this._mapBg, 0, 0);
+    // a bar across the course at each checkpoint: yellow for the next one, white for those still
+    // to come this lap, faint for those already passed (nextCp 0 = only the finish line is left)
+    const next = race ? race.nextCp : 1;
+    this._mapCps.forEach((c, k) => {
+      const i = k + 1, isNext = i === next, done = next === 0 || i < next;
+      const l = isNext ? 8 : 6, w = isNext ? 2 : 1.5;
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a);
+      ctx.globalAlpha = done ? 0.6 : 1;
+      ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(-w - 1, -l - 1, 2 * w + 2, 2 * l + 2);
+      ctx.fillStyle = isNext ? '#ffd23f' : done ? '#9a9a9a' : '#ffffff'; ctx.fillRect(-w, -l, 2 * w, 2 * l);
+      ctx.restore();
+    });
     if (ghostPose) {
       const [gx, gy] = this._mapXY(ghostPose.x, ghostPose.z);
       ctx.fillStyle = 'rgba(160,220,255,0.9)'; ctx.beginPath(); ctx.arc(gx, gy, 4, 0, 7); ctx.fill();
