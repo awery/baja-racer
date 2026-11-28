@@ -135,7 +135,7 @@ export const TRACKS = [
       // lies in world space, its wind blowing towards +x, the way the course crosses it.
       stamps: [
         { type: 'sandpit', s0: 596, len: 100, w: 40, natural: true, seed: 2 },
-        { type: 'dunes', x0: -200, x1: 120, z: 280, w: 180, h: 3.5, wl: 40, soft: 0.4, seed: 5, edge: 26 },
+        { type: 'dunes', x0: -200, x1: 120, z: 280, w: 180, h: 3.5, wl: 40, soft: 0.4, seed: 5, edge: 26, worn: 0.3 },
         { type: 'ford', s0: 1512, len: 86, w: 70, natural: true, shallow: 0.3, deep: 0.55, seed: 4 },
         { type: 'mudbog', s0: 1640, len: 60, w: 44, natural: true, seed: 9 },
       ],

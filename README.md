@@ -131,7 +131,9 @@ Three kinds of soft ground, each felt through the wheels and shown in its own wa
   fast is like a wall. The surface reflects the sky and sun, shows the bed in the shallows, and
   rings spread from the wheels; spray flies, and the water rinses mud and dust off the truck.
 
-On Coyote Wash the same three, and a smaller dune field, are part of the race: the minimap marks
+On Coyote Wash the same three, and a smaller dune field, are part of the race. The dunes there
+are worn down to about a third of their height where the course crosses them, so the line rolls
+and floats over the crests instead of launching off every slip face. The minimap marks
 sand in yellow, mud in brown and water in blue along the course. The pond is 0.3 m deep where you
 enter and 0.55 m further on; driving round it means leaving the track.
 

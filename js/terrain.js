@@ -284,10 +284,15 @@ export class Terrain {
       }
     }
     // 5b. stamps (obstacles, soft ground): pressed in on top, and marked as driving surface
+    // A stamp with `worn` is cut down where the course runs through it, to that fraction of its
+    // height, rising to full height over the 24 m either side that `lat` covers (a line driven
+    // through a dune field, its crests knocked down). Distances are taken before stamps mark `lat`.
+    const lat0 = (P.stamps || []).some((st) => st.worn !== undefined) ? lat.slice() : null;
     for (const st of P.stamps || []) {
       const kind = stampSurface(st);
       this._eachStampCell(st, (ix, iz, dh, w) => {
         const o = iz * N + ix;
+        if (st.worn !== undefined) dh *= lerp(st.worn, 1, smoothstep(halfW + 1, LAT_RANGE, lat0[o]));
         H[o] += dh;
         lat[o] = Math.min(lat[o], LAT_RANGE * (1 - w));
         if (kind === 'sand' || kind === 'mud') {
