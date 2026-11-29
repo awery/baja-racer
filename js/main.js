@@ -55,7 +55,10 @@ function resize() {
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 16000);
 resize();
-addEventListener('resize', resize);
+// Resizing wipes the canvas, so once frames are being drawn it is only ever done just before
+// drawing one (see frame()); a resize outside that would show as a black frame in Firefox.
+let resDirty = false;
+addEventListener('resize', () => { resDirty = true; });
 
 // which course: ?track=<id> wins, otherwise the one used last time
 const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -485,6 +488,10 @@ function frame(now) {
   if (mode !== 'paused' && !DEBUG.freeze) heli.update(dt * timeScale, vehicle);
   heli.group.visible = !aboard || DEBUG.cam.length >= 3;
   audio.update(vehicle, mode === 'race' || mode === 'finished', aboard ? 9 : heli.group.position.distanceTo(camera.position));
+  // A change of resolution decided at the end of the last frame is applied here, before drawing:
+  // resizing a canvas wipes it, and Firefox presents that wiped canvas as a black frame if
+  // nothing is drawn after the resize within the same frame.
+  if (resDirty) { resDirty = false; resize(); }
   renderer.render(scene, camera);
   input.endFrame();
   {
@@ -499,9 +506,9 @@ function frame(now) {
   if (ftTimer > 2 && document.hasFocus() && mode !== 'paused') {
     ftTimer = 0;
     if (ftAvg > 19.5 && pixelRatio > MIN_PIXEL_RATIO) {
-      pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio * (ftAvg > 26 ? 0.8 : 0.9)); resHold = 25; resize();
+      pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio * (ftAvg > 26 ? 0.8 : 0.9)); resHold = 25; resDirty = true;
     } else if (ftAvg < 17.2 && pixelRatio < maxPixelRatio && resHold <= 0) {
-      pixelRatio = Math.min(maxPixelRatio, pixelRatio * 1.06); resHold = 6; resize();
+      pixelRatio = Math.min(maxPixelRatio, pixelRatio * 1.06); resHold = 6; resDirty = true;
     }
   }
   window.__frames = (window.__frames || 0) + 1;

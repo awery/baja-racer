@@ -65,3 +65,10 @@ say so, and ask the user how it sounds.
 Driving feel, motion (camera, antenna, particles, water) and sound quality. Nobody has
 hand-driven the build you tested. State that plainly in the report, and name which of the checks
 above you actually ran.
+
+Nor what another browser presents: every screenshot comes from Chrome. Firefox shows a canvas
+that was resized after the frame's last draw as one black frame, where Chrome keeps the old
+picture, so a flicker reported from Firefox will not appear in Chrome captures. (This is why
+`main.js` only resizes the canvas just before rendering, through `resDirty`.) Firefox can be
+driven headless over Marionette, and `windowUtils.startCompositionRecording()` in its chrome
+context returns every frame it composited; keep such recordings to a couple of seconds.

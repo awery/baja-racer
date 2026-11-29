@@ -70,6 +70,9 @@ Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.
   `ShaderMaterial` that includes the chunk is a compile error.
 - Textures for geometry from the GLB use `flipY = false`, and normal maps `normalScale (s, -s)`.
 - Chained `onBeforeCompile` hooks must each set `customProgramCacheKey`.
+- Resizing the canvas wipes it. Change the size or pixel ratio only through `resDirty` in
+  `main.js`, which applies it just before the next render; Firefox presents a canvas resized
+  after the last draw as a black frame.
 
 ## Working habits that have paid off here
 
