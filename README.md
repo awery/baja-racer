@@ -22,7 +22,7 @@ The game is plain ES modules with no build step, but browsers will not load modu
 `file://`, so it needs a local web server. One is included:
 
 ```sh
-cd ~/1_repos/baja-racer
+cd baja-racer             # the folder you cloned
 python3 serve.py          # then open http://localhost:8080
 ```
 

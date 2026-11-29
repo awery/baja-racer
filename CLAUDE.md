@@ -1,6 +1,6 @@
 # Baja Dust
 
-A Baja-style desert racing game for the browser: one trophy truck, two time-trial courses and a
+A Baja-style desert racing game for the browser: one trophy truck, three time-trial courses and a
 free-drive Proving Ground. Three.js r187 (vendored), plain ES modules, no build step.
 `README.md` describes the game, its controls and its files.
 
