@@ -78,6 +78,9 @@ export class Telemetry {
     this._marked = null;         // rest position the ride-height ticks were last drawn for
   }
 
+  // the truck was put somewhere else: a jump in progress did not end in a landing
+  cancelJump() { this._air = null; }
+
   setVisible(on) { this.visible = on; this.box.classList.toggle('hidden', !on); }
   toggle() { this.setVisible(!this.visible); return this.visible; }
   setSlow(on) { this.k.slow.classList.toggle('hidden', !on); }

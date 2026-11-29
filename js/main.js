@@ -208,6 +208,7 @@ function placeOnGrid(s = track.length - 14) {
   if (splash) splash.clear();
   track.sample(s, smp);
   vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
+  telemetry.cancelJump();
   autopilot.hint = -1;
   chase.reset();
   dust.clear();
@@ -260,12 +261,14 @@ function resetToTrack() {
     const p = vehicle.pos;
     if (isFinite(p.x + p.z) && Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40) vehicle.reset(p.x, p.z, Math.atan2(vehicle.R[2], vehicle.R[8]));
     else vehicle.reset(trackDef.spawn[0], trackDef.spawn[1], (trackDef.spawn[2] * Math.PI) / 180);
+    telemetry.cancelJump();
     chase.reset(); tyreTracks.cut();
     hud.message('RESET', '', 0.9, 'small');
     return;
   }
   track.sample(race.lastSafeS, smp);
   vehicle.reset(smp.x, smp.z, Math.atan2(smp.tx, smp.tz));
+  telemetry.cancelJump();
   race.hint = -1; autopilot.hint = -1;
   chase.reset(); tyreTracks.cut();
   hud.message('RESET', '', 0.9, 'small');
@@ -423,6 +426,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const rawDt = (now - last) / 1000; last = now;
   const dt = Math.min(0.05, Math.max(0.001, rawDt));
+  input.pollPad();
   handleKeys();
 
   if (mode !== 'paused' && !DEBUG.freeze) {
@@ -474,6 +478,7 @@ function frame(now) {
   sky.update(camFocus, camera);
 
   if (mode !== 'menu' && !DEBUG.nohud) hud.update(dt, vehicle, race, ghostVisible ? ghostPose : null);
+  else if (mode === 'menu') hud.tickMessage(dt);
   // the helicopter flies on in every mode; it is hidden in the menu and in the helicopter camera,
   // which are filmed from it
   const aboard = mode === 'menu' || chase.modeName === 'Helicopter';
@@ -487,8 +492,10 @@ function frame(now) {
     perf.sample(rawDt * 1000, { pixelRatio, width: canvas.width, height: canvas.height, calls: ri.calls, triangles: ri.triangles });
   }
 
-  // dynamic resolution: keep the frame rate up on slower GPUs
-  ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt; resHold -= rawDt;
+  // dynamic resolution: keep the frame rate up on slower GPUs. A frame that spans a hidden tab
+  // (or another long stall) says nothing about the GPU, so it is left out of the average.
+  resHold -= rawDt;
+  if (rawDt < 0.25) { ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt; }
   if (ftTimer > 2 && document.hasFocus() && mode !== 'paused') {
     ftTimer = 0;
     if (ftAvg > 19.5 && pixelRatio > MIN_PIXEL_RATIO) {
@@ -503,7 +510,11 @@ function frame(now) {
 // first interaction unlocks audio
 addEventListener('pointerdown', () => audio.start(), { once: true });
 addEventListener('keydown', () => audio.start(), { once: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'race') { mode = 'paused'; hud.show('pause'); } });
+document.addEventListener('visibilitychange', () => {
+  // the frame loop stops in a hidden tab, so nothing would fade the sound out: stop it outright
+  audio.setHidden(document.hidden);
+  if (document.hidden && mode === 'race') { mode = 'paused'; hud.show('pause'); }
+});
 
 toMenu();
 if (DEBUG.nomenu) startRace();

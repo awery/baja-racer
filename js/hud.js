@@ -92,6 +92,9 @@ export class Hud {
         <button class="go" data-act="restart">RACE AGAIN <small>Enter</small></button>
         <button data-act="menu">MENU <small>Esc</small></button>
       </div>`);
+    // the in-race HUD is hidden in the menu, so key toasts (M, H, F) show here instead
+    this.menuMsg = el('div', 'msg note', '<div class="main"></div><div class="sub"></div>');
+    this.menu.append(this.menuMsg);
     root.append(this.menu, this.pause, this.finish);
     this.recordsEl = this.menu.querySelector('[data-k="records"]');
     this.tracksEl = this.menu.querySelector('[data-k="tracks"]');
@@ -146,10 +149,21 @@ export class Hud {
   }
 
   message(main, sub = '', seconds = 2, cls = '') {
-    this.msg.className = 'msg show ' + cls;
-    this.msg.children[0].textContent = main;
-    this.msg.children[1].textContent = sub;
+    const inMenu = !this.menu.classList.contains('hidden');
+    const m = inMenu ? this.menuMsg : this.msg;
+    (inMenu ? this.msg : this.menuMsg).classList.remove('show');
+    m.className = (inMenu ? 'msg note show ' : 'msg show ') + cls;
+    m.children[0].textContent = main;
+    m.children[1].textContent = sub;
     this._msgTimer = seconds;
+  }
+
+  // counts the current message down (update() does this in a race)
+  tickMessage(dt) {
+    if (this._msgTimer > 0) {
+      this._msgTimer -= dt;
+      if (this._msgTimer <= 0) { this.msg.classList.remove('show'); this.menuMsg.classList.remove('show'); }      // keep the size class while it fades
+    }
   }
 
   _set(key, text) {
@@ -157,7 +171,7 @@ export class Hud {
   }
 
   update(dt, v, race, ghostPose) {
-    if (this._msgTimer > 0) { this._msgTimer -= dt; if (this._msgTimer <= 0) this.msg.classList.remove('show'); }      // keep its size class while it fades
+    this.tickMessage(dt);
     if (!this.play) {
       this._set('lap', `${Math.min(race.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`);
       this._set('time', formatTime(race.state === 'racing' ? race.lapTime : 0));

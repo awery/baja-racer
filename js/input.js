@@ -78,24 +78,38 @@ export class Input {
     if (lq !== le) this._lookSide = lq ? 1 : -1;
     let look = (this.downLabel.has('KeyB') || (lq && le)) ? Math.PI * this._lookSide : lq ? Math.PI / 2 : le ? -Math.PI / 2 : 0;
 
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const p of pads) {
-      if (!p || !p.connected) continue;
+    const p = this._pad();
+    if (p) {
       const ax = Math.abs(p.axes[0]) > 0.08 ? p.axes[0] : 0;
       const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0;
       if (ax !== 0 || rt > 0.05 || lt > 0.05) this.usingGamepad = true;
       if (this.usingGamepad && dir === 0) steer = -Math.sign(ax) * Math.pow(Math.abs(ax), 1.6);
       thr = Math.max(thr, rt); brk = Math.max(brk, lt);
-      // right stick: orbit the camera, half way = side view, full = front view
-      const rx = p.axes.length > 2 && Math.abs(p.axes[2]) > 0.15 ? p.axes[2] : 0;
+      // right stick: orbit the camera, half way = side view, full = front view. Only on pads with
+      // the standard layout: on others axes[2] can be a trigger resting at -1, which would hold the
+      // camera on the front view
+      const rx = p.mapping === 'standard' && p.axes.length > 2 && Math.abs(p.axes[2]) > 0.15 ? p.axes[2] : 0;
       if (rx !== 0 && look === 0) look = -Math.sign(rx) * ((Math.abs(rx) - 0.15) / 0.85) * Math.PI;
       if (p.buttons[0]?.pressed || p.buttons[5]?.pressed) hand = true;      // A / RB
-      const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
-      edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH');      // LB: headlights
-      break;
     }
     s.throttle = thr; s.brake = brk; s.steer = steer; s.handbrake = hand; s.look = look;
     return s;
+  }
+
+  // the first connected pad
+  _pad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) if (p && p.connected) return p;
+    return null;
+  }
+
+  // Gamepad command buttons, as presses like the keys' (Y = R, Start = Enter, X = C, Back = Escape,
+  // LB = H). Call at the start of a frame, before the presses are read: endFrame() clears them.
+  pollPad() {
+    const p = this._pad();
+    if (!p) return;
+    const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
+    edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH');
   }
 
   endFrame() { this.pressed.clear(); }

@@ -82,6 +82,12 @@ export class GameAudio {
     this.ready = true;
   }
 
+  // while the tab is hidden: nothing updates the sound levels then, so the clock is stopped
+  setHidden(hidden) {
+    if (!this.ctx) return;
+    (hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+  }
+
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.05);

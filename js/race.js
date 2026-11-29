@@ -180,7 +180,8 @@ export class Race {
 export function formatTime(t, signed = false) {
   if (t == null || !isFinite(t)) return '--:--.--';
   const sign = t < 0 ? '-' : signed ? '+' : '';
-  t = Math.abs(t);
+  // round to hundredths first, so 69.996 reads 1:10.00 rather than 1:010.00
+  t = Math.round(Math.abs(t) * 100) / 100;
   const m = Math.floor(t / 60), s = t - m * 60;
   if (signed) return `${sign}${t.toFixed(2)}`;
   return `${sign}${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`;
