@@ -557,7 +557,7 @@ function buildBody(mats) {
   }
   group.add(new THREE.Mesh(mergeGeometries(glass), mats.glass));
 
-  // --- dark parts: chassis tub, inner fenders, bed cage, bumpers
+  // --- dark parts: chassis tub, inner fenders, bed cage, front bumper (the tail carries none)
   const dark = [];
   // The tub stops behind the cab: the live axle swings through the space under the bed, so
   // there is only a floor above it (a tub running to the tail showed as a black box under the
@@ -586,9 +586,6 @@ function buildBody(mats) {
     cage.push(tubeGeo(V(s * 0.45, -0.02, 2.74), V(s * 0.5, -0.05, 2.4), R));
     cage.push(tubeGeo(V(s * 0.45, 0.2, 2.72), V(s * 0.5, 0.16, 2.45), 0.02));
     cage.push(tubeGeo(V(s * 0.45, -0.02, 2.74), V(s * 0.45, 0.2, 2.72), 0.02));
-    // rear bumper stays
-    cage.push(tubeGeo(V(s * 0.5, 0.0, -2.74), V(s * 0.5, 0.0, -2.46), R));
-    cage.push(tubeGeo(V(s * 0.5, 0.0, -2.46), V(s * 0.5, 0.24, -2.4), R));
   }
   cage.push(tubeGeo(V(-0.7, 0.8, -1.45), V(0.7, 0.8, -1.45), R));
   cage.push(tubeGeo(V(-0.74, 0.6, -2.5), V(0.74, 0.6, -2.5), R));
@@ -598,7 +595,6 @@ function buildBody(mats) {
   cage.push(tubeGeo(V(-0.705, ROOF_Y + 0.01, ROOF_F), V(0.705, ROOF_Y + 0.01, ROOF_F), 0.024));
   cage.push(tubeGeo(V(-0.62, -0.02, 2.74), V(0.62, -0.02, 2.74), 0.036));          // front bumper
   cage.push(tubeGeo(V(-0.45, 0.2, 2.72), V(0.45, 0.2, 2.72), 0.022));
-  cage.push(tubeGeo(V(-0.66, 0.0, -2.74), V(0.66, 0.0, -2.74), 0.034));            // rear bumper
   // spring base of the whip antenna (the whip itself bends, so it is built in createTruck)
   cage.push(tubeGeo(V(WHIP[0], ROOF_Y - 0.01, WHIP[2]), V(WHIP[0], ROOF_Y + 0.07, WHIP[2] - 0.006), 0.016, 8));
   group.add(new THREE.Mesh(mergeGeometries(cage), mats.steel));
