@@ -1,5 +1,7 @@
 # Baja Dust
 
+**[Play it in your browser](https://awery.github.io/baja-racer/)**
+
 A Baja-style desert time-trial racer that runs in the browser. Realistic-looking trophy truck with
 working long-travel suspension, arcade handling, third-person chase camera.
 
@@ -242,6 +244,8 @@ The renderer lowers its internal resolution automatically if the frame rate drop
 playable on integrated graphics. `?aa=0` turns off multisampling for a little extra headroom.
 
 ## Credits and licences
+
+The game is released under the MIT licence (see `LICENSE`). Third-party parts keep their own:
 
 - [three.js](https://threejs.org) r187 — MIT (see `vendor/three/LICENSE`).
 - Ground textures from [Poly Haven](https://polyhaven.com), all CC0 (public domain):
