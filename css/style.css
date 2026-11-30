@@ -101,6 +101,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .records a { opacity: 0.55; text-decoration: underline; cursor: pointer; }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; font-size: 15px; margin-top: 12px; }
 .keys span { opacity: 0.85; margin-left: 4px; }
+.keys.race .pg { opacity: 0.35; }
 .pad { font-size: 14px; opacity: 0.6; margin: 10px 0 0; }
 .results .r { display: flex; justify-content: space-between; font-size: 24px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-variant-numeric: tabular-nums; }
 .results .r.best b { color: var(--accent); }

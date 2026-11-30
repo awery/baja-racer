@@ -6,9 +6,10 @@ import { CHECKPOINTS } from './race.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
-// Keys that go by position carry data-code, so their caption can follow the keyboard layout
-const CONTROLS_HTML = `
-  <div class="keys">
+// Keys that go by position carry data-code, so their caption can follow the keyboard layout.
+// The Proving Ground's own commands are greyed out when a race course is selected.
+const controlsHtml = (play) => `
+  <div class="keys${play ? '' : ' race'}">
     <div><kbd data-code="KeyW">W</kbd><kbd>↑</kbd><span>Throttle</span></div>
     <div><kbd data-code="KeyS">S</kbd><kbd>↓</kbd><span>Brake / reverse</span></div>
     <div><kbd data-code="KeyA">A</kbd><kbd data-code="KeyD">D</kbd><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
@@ -21,9 +22,9 @@ const CONTROLS_HTML = `
     <div><kbd>H</kbd><span>Headlights: off / low / high / full</span></div>
     <div><kbd>F</kbd><span>FPS graph</span></div>
     <div><kbd>G</kbd><span>Suspension gauges</span></div>
-    <div><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>
-    <div><kbd>V</kbd><span>Truck setup (Proving Ground)</span></div>
-    <div><kbd>L</kbd><span>Low range, below 10 km/h (Proving Ground)</span></div>
+    <div class="pg"><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>
+    <div class="pg"><kbd>V</kbd><span>Truck setup (Proving Ground)</span></div>
+    <div class="pg"><kbd>L</kbd><span>Low range, below 10 km/h (Proving Ground)</span></div>
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights · right stick look around</p>`;
 
@@ -76,7 +77,7 @@ export class Hud {
         <div class="tracks" data-k="tracks"></div>
         <button class="go" data-act="start">${play ? 'FREE DRIVE' : 'START RACE'} <small>Enter</small></button>
         <div class="records" data-k="records"></div>
-        ${CONTROLS_HTML}
+        ${controlsHtml(play)}
       </div>`);
     this.pause = el('div', 'overlay pause hidden', `
       <div class="card small">
@@ -84,7 +85,7 @@ export class Hud {
         <button class="go" data-act="resume">RESUME <small>P</small></button>
         <button data-act="restart">${play ? 'BACK TO THE START POINT' : 'RESTART RACE'}</button>
         <button data-act="menu">QUIT TO MENU</button>
-        ${CONTROLS_HTML}
+        ${controlsHtml(play)}
       </div>`);
     this.finish = el('div', 'overlay finish hidden', `
       <div class="card small">
