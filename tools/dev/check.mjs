@@ -13,7 +13,8 @@
 //              from rest in each on full throttle
 //   climb      a line threading the rock climb's boulders reaches the top at 5 and 8 m/s
 //   setup      with every setup slider at either end the truck rests at the height asked for, does
-//              not creep, and the simulation stays finite over the whoops (it may roll over)
+//              not creep, and the simulation stays finite over the whoops (it may roll over); aired-
+//              down tyres pull away in sand and mud better than stock, stock better than pumped up
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
 // If you change the physics or a course on purpose, update the reference values below in the
@@ -157,11 +158,11 @@ if (on('dunes')) {
 
 if (on('setup')) {
   console.log('setup');
-  const { terrain } = await proving();
+  const { def, terrain } = await proving();
   const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const cases = {
-    'softest, highest': { springs: 0.5, damping: 0.4, rideHeight: 0.12, antiRoll: 0, power: 1.5, frontDrive: 0, grip: 1.3 },
-    'stiffest, lowest': { springs: 2, damping: 2, rideHeight: -0.1, antiRoll: 2.5, power: 1.5, frontDrive: 1, grip: 0.7 },
+    'softest, highest': { springs: 0.5, damping: 0.4, rideHeight: 0.12, antiRoll: 0, power: 1.5, frontDrive: 0, grip: 1.3, pressure: 8 },
+    'stiffest, lowest': { springs: 2, damping: 2, rideHeight: -0.1, antiRoll: 2.5, power: 1.5, frontDrive: 1, grip: 0.7, pressure: 40 },
     'soft and low': { ...STOCK_SETUP, springs: 0.5, rideHeight: -0.1 },
     'stiff and high': { ...STOCK_SETUP, springs: 2, rideHeight: 0.12, damping: 0.4 },
   };
@@ -173,6 +174,17 @@ if (on('setup')) {
     let finite = true, n = 0;
     while (w.pos.x < -50 && n++ < 12 * 240 && w.upY > 0.2) { w.step(DT, { throttle: w.speed < 20 ? 1 : 0, brake: 0, steer: along(w, 100), handbrake: false }); if (!isFinite(w.pos.x + w.pos.y + w.pos.z + w.vel.x + w.angVel.x)) { finite = false; break; } }
     report(Math.abs(h - want) < 0.02 && creep < 0.05 && finite, `${name.padEnd(17)} rests ${h.toFixed(3)} m up (expect ${want.toFixed(2)}), creep ${creep.toFixed(3)} m/s, whoops: ${!finite ? 'NOT FINITE' : w.upY > 0.2 ? 'through' : 'rolled over'}`);
+  }
+  // tyre pressure: aired down pulls away from rest in soft ground better, and pumped up still moves
+  for (const type of ['sandpit', 'mudbog']) {
+    const st = def.terrain.stamps.find((s) => s.type === type), got = [];
+    for (const pressure of [8, 22, 40]) {
+      const v = new Vehicle(terrain); v.applySetup({ ...STOCK_SETUP, pressure }); v.reset((st.x0 + st.x1) / 2, st.z, Math.PI / 2, 0);
+      for (let i = 0; i < 240; i++) v.step(DT, none);
+      const x0 = v.pos.x; for (let i = 0; i < 4 * 240; i++) v.step(DT, { throttle: 1, brake: 0, steer: along(v, st.z), handbrake: false });
+      got.push(v.pos.x - x0);
+    }
+    report(got[0] > got[1] + 3 && got[1] > got[2] + 3 && got[2] > 2, `${st.label.padEnd(13)} from rest at 8 / 22 / 40 psi: ${got.map((d) => d.toFixed(1)).join(' / ')} m in 4 s (expect falling, each step > 3 m, last > 2)`);
   }
 }
 

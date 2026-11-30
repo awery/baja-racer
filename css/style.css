@@ -157,12 +157,12 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .setup .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
 .setup .hd b { font-size: 15px; letter-spacing: 0.08em; color: var(--accent); }
 .setup .hd span { font-size: 12px; opacity: 0.7; }
-.setup label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: baseline; margin-bottom: 5px; font-size: 13px; }
+.setup label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: baseline; margin-bottom: 3px; font-size: 13px; }
 .setup label span { opacity: 0.8; font-weight: 600; }
 .setup label i { font-style: normal; font-weight: 700; }
 .setup label i.changed { color: var(--accent); }
 .setup input[type=range] { grid-column: 1 / 3; width: 100%; height: 14px; margin: 1px 0 0; accent-color: var(--accent); cursor: pointer; }
-.setup .presets { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 7px; }
+.setup .presets { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 5px; }
 .setup .presets button { width: auto; margin: 0; padding: 4px 8px; font-size: 12px; font-style: normal; font-weight: 700; letter-spacing: 0.02em; }
 .setup .note { font-size: 11px; opacity: 0.6; line-height: 1.3; }
 .loading:not(.hidden) ~ .setup { display: none; }

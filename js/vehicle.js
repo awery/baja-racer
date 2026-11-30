@@ -20,14 +20,16 @@ export const SPEC = {
   maxSteerLow: 0.56, maxSteerHigh: 0.12,
   power: 440000, maxDrive: 15500, brakeForce: 30000,
   frontDrive: 0.3,                       // share of drive torque sent to the front axle
+  tyrePressure: 22,                      // psi
   dragCoef: 3.0, downforce: 1.5,
   gearTop: [0, 17, 28, 39, 50, 63],     // m/s at the redline in each gear
   redline: 7200, idle: 1300,
 };
 
 // What the setup panel can change, as multipliers of SPEC (rideHeight in metres, frontDrive as
-// the share of drive sent to the front axle). At these stock values applySetup() changes nothing.
-export const STOCK_SETUP = { springs: 1, damping: 1, rideHeight: 0, antiRoll: 1, power: 1, frontDrive: SPEC.frontDrive, grip: 1 };
+// the share of drive sent to the front axle, pressure in psi). At these stock values applySetup()
+// changes nothing.
+export const STOCK_SETUP = { springs: 1, damping: 1, rideHeight: 0, antiRoll: 1, power: 1, frontDrive: SPEC.frontDrive, grip: 1, pressure: SPEC.tyrePressure };
 
 // Points on the body that can touch the ground (body frame)
 const BODY_POINTS = [
@@ -116,6 +118,19 @@ export class Vehicle {
       w.f0 = w.staticLoad - w.k * w.rest;
     }
     this.arbK = u.antiRoll; this.powerK = u.power; this.gripK = u.grip; this.frontDrive = u.frontDrive;
+    // Tyre pressure. Aired down, the footprint grows: the tyre floats on sand and mud instead of
+    // digging in, but its sidewalls flex (lazier steering, a little less grip on hard ground at
+    // the limit) and it rolls harder. Pumped up, it is sharp and free-rolling on hard ground but
+    // sinks in soft ground and has less to grip with on loose dirt. Every factor is exactly 1 at
+    // stock, so nothing moves on the race courses.
+    const p = u.pressure / SPEC.tyrePressure;
+    this.sinkK = p ** 0.8;                                 // how far sand and mud give under the tyre
+    this.ploughSandK = p ** 1.1; this.ploughMudK = p ** 0.25;
+    this.sandLoss = 0.22 * p ** 0.8; this.mudLoss = 0.5 * p ** 0.2;
+    this.slipK = p ** -0.35;                               // slip angle at peak side force
+    this.hardGripK = 1 - 0.07 * Math.max(0, 1 - p);
+    this.looseGripK = 1 - 0.1 * Math.max(0, p - 1);
+    this.rollK = p ** -0.6;
   }
 
   reset(x, z, heading, speed = 0) {
@@ -240,7 +255,7 @@ export class Vehicle {
       }
       // soft ground gives under the tyre: less at speed, when it skims over the top
       let comp = w.tMax - tBest;
-      if (w.sand > 0 || w.mud > 0) comp -= 0.08 * w.sand * (1 - 0.6 * smoothstep(4, 28, speedAbs)) + 0.2 * w.mud * (1 - 0.4 * smoothstep(3, 20, speedAbs));
+      if (w.sand > 0 || w.mud > 0) comp -= 0.08 * w.sand * (1 - 0.6 * smoothstep(4, 28, speedAbs)) * this.sinkK + 0.2 * w.mud * (1 - 0.4 * smoothstep(3, 20, speedAbs)) * this.sinkK;
       w._hx = hx; w._hy = hy; w._hz = hz;
       if (comp > 0) {
         w.contact = true; grounded++;
@@ -329,13 +344,13 @@ export class Vehicle {
       const vlong = vpx * fwx + vpy * fwy + vpz * fwz;
       const vlat = vpx * sx + vpy * sy + vpz * sz;
 
-      let mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off) * this.gripK;
+      let mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off) * this.gripK * lerp(this.hardGripK, this.looseGripK, w.off);
       // soft ground: less grip, and it has to be ploughed through (applied below, outside the tyre's grip limit)
       let plough = 0;
       if (w.sand > 0 || w.mud > 0 || w.water > 0) {
-        mu *= (1 - 0.22 * w.sand) * (1 - 0.5 * w.mud) * (1 - 0.25 * Math.min(1, w.water * 4));
+        mu *= (1 - this.sandLoss * w.sand) * (1 - this.mudLoss * w.mud) * (1 - 0.25 * Math.min(1, w.water * 4));
         const sp = Math.abs(vlong);
-        plough = load * (w.sand * lerp(0.25, 0.12, smoothstep(3, 30, sp)) + w.mud * (0.32 + 0.012 * sp))
+        plough = load * (w.sand * lerp(0.25, 0.12, smoothstep(3, 30, sp)) * this.ploughSandK + w.mud * (0.32 + 0.012 * sp) * this.ploughMudK)
           + w.water * (150 * sp + 17 * sp * sp);                // water: mostly speed squared
         plough = Math.sign(vlong) * Math.min(plough, sp * C_STICK);
       }
@@ -343,7 +358,7 @@ export class Vehicle {
 
       // lateral: slip-angle curve, damper at very low speed
       const alpha = Math.atan2(vlat, Math.abs(vlong) + 1.5);
-      const a = Math.abs(alpha) / (w.front ? 0.15 : 0.135);
+      const a = Math.abs(alpha) / ((w.front ? 0.15 : 0.135) * this.slipK);
       const g = a < 1 ? 1.5 * a - 0.5 * a * a * a : 1 - 0.14 * smoothstep(1, 3.2, a);
       let fy = -Math.sign(vlat) * Math.min(maxF * g, Math.abs(vlat) * C_STICK);
       const lockedRear = hand && !w.front;
@@ -351,7 +366,7 @@ export class Vehicle {
 
       // longitudinal
       let fx = 0;
-      const rollRes = (12 + 60 * w.off) * vlong + Math.sign(vlong) * Math.min(Math.abs(vlong) * 200, 60 + 300 * w.off);
+      const rollRes = ((12 + 60 * w.off) * vlong + Math.sign(vlong) * Math.min(Math.abs(vlong) * 200, 60 + 300 * w.off)) * this.rollK;
       fx -= rollRes;
       if (lockedRear) {
         fx -= Math.sign(vlong) * Math.min(maxF * 0.85, Math.abs(vlong) * C_STICK);
