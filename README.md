@@ -109,10 +109,18 @@ in `js/stamps.js`.
 
 ### Truck setup
 
-`V` opens a panel of sliders that change the truck as you drive: spring stiffness, dampers, ride
-height, anti-roll bars, engine power, the share of drive sent to the front wheels, tyre grip and
-tyre pressure, plus a few presets (Stock, Soft, Stiff, Crawler, Sand, Rear-drive). Hover a slider
-for what it does. Tyre pressure is a trade-off: aired down (stock is 22 psi), the tyres float over
+`V` opens a panel that changes the truck as you drive: spring stiffness, dampers, ride height,
+anti-roll bars, engine power, final drive, the share of drive sent to the front wheels, the front
+and rear differentials, tyre grip and tyre pressure, plus a few presets (Stock, Soft, Stiff,
+Crawler, Sand, Rear-drive). Hover a setting for what it does.
+
+A shorter final drive (stock is 3.73 : 1) pulls harder at low speed and climbs better, but the
+automatic shifts sooner and the shortest gearing runs out of revs at about 155 km/h; the stock
+truck already reaches its top speed, so the gearing only goes shorter. Each differential can be
+open (the wheel with less grip, or one in the air, sets the drive for both), limited-slip (stock)
+or locked (the drive goes where the grip is, but the axle scrubs and pushes wide in turns).
+
+Tyre pressure is a trade-off: aired down (stock is 22 psi), the tyres float over
 the sand pit, the mud bog and the dunes and soak up the washboard, but the truck sits lower,
 steers lazily and rolls harder on the lake bed, and below about 14 psi a big hit squashes a tyre
 down to its rim (a clank, and a word on screen). Pumped up, the truck rides a little higher and is

@@ -27,13 +27,21 @@ export const SPEC = {
                                          // before its rim meets the ground
   dragCoef: 3.0, downforce: 1.5,
   gearTop: [0, 17, 28, 39, 50, 63],     // m/s at the redline in each gear
+  finalDrive: 3.73,                      // axle ratio the gear speeds above are for
   redline: 7200, idle: 1300,
 };
 
+// Differentials: open (equal drive to both wheels, so the one with less grip sets it), limited-slip
+// (stock: each wheel gets half and keeps what it can use) and locked (both wheels turn together).
+export const DIFF_OPEN = 0, DIFF_LSD = 1, DIFF_LOCKED = 2;
+
 // What the setup panel can change, as multipliers of SPEC (rideHeight in metres, frontDrive as
-// the share of drive sent to the front axle, pressure in psi). At these stock values applySetup()
-// changes nothing.
-export const STOCK_SETUP = { springs: 1, damping: 1, rideHeight: 0, antiRoll: 1, power: 1, frontDrive: SPEC.frontDrive, grip: 1, pressure: SPEC.tyrePressure };
+// the share of drive sent to the front axle, pressure in psi, finalDrive as the axle ratio, the
+// diffs as DIFF_*). At these stock values applySetup() changes nothing.
+export const STOCK_SETUP = {
+  springs: 1, damping: 1, rideHeight: 0, antiRoll: 1, power: 1, frontDrive: SPEC.frontDrive, grip: 1, pressure: SPEC.tyrePressure,
+  finalDrive: SPEC.finalDrive, frontDiff: DIFF_LSD, rearDiff: DIFF_LSD,
+};
 
 // Points on the body that can touch the ground (body frame)
 const BODY_POINTS = [
@@ -59,6 +67,7 @@ function makeWheel(cfg, side, front) {
     spin: 0, omega: 0, slipLat: 0, slipLong: 0, spinning: false, locked: false,
     cx: 0, cy: 0, cz: 0,            // contact point (world)
     nx: 0, ny: 1, nz: 0,            // ground normal
+    avail: 0, vlong: 0,             // drive force the tyre can take, and its rolling speed (for the diffs)
     off: 0, playa: 0,               // surface under the wheel
     sand: 0, mud: 0, water: 0,      // soft sand / mud (0..1), depth of water (m)
     fs: 0,
@@ -147,6 +156,13 @@ export class Vehicle {
     // Load past which the difference from the stock tyre stops growing: aired down, the rim
     // meets the ground and takes the hit. (The suspension's loads in a hard hit are arcade-high;
     // these limits keep the squash to what a tyre has.)
+    // Final drive, relative to stock: shorter (> 1) multiplies the drive the engine can put down
+    // below its power limit and divides every gear's speed. The rev limiter only matters when top
+    // gear runs out before the air does, so the stock truck (which tops out below its redline)
+    // never meets it.
+    this.gearK = u.finalDrive / SPEC.finalDrive;
+    this.gearTop = SPEC.gearTop.map((v) => v / this.gearK);
+    this.frontDiff = u.frontDiff; this.rearDiff = u.rearDiff;
     this.rimF = this.tyreC > 0 ? SPEC.tyreSquash[1] / this.tyreC : this.tyreC < 0 ? SPEC.tyreSquash[0] / this.tyreC : Infinity;
   }
 
@@ -220,8 +236,9 @@ export class Vehicle {
     if (this.gear >= 1) {
       brakeIn = brk;
       const tq = 0.84 + 0.16 * Math.sin(Math.PI * clamp((this.rpm - 2200) / 5200, 0, 1));
-      drive = thr * Math.min(S.maxDrive * this.powerK, (S.power * this.powerK) / Math.max(Math.abs(vf), 1)) * tq;
+      drive = thr * Math.min(S.maxDrive * this.powerK * this.gearK, (S.power * this.powerK) / Math.max(Math.abs(vf), 1)) * tq;
       if (this.shiftTimer > 0) drive *= 0.3;
+      if (this.gearK !== 1 && this.gear === 5) drive *= clamp((S.redline + 100 - this.rpm) / 250, 0, 1);   // rev limiter
     } else {
       brakeIn = thr;
       drive = -brk * 9000 * clamp(1 - (-vf) / 14, 0, 1);
@@ -311,9 +328,10 @@ export class Vehicle {
       w.steer = w.front ? this.steer : 0;
 
       if (!w.contact) {
+        w.avail = 0;
         // free-spinning wheel
         if (w.driven && this.gear !== 0) {
-          const tgt = (this.gear >= 1 ? 1 : -1) * (S.gearTop[Math.max(1, this.gear)] / r) * (0.25 + 0.75 * this.throttle);
+          const tgt = (this.gear >= 1 ? 1 : -1) * (this.gearTop[Math.max(1, this.gear)] / r) * (0.25 + 0.75 * this.throttle);
           if (this.throttle > 0.05) w.omega += (tgt - w.omega) * Math.min(1, 2.5 * dt);
         }
         if (brakeIn > 0.1 || (hand && !w.front)) w.omega *= Math.max(0, 1 - 12 * dt);
@@ -407,11 +425,26 @@ export class Vehicle {
         if (w.driven && drive !== 0) {
           const latUse = Math.min(1, Math.abs(fy) / Math.max(1, maxF));
           const avail = maxF * Math.max(w.front ? 0.2 : 0.3, Math.sqrt(1 - latUse * latUse));
-          const want = drive * 0.5 * (w.front ? this.frontDrive : 1 - this.frontDrive);
+          let want = drive * 0.5 * (w.front ? this.frontDrive : 1 - this.frontDrive);
+          const diff = w.front ? this.frontDiff : this.rearDiff;
+          if (diff !== DIFF_LSD) {
+            const other = wheels[i ^ 1].avail;           // the other wheel's, from its latest step
+            // open: the wheel with less grip sets the drive to both (a wheel in the air: none);
+            // locked: this wheel also takes what the other one cannot put down
+            if (diff === DIFF_OPEN) want = Math.sign(want) * Math.min(Math.abs(want), other);
+            else want += Math.sign(want) * Math.max(0, Math.abs(want) - other);
+          }
+          w.avail = avail;
           if (Math.abs(want) > avail) { w.spinning = true; fx += Math.sign(want) * avail; }
           else fx += want;
         }
+        // a locked axle turns both wheels at one speed: in a turn its tyres scrub, the inner one
+        // pushed and the outer one held back, which resists the turn
+        if (w.driven && (w.front ? this.frontDiff : this.rearDiff) === DIFF_LOCKED && wheels[i ^ 1].contact) {
+          fx += clamp(6000 * (wheels[i ^ 1].vlong - vlong), -0.1 * maxF, 0.1 * maxF);
+        }
       }
+      w.vlong = vlong;
       // friction circle
       const k = Math.hypot(fx / (maxF * 1.05 + 1), fy / (maxF + 1));
       if (k > 1) { fx /= k; fy /= k; }
@@ -556,11 +589,15 @@ export class Vehicle {
     const wheelV = Math.abs(drivenOmega) * r;
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
     if (this.gear >= 1) {
-      const top = S.gearTop;
+      const top = this.gearTop;
       let rpm = (S.redline * wheelV) / top[this.gear];
       if (this.shiftTimer <= 0) {
-        if (rpm > 6750 && this.gear < 5) { this.gear++; this.shiftTimer = 0.16; }
-        else if (this.gear > 1 && (S.redline * wheelV) / top[this.gear - 1] < 5200 && rpm < 3600) { this.gear--; this.shiftTimer = 0.1; }
+        // shifts follow the wheels. With a shorter final drive, not the overspeed of spinning ones,
+        // which would shift up at walking pace and hunt between first and second; the stock
+        // gearing keeps its original shift points so lap times and ghosts stay comparable.
+        const sv = this.gearK === 1 ? wheelV : Math.min(wheelV, Math.abs(vf) + 2), srpm = (S.redline * sv) / top[this.gear];
+        if (srpm > 6750 && this.gear < 5) { this.gear++; this.shiftTimer = 0.16; }
+        else if (this.gear > 1 && (S.redline * sv) / top[this.gear - 1] < 5200 && srpm < 3600) { this.gear--; this.shiftTimer = 0.1; }
         rpm = (S.redline * wheelV) / top[this.gear];
       }
       const launch = S.idle + this.throttle * 2600 * clamp(1 - wheelV / 9, 0, 1);

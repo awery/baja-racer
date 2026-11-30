@@ -152,17 +152,22 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .telemetry .slow { color: var(--accent); font-weight: 800; letter-spacing: 0.1em; font-size: 13px; justify-content: flex-start !important; }
 
 /* truck setup panel */
-.setup { position: absolute; right: 18px; top: 246px; width: 268px; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px;
+.setup { position: absolute; right: 18px; top: 246px; width: 338px; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px;
   border-right: 4px solid var(--accent); padding: 10px 14px 11px; pointer-events: auto; zoom: var(--ui-scale, 1); font-variant-numeric: tabular-nums; }
-.setup .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+.setup .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .setup .hd b { font-size: 15px; letter-spacing: 0.08em; color: var(--accent); }
 .setup .hd span { font-size: 12px; opacity: 0.7; }
-.setup label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: baseline; margin-bottom: 3px; font-size: 13px; }
-.setup label span { opacity: 0.8; font-weight: 600; }
-.setup label i { font-style: normal; font-weight: 700; }
-.setup label i.changed { color: var(--accent); }
-.setup input[type=range] { grid-column: 1 / 3; width: 100%; height: 14px; margin: 1px 0 0; accent-color: var(--accent); cursor: pointer; }
-.setup .presets { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 5px; }
+/* one line per setting: name, control, value */
+.setup .row { display: grid; grid-template-columns: 94px 1fr 96px; gap: 0 8px; align-items: center; min-height: 22px; font-size: 13px; }
+.setup .row > span { opacity: 0.8; font-weight: 600; white-space: nowrap; }
+.setup .row i { font-style: normal; font-weight: 700; text-align: right; white-space: nowrap; }
+.setup .row i.changed { color: var(--accent); }
+.setup input[type=range] { width: 100%; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.setup .seg { grid-column: 2 / 4; display: flex; gap: 3px; }
+.setup .seg button { flex: 1; width: auto; margin: 0; padding: 2px 4px; font-size: 12px; font-style: normal; font-weight: 600; letter-spacing: 0.02em; text-align: center; opacity: 0.75; }
+.setup .seg button.on { opacity: 1; background: rgba(255, 255, 255, 0.28); border-color: rgba(255, 255, 255, 0.55); }
+.setup .seg.changed button.on { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+.setup .presets { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 6px; }
 .setup .presets button { width: auto; margin: 0; padding: 4px 8px; font-size: 12px; font-style: normal; font-weight: 700; letter-spacing: 0.02em; }
 .setup .note { font-size: 11px; opacity: 0.6; line-height: 1.3; }
 .loading:not(.hidden) ~ .setup { display: none; }

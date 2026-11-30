@@ -16,7 +16,9 @@
 //              what soft tyres squash, more what hard ones do not), does not creep, and the
 //              simulation stays finite over the whoops (it may roll over); aired-down tyres pull
 //              away in sand and mud better than stock, stock better than pumped up, soak up the
-//              washboard better, and at 8 psi strike their rims on the big whoops
+//              washboard better, and at 8 psi strike their rims on the big whoops; a shorter final
+//              drive launches harder and the shortest meets the rev limiter; a locked rear axle
+//              turns wider
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
 // If you change the physics or a course on purpose, update the reference values below in the
@@ -163,8 +165,8 @@ if (on('setup')) {
   const { def, terrain } = await proving();
   const none = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const cases = {
-    'softest, highest': { springs: 0.5, damping: 0.4, rideHeight: 0.12, antiRoll: 0, power: 1.5, frontDrive: 0, grip: 1.3, pressure: 8 },
-    'stiffest, lowest': { springs: 2, damping: 2, rideHeight: -0.1, antiRoll: 2.5, power: 1.5, frontDrive: 1, grip: 0.7, pressure: 40 },
+    'softest, highest': { springs: 0.5, damping: 0.4, rideHeight: 0.12, antiRoll: 0, power: 1.5, frontDrive: 0, grip: 1.3, pressure: 8, finalDrive: 5.38, frontDiff: 0, rearDiff: 0 },
+    'stiffest, lowest': { springs: 2, damping: 2, rideHeight: -0.1, antiRoll: 2.5, power: 1.5, frontDrive: 1, grip: 0.7, pressure: 40, finalDrive: 3.73, frontDiff: 2, rearDiff: 2 },
     'soft and low': { ...STOCK_SETUP, springs: 0.5, rideHeight: -0.1 },
     'stiff and high': { ...STOCK_SETUP, springs: 2, rideHeight: 0.12, damping: 0.4 },
   };
@@ -206,6 +208,29 @@ if (on('setup')) {
   report(wb[0] < wb[1] * 0.92 && wb[1] < wb[2], `washboard at 15 m/s, body shaking at 8 / 22 / 40 psi: ${wb.map((x) => x.toFixed(3)).join(' / ')} g rms (expect 8 psi > 8% below stock, 40 psi above)`);
   const rims = [8, 16].map((p) => run('BIG WHOOPS', 20, p).rims);
   report(rims[0] > 0 && rims[1] === 0, `big whoops at 20 m/s, rim strikes at 8 / 16 psi: ${rims.join(' / ')} (expect some / none)`);
+  // final drive: shorter launches harder; the shortest runs into the rev limiter in top gear
+  const flat = (setup, secs, until) => {
+    const v = new Vehicle(terrain); v.applySetup({ ...STOCK_SETUP, ...setup }); v.reset(-240, -130, Math.PI / 2, until ? 0 : 40);
+    let t = 0, vmax = 0;
+    for (; t < secs; t += DT) {
+      v.step(DT, { throttle: 1, brake: 0, steer: along(v, -130), handbrake: false });
+      if (v.pos.x > 230) { const g = v.gear, sp = v.speed; v.reset(-240, -130, Math.PI / 2, sp); v.gear = g; }
+      vmax = Math.max(vmax, v.speed * 3.6);
+      if (until && vmax >= until) break;
+    }
+    return until ? t : vmax;
+  };
+  const t100 = [3.73, 4.56].map((fd) => flat({ finalDrive: fd }, 20, 100)), top = flat({ finalDrive: 5.38 }, 60);
+  report(t100[1] < t100[0] - 0.4 && top > 145 && top < 160, `0-100 km/h at 3.73 / 4.56 : 1: ${t100.map((t) => t.toFixed(2)).join(' / ')} s (expect 4.56 > 0.4 s quicker); top speed at 5.38 : 1: ${top.toFixed(0)} km/h (expect 145-160, rev limiter)`);
+  // diffs: a locked rear axle pushes wide on the skid pad
+  const radius = (setup) => {
+    const v = new Vehicle(terrain); v.applySetup({ ...STOCK_SETUP, ...setup }); v.reset(165, -20, Math.PI / 2, 15);
+    let r = 0, n = 0;
+    for (let t = 0; t < 10; t += DT) { v.step(DT, { throttle: v.speed < 15 ? 0.8 : 0, brake: 0, steer: 0.5, handbrake: false }); if (t > 5) { r += Math.abs(v.speed / (v.angVel.y || 1e-6)); n++; } }
+    return r / n;
+  };
+  const rad = [{}, { rearDiff: 2 }].map(radius);
+  report(rad[1] > rad[0] * 1.1, `turning circle at 15 m/s, half lock, LSD / locked rear: ${rad.map((r) => r.toFixed(1)).join(' / ')} m (expect locked > 10% wider)`);
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
