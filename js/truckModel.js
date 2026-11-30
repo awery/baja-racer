@@ -742,9 +742,9 @@ function buildWheelGeometries() {
   return { tyre, rim, hole, disc };
 }
 
-function buildWheel(geos, mats) {
+function buildWheel(geos, mats, tyreMat = mats.tyre) {
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(geos.tyre, mats.tyre));
+  g.add(new THREE.Mesh(geos.tyre, tyreMat));
   g.add(new THREE.Mesh(geos.rim, mats.rim));
   g.add(new THREE.Mesh(geos.hole, mats.black));
   g.add(new THREE.Mesh(geos.disc, mats.disc));
@@ -866,6 +866,32 @@ export function createMaterials() {
   for (const m of [mats.paintSide, mats.paintTop, mats.tailgate]) addDustFilm(m);
   for (const m of Object.values(mats)) addSunVisibility(m);
   return mats;
+}
+
+// A road wheel's tyre, squashed where it meets the ground: flattened to a plane `uFlat` from the
+// hub and its sidewalls bulging out beside the patch. Done in the vertex shader, in the tyre's own
+// spinning frame, where uDown is the direction to the ground. Each road wheel has its own copy of
+// the material for its own values; the copies share one shader program.
+function squashTyreMaterial(base) {
+  const m = new THREE.MeshStandardMaterial({ color: base.color, map: base.map, roughness: base.roughness, metalness: base.metalness });
+  const u = (m.userData.squash = { uDown: { value: new THREE.Vector3(0, -1, 0) }, uFlat: { value: 9 }, uBulge: { value: 0 } });
+  const R = SPEC.wheelRadius, rim = 0.236 * (R / 0.5);
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uDown;\nuniform float uFlat;\nuniform float uBulge;')
+      .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+        {
+          float dn = dot( transformed, uDown );                     // depth below the hub
+          float c = max( dn, 0.0 ) / max( length( transformed.yz ), 1e-3 );
+          float c2 = c * c, c4 = c2 * c2;
+          float wall = smoothstep( ${(rim + 0.01).toFixed(3)}, ${(rim + 0.1).toFixed(3)}, length( transformed.yz ) ) * ( 1.0 - smoothstep( ${(R - 0.06).toFixed(3)}, ${(R - 0.005).toFixed(3)}, length( transformed.yz ) ) );
+          transformed.x += sign( transformed.x ) * uBulge * c4 * wall;
+          if ( dn > uFlat ) transformed -= uDown * ( dn - uFlat );
+        }`);
+  };
+  m.customProgramCacheKey = () => 'tyresquash';
+  return addSunVisibility(m);
 }
 
 function springGeo(turns = 9, radius = 0.062, wire = 0.011) {
@@ -990,10 +1016,11 @@ export function createTruck(opts = {}) {
     const side = i % 2 === 0 ? 1 : -1;
     const pivot = new THREE.Group();          // steer
     const spin = new THREE.Group();           // roll
-    const w = buildWheel(wgeo, mats);
+    const tyreMat = opts.ghost ? mats.tyre : squashTyreMaterial(mats.tyre);
+    const w = buildWheel(wgeo, mats, tyreMat);
     if (side < 0) w.rotation.y = Math.PI;
     spin.add(w); pivot.add(spin); root.add(pivot);
-    wheels.push({ pivot, spin, side, front: i < 2, cfg, hx: cfg.x * side, hy: cfg.hy, hz: cfg.z, c: new THREE.Vector3() });
+    wheels.push({ pivot, spin, side, front: i < 2, cfg, hx: cfg.x * side, hy: cfg.hy, hz: cfg.z, c: new THREE.Vector3(), squash: tyreMat.userData.squash, flat: 0, bulge: 0 });
   }
 
   // ---- suspension links: unit cylinders stretched between two points every frame
@@ -1088,6 +1115,20 @@ export function createTruck(opts = {}) {
       w.pivot.position.copy(w.c);
       w.pivot.rotation.y = steer;
       w.spin.rotation.x = spin;
+      if (w.squash) {
+        // ground direction in the tyre's frame: undo the spin, and the half turn of the left wheels
+        const c = Math.cos(spin), s = Math.sin(spin);
+        w.squash.uDown.value.set(0, -c, w.side > 0 ? s : -s);
+        // flat patch where the physics puts the ground (the stock tyre's give is in its springs,
+        // so it flattens only by what a softer tyre squashes more); the bulge shows the whole load
+        // (only where the physics has it: when a step or ramp face ahead holds the wheel, the
+        // ground under the hub is lower and a flat there would hang in the air)
+        const pw = vehicle && vehicle.wheels[i], on = pw && pw.contact, ease = Math.min(1, 30 * dt);
+        w.flat += ((on && pw.under ? Math.max(0, pw.defl) : 0) - w.flat) * ease;
+        w.squash.uFlat.value = w.flat > 1e-4 ? SPEC.wheelRadius - w.flat : 9;
+        w.bulge += ((on ? 0.6 * Math.min(0.15, pw.fs / vehicle.tyreK) : 0) - w.bulge) * ease;
+        w.squash.uBulge.value = w.bulge;
+      }
     }
     // live axle: both rear wheels tilt with the axle
     const roll = Math.atan2(wheels[2].c.y - wheels[3].c.y, wheels[2].c.x - wheels[3].c.x);

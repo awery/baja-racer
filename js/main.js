@@ -202,7 +202,7 @@ const autopilot = new Autopilot(track, trackDef.autopilot);
 let mode = 'menu';            // menu | race | paused | finished
 const ghostPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 let ghostVisible = false;
-let prevImpact = 0, prevHit = 0, wasAir = 0;
+let prevImpact = 0, prevHit = 0, wasAir = 0, prevRim = 0, rimNote = 0;
 const smp = {};
 
 let dustLevel = 0.2;                        // dust film on the truck's paint: builds up with distance
@@ -375,7 +375,13 @@ function effects(dt) {
     audio.thump(vehicle.hit / 12);
     dust.burst(vehicle.pos.x, vehicle.pos.y - 0.6, vehicle.pos.z, 1);
   }
-  prevImpact = vehicle.impact; prevHit = vehicle.hit;
+  // aired-down tyres squashed to the rim (Proving Ground setups only): a clank, and now and then a word
+  rimNote = Math.max(0, rimNote - dt);
+  if (vehicle.rimHit > 0.08 && prevRim <= 0.08) {
+    audio.rim(vehicle.rimHit / 0.3);
+    if (vehicle.rimHit > 0.15 && rimNote === 0) { hud.message('RIM HIT', 'not enough air in the tyres for that', 1.4, 'small bad'); rimNote = 5; }
+  }
+  prevImpact = vehicle.impact; prevHit = vehicle.hit; prevRim = vehicle.rimHit;
   if (vehicle.airTime > 0) wasAir = vehicle.airTime; else if (vehicle.impact < 0.2) wasAir = 0;
   dust.update(dt);
   tyreTracks.update(dt, vehicle);

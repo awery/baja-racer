@@ -132,6 +132,23 @@ export class GameAudio {
     n.connect(f).connect(ng).connect(this.master); n.start(t, Math.random()); n.stop(t + 0.26);
   }
 
+  // a wheel rim meeting the ground through a squashed tyre: a dull metallic clank
+  rim(strength) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime, s = Math.min(1, strength);
+    for (const [f, v, d] of [[310, 0.22, 0.2], [867, 0.12, 0.12], [1490, 0.06, 0.07]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.94, t + d);
+      g.gain.setValueAtTime(v * s, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.02);
+    }
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
+    n.buffer = this.nbuf; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2;
+    ng.gain.setValueAtTime(0.25 * s, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    n.connect(f).connect(ng).connect(this.master); n.start(t, Math.random()); n.stop(t + 0.06);
+    this.thump(0.5 * s);
+  }
+
   // a wheel hitting water
   splash(strength) {
     if (!this.ready || this.muted) return;

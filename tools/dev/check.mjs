@@ -12,9 +12,11 @@
 //   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
 //              from rest in each on full throttle
 //   climb      a line threading the rock climb's boulders reaches the top at 5 and 8 m/s
-//   setup      with every setup slider at either end the truck rests at the height asked for, does
-//              not creep, and the simulation stays finite over the whoops (it may roll over); aired-
-//              down tyres pull away in sand and mud better than stock, stock better than pumped up
+//   setup      with every setup slider at either end the truck rests at the height asked for (less
+//              what soft tyres squash, more what hard ones do not), does not creep, and the
+//              simulation stays finite over the whoops (it may roll over); aired-down tyres pull
+//              away in sand and mud better than stock, stock better than pumped up, soak up the
+//              washboard better, and at 8 psi strike their rims on the big whoops
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
 // If you change the physics or a course on purpose, update the reference values below in the
@@ -169,7 +171,7 @@ if (on('setup')) {
   for (const [name, setup] of Object.entries(cases)) {
     const v = new Vehicle(terrain); v.applySetup(setup); v.reset(0, 52, Math.PI / 2, 0);
     for (let i = 0; i < 4 * 240; i++) v.step(DT, none);
-    const h = v.pos.y - terrain.heightAt(v.pos.x, v.pos.z), want = v.spec.cgHeight + setup.rideHeight, creep = Math.hypot(v.vel.x, v.vel.y, v.vel.z);
+    const h = v.pos.y - terrain.heightAt(v.pos.x, v.pos.z), want = v.spec.cgHeight + setup.rideHeight - v.tyreC * (v.spec.mass * 9.81 / 4), creep = Math.hypot(v.vel.x, v.vel.y, v.vel.z);
     const w = new Vehicle(terrain); w.applySetup(setup); w.reset(-185, 100, Math.PI / 2, 20);
     let finite = true, n = 0;
     while (w.pos.x < -50 && n++ < 12 * 240 && w.upY > 0.2) { w.step(DT, { throttle: w.speed < 20 ? 1 : 0, brake: 0, steer: along(w, 100), handbrake: false }); if (!isFinite(w.pos.x + w.pos.y + w.pos.z + w.vel.x + w.angVel.x)) { finite = false; break; } }
@@ -186,6 +188,24 @@ if (on('setup')) {
     }
     report(got[0] > got[1] + 3 && got[1] > got[2] + 3 && got[2] > 2, `${st.label.padEnd(13)} from rest at 8 / 22 / 40 psi: ${got.map((d) => d.toFixed(1)).join(' / ')} m in 4 s (expect falling, each step > 3 m, last > 2)`);
   }
+  // soft tyres soak up the washboard; aired right down they strike their rims on the big whoops
+  const run = (label, speed, pressure) => {
+    const st = def.terrain.stamps.find((s) => s.label === label), b = stampBounds(st);
+    const v = new Vehicle(terrain); v.applySetup({ ...STOCK_SETUP, pressure }); v.reset(b.x0 - 15, st.z, Math.PI / 2, speed);
+    let vy = v.vel.y, n = 0, sum = 0, rims = 0, prev = 0, t = 0;
+    while (v.pos.x < b.x1 && t < 30 && v.upY > 0.2) {
+      v.step(DT, { throttle: v.speed < speed ? 0.7 : 0, brake: 0, steer: along(v, st.z), handbrake: false }); t += DT;
+      if (v.pos.x > b.x0 + 2) { n++; sum += ((v.vel.y - vy) / DT) ** 2; }
+      vy = v.vel.y;
+      if (v.rimHit > 0.08 && prev <= 0.08) rims++;
+      prev = v.rimHit;
+    }
+    return { rms: Math.sqrt(sum / n) / 9.81, rims };
+  };
+  const wb = [8, 22, 40].map((p) => run('WASHBOARD', 15, p).rms);
+  report(wb[0] < wb[1] * 0.92 && wb[1] < wb[2], `washboard at 15 m/s, body shaking at 8 / 22 / 40 psi: ${wb.map((x) => x.toFixed(3)).join(' / ')} g rms (expect 8 psi > 8% below stock, 40 psi above)`);
+  const rims = [8, 16].map((p) => run('BIG WHOOPS', 20, p).rims);
+  report(rims[0] > 0 && rims[1] === 0, `big whoops at 20 m/s, rim strikes at 8 / 16 psi: ${rims.join(' / ')} (expect some / none)`);
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');

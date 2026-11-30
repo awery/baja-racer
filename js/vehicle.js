@@ -21,6 +21,10 @@ export const SPEC = {
   power: 440000, maxDrive: 15500, brakeForce: 30000,
   frontDrive: 0.3,                       // share of drive torque sent to the front axle
   tyrePressure: 22,                      // psi
+  tyreCarcass: 24000, tyrePerPsi: 5700,  // tyre vertical rate (N/m) = carcass + per psi
+  tyreSquash: [-0.03, 0.09],             // tyre squash beyond the stock tyre's (m): most a hard
+                                         // tyre holds the truck up, and an aired-down one gives
+                                         // before its rim meets the ground
   dragCoef: 3.0, downforce: 1.5,
   gearTop: [0, 17, 28, 39, 50, 63],     // m/s at the redline in each gear
   redline: 7200, idle: 1300,
@@ -58,6 +62,8 @@ function makeWheel(cfg, side, front) {
     off: 0, playa: 0,               // surface under the wheel
     sand: 0, mud: 0, water: 0,      // soft sand / mud (0..1), depth of water (m)
     fs: 0,
+    defl: 0,                        // tyre squash beyond the stock tyre's (m; < 0 when pumped up)
+    under: false,                   // the ground under the hub, not ahead or behind, holds the wheel
   };
 }
 
@@ -97,6 +103,7 @@ export class Vehicle {
     this.airTime = 0;
     this.groundedWheels = 4;
     this.impact = 0;              // strongest suspension/body hit this step (N), decays
+    this.rimHit = 0;              // strongest rim strike (m the tyre would have squashed more), decays
     this.hit = 0;                 // scenery collision strength (m/s), decays
     this.upsideDownTime = 0;
     this.surfaceOff = 0;
@@ -131,6 +138,16 @@ export class Vehicle {
     this.hardGripK = 1 - 0.07 * Math.max(0, 1 - p);
     this.looseGripK = 1 - 0.1 * Math.max(0, p - 1);
     this.rollK = p ** -0.6;
+    // The tyre as a spring under the suspension. The stock truck treats its tyres as rigid (their
+    // give is part of its spring rates), so only the difference from the stock tyre's compliance
+    // is modelled: zero at stock, positive aired down (softer, sits lower), negative pumped up.
+    const kt = (psi) => SPEC.tyreCarcass + SPEC.tyrePerPsi * psi;
+    this.tyreC = u.pressure === SPEC.tyrePressure ? 0 : 1 / kt(u.pressure) - 1 / kt(SPEC.tyrePressure);
+    this.tyreK = kt(u.pressure);
+    // Load past which the difference from the stock tyre stops growing: aired down, the rim
+    // meets the ground and takes the hit. (The suspension's loads in a hard hit are arcade-high;
+    // these limits keep the squash to what a tyre has.)
+    this.rimF = this.tyreC > 0 ? SPEC.tyreSquash[1] / this.tyreC : this.tyreC < 0 ? SPEC.tyreSquash[0] / this.tyreC : Infinity;
   }
 
   reset(x, z, heading, speed = 0) {
@@ -149,7 +166,7 @@ export class Vehicle {
     this.vel.x = bzx * speed; this.vel.y = bzy * speed; this.vel.z = bzz * speed;
     this.angVel.x = this.angVel.y = this.angVel.z = 0;
     this.steer = 0; this.gear = 1; this.rpm = SPEC.idle; this.shiftTimer = 0;
-    this.airTime = 0; this.impact = 0; this.hit = 0; this.upsideDownTime = 0;
+    this.airTime = 0; this.impact = 0; this.hit = 0; this.rimHit = 0; this.upsideDownTime = 0;
     for (const w of this.wheels) {
       w.comp = w.compVis = w.rest;
       w.omega = speed / SPEC.wheelRadius; w.contact = true; w.steer = 0;
@@ -230,7 +247,7 @@ export class Vehicle {
       const hy = pos.y + R[3] * w.hx + R[4] * w.hy + R[5] * w.hz;
       const hz = pos.z + R[6] * w.hx + R[7] * w.hy + R[8] * w.hz;
       w.contact = false; w.fs = 0;
-      let tBest = w.tMax;
+      let tBest = w.tMax, under = false;
       if (upright) {
         const tA = w.tMax, tB = w.tMax - w.travel - 0.35;
         for (let sIdx = -1; sIdx <= 1; sIdx++) {
@@ -250,9 +267,10 @@ export class Vehicle {
             t -= f1 / slope;
             if (t < tB) t = tB;
           }
-          if (t < tBest) tBest = t;
+          if (t < tBest) { tBest = t; under = sIdx === 0; }
         }
       }
+      w.under = under;
       // soft ground gives under the tyre: less at speed, when it skims over the top
       let comp = w.tMax - tBest;
       if (w.sand > 0 || w.mud > 0) comp -= 0.08 * w.sand * (1 - 0.6 * smoothstep(4, 28, speedAbs)) * this.sinkK + 0.2 * w.mud * (1 - 0.4 * smoothstep(3, 20, speedAbs)) * this.sinkK;
@@ -278,12 +296,14 @@ export class Vehicle {
     // ---- suspension + tyre forces --------------------------------------------------
     let surfOff = 0;
     const C_STICK = (0.9 * (m / 4)) / dt;
-    let maxFs = 0;
+    let maxFs = 0, rimN = 0;
     for (let i = 0; i < 4; i++) {
       const w = wheels[i];
       const cfg = w.front ? S.front : S.rear;
-      // visual compression follows physics; droop extends at a finite rate
-      const target = clamp(w.comp, 0, w.travel);
+      // visual compression follows physics; droop extends at a finite rate. The tyre's own squash
+      // (last step's) is not the suspension's.
+      if (!w.contact) w.defl = 0;
+      const target = clamp(w.comp - w.defl, 0, w.travel);
       if (target >= w.compVis) w.compVis = target; else w.compVis = Math.max(target, w.compVis - 3.2 * dt);
       w.load = 0; w.slipLat = 0; w.slipLong = 0; w.spinning = false; w.locked = false;
 
@@ -316,14 +336,24 @@ export class Vehicle {
       // anti-roll bar
       const other = wheels[i ^ 1];
       fs += cfg.arb * this.arbK * (clamp(w.comp, 0, w.travel) - clamp(other.comp, 0, other.travel));
+      // tyre in series with the above: solved exactly for the linear part, so no extra state. The
+      // tyre takes `defl` of the measured compression, the suspension the rest.
+      let defl = 0;
+      if (this.tyreC !== 0) {
+        const fLin = fs / (1 + w.k * this.tyreC);
+        if (fLin < this.rimF) { fs = fLin; defl = this.tyreC * Math.max(0, fLin); }
+        else { defl = this.tyreC * this.rimF; fs -= w.k * defl; }      // squashed to the rim
+      }
       // progressive bump stop
-      const e = w.comp - 0.78 * w.travel;
+      const e = w.comp - defl - 0.78 * w.travel;
       if (e > 0) fs += 90000 * e + 500000 * e * e + (xdot > 0 ? 6500 * xdot : 0);
       if (fs < 0) fs = 0;
       const fsCap = m * G * 3.2;
       if (fs > fsCap) fs = fsCap;
       w.fs = fs;
       if (fs > maxFs) maxFs = fs;
+      w.defl = this.tyreC * Math.min(fs, this.rimF);
+      if (this.tyreC > 0 && fs > this.rimF) rimN = Math.max(rimN, this.tyreC * (fs - this.rimF));
 
       Fx += nx * fs; Fy += ny * fs; Fz += nz * fs;
       Tx += ry * nz * fs - rz * ny * fs;
@@ -545,6 +575,8 @@ export class Vehicle {
     // impacts (for camera shake / sound)
     const hitN = Math.max(0, maxFs - m * G * 1.1) / (m * G);
     if (hitN > this.impact) this.impact = hitN; else this.impact *= Math.max(0, 1 - 6 * dt);
+    // aired-down tyres squashed to the rim: how much further the tyre would have gone (m), decays
+    if (rimN > this.rimHit) this.rimHit = rimN; else this.rimHit *= Math.max(0, 1 - 6 * dt);
     this.hit *= Math.max(0, 1 - 5 * dt);
     if (byy < 0.25 && speedAbs < 4) this.upsideDownTime += dt; else this.upsideDownTime = 0;
   }
