@@ -54,6 +54,7 @@ network access, accounts or external services are needed.
 | Suspension gauges | `G`                 |              |
 | Slow motion (Proving Ground) | `X`      |              |
 | Truck setup (Proving Ground) | `V`      |              |
+| Low range, below 10 km/h (Proving Ground) | `L` | D-pad down |
 | Switch track (menu)| `T`                |              |
 | Time of day (menu) | `L`                |              |
 
@@ -119,6 +120,13 @@ automatic shifts sooner and the shortest gearing runs out of revs at about 155 k
 truck already reaches its top speed, so the gearing only goes shorter. Each differential can be
 open (the wheel with less grip, or one in the air, sets the drive for both), limited-slip (stock)
 or locked (the drive goes where the grip is, but the axle scrubs and pushes wide in turns).
+
+`L` shifts the transfer case into low range and back, below 10 km/h (the gear shows as `L1`,
+`L2`, ...). Low range multiplies the gearing by 2.72: about 85 km/h at most, and off the throttle
+the engine holds the truck near its idle speed, creeping along at about 4 km/h on the flat and
+holding it back downhill (12 km/h down the 40 % slopes of the climbs, against 41 km/h in high
+range). Trophy trucks do not have one; rock-crawling racers do. It is not part of the setup and
+starts off each time the Proving Ground loads.
 
 Tyre pressure is a trade-off: aired down (stock is 22 psi), the tyres float over
 the sand pit, the mud bog and the dunes and soak up the washboard, but the truck sits lower,

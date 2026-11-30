@@ -104,12 +104,12 @@ export class Input {
   }
 
   // Gamepad command buttons, as presses like the keys' (Y = R, Start = Enter, X = C, Back = Escape,
-  // LB = H). Call at the start of a frame, before the presses are read: endFrame() clears them.
+  // LB = H, D-pad down = low range, under its own name so it does not change the menu's lighting). Call at the start of a frame, before the presses are read: endFrame() clears them.
   pollPad() {
     const p = this._pad();
     if (!p) return;
     const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
-    edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH');
+    edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH'); edge(13, 'PadLow');
   }
 
   endFrame() { this.pressed.clear(); }

@@ -28,6 +28,7 @@ export const SPEC = {
   dragCoef: 3.0, downforce: 1.5,
   gearTop: [0, 17, 28, 39, 50, 63],     // m/s at the redline in each gear
   finalDrive: 3.73,                      // axle ratio the gear speeds above are for
+  lowRange: 2.72,                        // transfer case low range (Proving Ground)
   redline: 7200, idle: 1300,
 };
 
@@ -100,6 +101,7 @@ export class Vehicle {
       w.tMax = tStatic + cfg.droop;
       w.comp = w.compVis = cfg.droop;
     }
+    this.lowRange = false;
     this.applySetup(STOCK_SETUP);
     this.colliders = null;        // optional spatial hash of solid scenery
     this.steer = 0;               // current steering angle (rad, + = left)
@@ -161,9 +163,17 @@ export class Vehicle {
     // gear runs out before the air does, so the stock truck (which tops out below its redline)
     // never meets it.
     this.gearK = u.finalDrive / SPEC.finalDrive;
-    this.gearTop = SPEC.gearTop.map((v) => v / this.gearK);
+    this._gearing();
     this.frontDiff = u.frontDiff; this.rearDiff = u.rearDiff;
     this.rimF = this.tyreC > 0 ? SPEC.tyreSquash[1] / this.tyreC : this.tyreC < 0 ? SPEC.tyreSquash[0] / this.tyreC : Infinity;
+  }
+
+  // Transfer case: low range multiplies the whole drivetrain's ratio. Only shift it near a stop.
+  setLowRange(on) { this.lowRange = !!on; this._gearing(); }
+
+  _gearing() {
+    this.driveK = this.gearK * (this.lowRange ? SPEC.lowRange : 1);
+    this.gearTop = SPEC.gearTop.map((v) => v / this.driveK);
   }
 
   reset(x, z, heading, speed = 0) {
@@ -236,12 +246,19 @@ export class Vehicle {
     if (this.gear >= 1) {
       brakeIn = brk;
       const tq = 0.84 + 0.16 * Math.sin(Math.PI * clamp((this.rpm - 2200) / 5200, 0, 1));
-      drive = thr * Math.min(S.maxDrive * this.powerK * this.gearK, (S.power * this.powerK) / Math.max(Math.abs(vf), 1)) * tq;
+      drive = thr * Math.min(S.maxDrive * this.powerK * this.driveK, (S.power * this.powerK) / Math.max(Math.abs(vf), 1)) * tq;
       if (this.shiftTimer > 0) drive *= 0.3;
-      if (this.gearK !== 1 && this.gear === 5) drive *= clamp((S.redline + 100 - this.rpm) / 250, 0, 1);   // rev limiter
+      if (this.driveK !== 1 && this.gear === 5) drive *= clamp((S.redline + 100 - this.rpm) / 250, 0, 1);   // rev limiter
+      if (this.lowRange) {
+        // off the throttle in low range the engine holds the wheels near its idle speed in this
+        // gear: the torque converter creeps the truck along below it, and above it the engine
+        // brakes, which holds the truck back on a descent
+        const vIdle = (this.gearTop[this.gear] * S.idle) / S.redline;
+        drive += (1 - thr) * clamp(3000 * (vIdle - vf), -9000, 2500);
+      }
     } else {
       brakeIn = thr;
-      drive = -brk * 9000 * clamp(1 - (-vf) / 14, 0, 1);
+      drive = -brk * 9000 * Math.min(this.driveK, 2) * clamp(1 - (-vf) / (14 / this.driveK), 0, 1);
     }
     this.throttle = this.gear >= 1 ? thr : brk;
     this.brake = brakeIn;
@@ -592,11 +609,12 @@ export class Vehicle {
       const top = this.gearTop;
       let rpm = (S.redline * wheelV) / top[this.gear];
       if (this.shiftTimer <= 0) {
-        // shifts follow the wheels. With a shorter final drive, not the overspeed of spinning ones,
-        // which would shift up at walking pace and hunt between first and second; the stock
-        // gearing keeps its original shift points so lap times and ghosts stay comparable.
-        const sv = this.gearK === 1 ? wheelV : Math.min(wheelV, Math.abs(vf) + 2), srpm = (S.redline * sv) / top[this.gear];
-        if (srpm > 6750 && this.gear < 5) { this.gear++; this.shiftTimer = 0.16; }
+        // shifts follow the wheels. With a shorter final drive or low range, not the overspeed of
+        // spinning ones, which would shift up at walking pace and hunt between first and second;
+        // the stock gearing keeps its original shift points so lap times and ghosts stay comparable.
+        const sv = this.driveK === 1 ? wheelV : Math.min(wheelV, Math.abs(vf) + 2), srpm = (S.redline * sv) / top[this.gear];
+        // (in low range, off the throttle, the box holds its gear so the engine keeps braking)
+        if (srpm > 6750 && this.gear < 5 && !(this.lowRange && this.throttle < 0.1)) { this.gear++; this.shiftTimer = 0.16; }
         else if (this.gear > 1 && (S.redline * sv) / top[this.gear - 1] < 5200 && srpm < 3600) { this.gear--; this.shiftTimer = 0.1; }
         rpm = (S.redline * wheelV) / top[this.gear];
       }

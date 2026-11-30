@@ -23,6 +23,7 @@ const CONTROLS_HTML = `
     <div><kbd>G</kbd><span>Suspension gauges</span></div>
     <div><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>
     <div><kbd>V</kbd><span>Truck setup (Proving Ground)</span></div>
+    <div><kbd>L</kbd><span>Low range, below 10 km/h (Proving Ground)</span></div>
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights · right stick look around</p>`;
 
@@ -60,7 +61,7 @@ export class Hud {
     this.msg = el('div', 'msg', '<div class="main"></div><div class="sub"></div>');
     this.warn = el('div', 'warn hidden', 'WRONG WAY');
     this.hint = el('div', 'hint', play
-      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>V</kbd> setup &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
+      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>V</kbd> setup &nbsp; <kbd>L</kbd> low range &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
       : '<kbd>R</kbd> reset &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>P</kbd> pause');
     hud.append(this.lapBox, this.speedBox, this.mapBox, this.msg, this.warn, this.hint);
     root.append(hud);
@@ -179,7 +180,7 @@ export class Hud {
       this._set('best', formatTime(race.bestLap));
     }
     this._set('speed', String(Math.round(Math.abs(v.speed) * 3.6)));
-    this._set('gear', v.gear < 0 ? 'R' : String(v.gear));
+    this._set('gear', (v.lowRange ? 'L' : '') + (v.gear < 0 ? 'R' : String(v.gear)));
     const r = Math.min(1, v.rpm / 7200);
     this.k.rpm.style.width = `${(r * 100).toFixed(1)}%`;
     this.k.rpm.classList.toggle('red', r > 0.9);

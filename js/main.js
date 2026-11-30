@@ -322,6 +322,14 @@ function handleKeys() {
       if (setupPanel) setupPanel.toggle();
       else hud.message('TRUCK SETUP', 'on the Proving Ground only', 1.6, 'small');
     }
+    if (input.hit('KeyL', 'PadLow')) {
+      if (!PLAY) hud.message('LOW RANGE', 'on the Proving Ground only', 1.6, 'small');
+      else if (Math.abs(vehicle.speed) > 3) hud.message('LOW RANGE', 'slow down below 10 km/h to shift', 1.4, 'small');
+      else {
+        vehicle.setLowRange(!vehicle.lowRange);
+        hud.message(vehicle.lowRange ? 'LOW RANGE' : 'HIGH RANGE', vehicle.lowRange ? 'crawls, climbs, holds the truck back downhill' : '', 1.4, 'small');
+      }
+    }
     if (PLAY && input.hit('KeyX')) { setSlowMotion(timeScale === 1); hud.message(timeScale === 1 ? 'NORMAL SPEED' : 'SLOW MOTION', '', 0.9, 'small'); }
     if (input.hit('KeyC')) { chase.nextMode(); hud.message(chase.modeName.toUpperCase(), '', 0.8, 'small'); }
   } else if (mode === 'paused') {

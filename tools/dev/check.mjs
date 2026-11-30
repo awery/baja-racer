@@ -18,7 +18,7 @@
 //              away in sand and mud better than stock, stock better than pumped up, soak up the
 //              washboard better, and at 8 psi strike their rims on the big whoops; a shorter final
 //              drive launches harder and the shortest meets the rev limiter; a locked rear axle
-//              turns wider
+//              turns wider; low range creeps, holds the truck back downhill and tops out low
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
 // If you change the physics or a course on purpose, update the reference values below in the
@@ -231,6 +231,20 @@ if (on('setup')) {
   };
   const rad = [{}, { rearDiff: 2 }].map(radius);
   report(rad[1] > rad[0] * 1.1, `turning circle at 15 m/s, half lock, LSD / locked rear: ${rad.map((r) => r.toFixed(1)).join(' / ')} m (expect locked > 10% wider)`);
+  // low range: creeps on the flat, holds the truck back down a 40 % slope, tops out near 85 km/h
+  const low = (on) => {
+    const st = def.terrain.stamps.find((x) => x.label === 'CLIMB 40%'), b = stampBounds(st);
+    const v = new Vehicle(terrain); v.setLowRange(on); v.reset(b.x0 + st.up + st.top - 1, st.z, Math.PI / 2, 1.5);
+    let down = 0; for (let t = 0; v.pos.x < b.x1 + 2 && t < 30; t += DT) { v.step(DT, { throttle: 0, brake: 0, steer: along(v, st.z), handbrake: false }); down = Math.max(down, v.speed * 3.6); }
+    const c = new Vehicle(terrain); c.setLowRange(on); c.reset(-200, -130, Math.PI / 2, 0);
+    for (let i = 0; i < 10 * 240; i++) c.step(DT, { throttle: 0, brake: 0, steer: along(c, -130), handbrake: false });
+    return { down, creep: c.speed * 3.6 };
+  };
+  const hi = low(false), lo = low(true);
+  const t = new Vehicle(terrain); t.setLowRange(true); t.reset(-240, -130, Math.PI / 2, 0);
+  let lowTop = 0; for (let i = 0; i < 25 * 240 && t.pos.x < 230; i++) { t.step(DT, { throttle: 1, brake: 0, steer: along(t, -130), handbrake: false }); lowTop = Math.max(lowTop, t.speed * 3.6); }
+  report(lo.down < 18 && hi.down > 30 && lo.creep > 2 && lo.creep < 6 && lowTop > 75 && lowTop < 90,
+    `low range: down a 40 % slope coasting ${lo.down.toFixed(0)} km/h (high range ${hi.down.toFixed(0)}; expect < 18 and > 30), creep ${lo.creep.toFixed(1)} km/h (expect 2-6), top ${lowTop.toFixed(0)} km/h (expect 75-90)`);
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
