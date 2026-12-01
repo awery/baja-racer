@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Track, TRACKS, trackById } from './track.js';
 import { Terrain } from './terrain.js';
-import { Vehicle, SPEC } from './vehicle.js';
+import { Vehicle, SPEC, STOCK_SETUP } from './vehicle.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
 import { setupSky } from './sky.js';
@@ -165,7 +165,9 @@ const vehicle = new Vehicle(terrain);
 vehicle.colliders = scenery.colliders;
 // setup panel: free drive only, so times on the race courses are always set with the stock truck
 const setupPanel = PLAY ? new SetupPanel(document.getElementById('ui'), (s) => { vehicle.applySetup(s); hud.setCustomSetup(!setupPanel.isStock); }) : null;
-if (setupPanel) { vehicle.applySetup(setupPanel.values); hud.setCustomSetup(!setupPanel.isStock); }
+// (the truck setup applies to free drive; behind the menu the autopilot drives the stock truck,
+// which it can get round the loop: it cannot catch the slides of a rear-drive setup with no aid)
+if (setupPanel) hud.setCustomSetup(!setupPanel.isStock);
 const truck = createTruck({ night: lightDef.night });
 // headlights: 0 off, 1 low, 2 high, 3 full (with the roof bar). H steps through them.
 const HEADLIGHT_NAMES = ['OFF', 'LOW', 'HIGH', 'FULL'];
@@ -274,7 +276,7 @@ function toMenu() {
   placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : 40);
   hud.setRecords(race);
   setSlowMotion(false); telemetry.setVisible(false);
-  if (setupPanel) setupPanel.setVisible(false);
+  if (setupPanel) { setupPanel.setVisible(false); vehicle.applySetup(STOCK_SETUP); vehicle.setLowRange(false); }
   hud.show('menu'); hud.showHud(false);
   ghostTruck.group.visible = false;
   chase.mode = 0;
@@ -291,7 +293,9 @@ function startRace() {
   setSlowMotion(false);
   hud.show(null); hud.showHud(!DEBUG.nohud);
   if (PLAY) {
-    // free drive: start in the middle of the obstacles, no countdown
+    // free drive: start in the middle of the obstacles, no countdown, with the truck as set up
+    // (before placing it: the ride height decides how high it is put down)
+    vehicle.applySetup(setupPanel.values);
     if (DEBUG.s != null) placeOnGrid(Number(DEBUG.s));
     else {
       const [x, z, deg] = trackDef.spawn;

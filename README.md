@@ -190,7 +190,9 @@ down to its rim (a clank, and a word on screen). Pumped up, the truck rides a li
 sharp on hard ground but digs in where it is soft and feels every bump. The tyres flatten and
 bulge where they meet the ground.
 The setup is kept between sessions and applies on the Proving Ground only: races always use the
-stock truck, so lap times and ghosts stay comparable. Extreme settings can roll the truck over;
+stock truck, so lap times and ghosts stay comparable. So does the truck driving itself behind the
+menu, which could not get round with some setups (the autopilot cannot catch the slides of the
+Rear-drive one). Extreme settings can roll the truck over;
 that is the point of trying them here.
 
 ### Sand, mud and water
