@@ -72,7 +72,7 @@ export const TRACKS = [
   {
     id: 'ridge',
     name: 'Rattlesnake Ridge',
-    blurb: 'Short, steep and rough: crests, whoops and jumps',
+    blurb: 'Steep and rough: crests, whoops and jumps',
     points: [
       [-34, 196], [60, 197], [144, 174], [200, 110], [191, 26], [128, -26],
       [51, 8], [-8, 68], [-76, 51], [-94, -26], [-34, -94], [60, -110],

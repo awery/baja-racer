@@ -22,7 +22,8 @@ Three circuits, a long stage, a hill climb and a test area, one truck, one playe
 - **Proving Ground** — no race, no clock: a flat lake bed to drive anywhere on, laid out with
   marked obstacles for trying the truck and its suspension (see below).
 
-Pick the track in the menu (click a card, or press `T`). Switching reloads the page, because the
+Pick the track in the menu (click a card, or press `T`); each card shows the course's outline,
+with its start line in orange and, on the stage and the hill climb, a ring at the finish. Switching reloads the page, because the
 whole landscape is regenerated for each course.
 
 ## Run it

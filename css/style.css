@@ -87,13 +87,20 @@ button.go { background: var(--accent); border-color: var(--accent); color: var(-
 button.go:hover { background: #ff9340; }
 button small { float: right; font-style: normal; font-weight: 600; font-size: 0.6em; opacity: 0.7; margin-top: 0.35em; }
 .menu button.go { max-width: 380px; }
-/* three to a row, in as many rows as there are courses: cards wide enough for their text */
+/* three to a row: six courses make two rows of cards wide enough for their text */
 .tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
-button.trk { width: auto; margin: 0; padding: 9px 12px 10px; font-size: 14px; font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1.25;
+button.trk { position: relative; width: auto; margin: 0; padding: 9px 12px 10px; font-size: 14px; font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1.25;
   background: rgba(14, 15, 18, 0.55); border: 2px solid rgba(255, 255, 255, 0.18); }
 button.trk b { display: block; font-size: 20px; font-style: italic; font-weight: 800; margin-bottom: 2px; }
-button.trk span { display: block; opacity: 0.8; min-height: 2.5em; }
-button.trk i { display: block; font-style: normal; font-weight: 700; color: var(--accent); margin-top: 4px; }
+button.trk span { display: block; opacity: 0.8; min-height: 2.5em; margin-right: 68px; }
+button.trk i { display: block; font-style: normal; font-weight: 700; color: var(--accent); margin-top: 4px; margin-right: 68px; }
+/* the course's outline, bottom right of its card: the name above it keeps the card's full width */
+.trk .prev { position: absolute; right: 9px; bottom: 8px; width: 60px; height: 60px; overflow: visible; }
+.prev .ln { fill: none; stroke: rgba(244, 242, 236, 0.92); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.prev .st { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.prev .fin { fill: #111214; stroke: rgba(244, 242, 236, 0.95); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.prev .ob { fill: rgba(255, 122, 26, 0.75); } .prev .ob.field { fill: rgba(240, 190, 110, 0.35); }
+.prev .ob.ring { fill: none; stroke: rgba(255, 122, 26, 0.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.16); cursor: default; }
 .trkhint { grid-column: 1 / -1; font-size: 14px; color: rgba(244, 242, 236, 0.7); }
 .trkhint a { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

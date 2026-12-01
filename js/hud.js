@@ -26,12 +26,36 @@ const controlsHtml = (play) => `
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights · right stick look around</p>`;
 
+// A course drawn small for its menu card, the same way up as the minimap: the centreline, the
+// start line in orange, the finish of a point-to-point course as a ring, and a free-drive
+// course's obstacles. Lines keep their width whatever the course's size.
+function previewSvg(t) {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const [x, z] of t.outline) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const size = Math.max(x1 - x0, z1 - z0) * 1.16, u = size / 60;          // u: one pixel of the drawing
+  const f = (v) => v.toFixed(0);
+  const d = 'M' + t.outline.map(([x, z]) => f(x) + ' ' + f(z)).join('L') + (t.open ? '' : 'Z');
+  let extra = '';
+  for (const st of t.stamps) {
+    if (st.s0 !== undefined) continue;
+    if (st.type === 'ring') { extra += `<circle cx="${f(st.cx)}" cy="${f(st.cz)}" r="${f(st.r)}" class="ob ring"/>`; continue; }
+    const b = stampBounds(st), hw = Math.max((st.w || 10) / 2, 1.2 * u);
+    extra += `<rect x="${f(b.x0)}" y="${f(st.z - hw)}" width="${f(b.x1 - b.x0)}" height="${f(2 * hw)}" class="ob${hw > 30 ? ' field' : ''}"/>`;
+  }
+  const [sx, sz, tx, tz] = t.start;
+  // the start line: a bar across the course
+  const bar = `<line x1="${f(sx + tz * 4.5 * u)}" y1="${f(sz - tx * 4.5 * u)}" x2="${f(sx - tz * 4.5 * u)}" y2="${f(sz + tx * 4.5 * u)}" class="st"/>`;
+  const fin = t.open ? `<circle cx="${f(t.finish[0])}" cy="${f(t.finish[1])}" r="${(3.2 * u).toFixed(1)}" class="fin"/>` : '';
+  return `<svg class="prev" viewBox="${f((x0 + x1 - size) / 2)} ${f((z0 + z1 - size) / 2)} ${f(size)} ${f(size)}" aria-hidden="true">${extra}<path d="${d}" class="ln"/>${bar}${fin}</svg>`;
+}
+
 export class Hud {
   // tracks: [{ id, name, blurb, length, best }] for the menu's course picker
   // lights: [{ id, name, sel }] for the time-of-day picker
   // def: the selected course's definition (a `playground` course gets a free-drive HUD and menu)
   constructor(root, track, tracks = [], lights = [], def = {}) {
     this.root = root; this.track = track; this.tracks = tracks; this.lights = lights;
+    for (const t of tracks) t.preview = t.outline ? previewSvg(t) : '';
     const play = (this.play = !!def.playground);
     const stage = (this.stage = track.open);            // one run from start to finish, no laps
     const laps = (this.laps = lapsFor(track));
@@ -132,8 +156,8 @@ export class Hud {
     this.tracksEl.innerHTML = this.tracks.map((t) => {
       const best = t.id === this.track.id ? race.bestLap : t.best;
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
-        <b>${t.name}</b><span>${t.playground ? '' : (t.length / 1000).toFixed(1) + ' km · '}${t.blurb}</span>
-        <i>${t.playground ? 'Free drive, no clock' : best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
+        ${t.preview}<b>${t.name}</b><span>${t.blurb}</span>
+        <i>${t.playground ? 'Free drive, no clock' : (t.length / 1000).toFixed(1) + ' km · ' + (best != null ? 'Best ' + formatTime(best) : 'No time yet')}</i></button>`;
     }).join('') + `<div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
     if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
     if (this.stage) {

@@ -65,11 +65,18 @@ const stored = (key) => { try { return localStorage.getItem(key); } catch { retu
 const trackDef = trackById(params.get('track') || stored('bajadust.track') || TRACKS[0].id);
 const track = new Track(trackDef);
 const PLAY = !!trackDef.playground;         // proving ground: free drive, no race
-const trackList = TRACKS.map((def) => ({
-  id: def.id, name: def.name, blurb: def.blurb, playground: !!def.playground,
-  length: def === trackDef ? track.raceLength : new Track(def).raceLength,
-  best: bestLapFor(def.id),
-}));
+const trackList = TRACKS.map((def) => {
+  const t = def === trackDef ? track : new Track(def), a = {}, b = {};
+  // the course's shape for its menu card: about 160 points of the centreline, and its two lines
+  const outline = [];
+  for (let i = 0, n = Math.ceil(t.count / 160); i < t.count; i += n) outline.push([t.px[i], t.pz[i]]);
+  if (t.open) outline.push([t.px[t.count - 1], t.pz[t.count - 1]]);
+  t.sample(t.startS, a); t.sample(t.finishS, b);
+  return {
+    id: def.id, name: def.name, blurb: def.blurb, playground: !!def.playground, length: t.raceLength, best: bestLapFor(def.id),
+    outline, open: t.open, start: [a.x, a.z, a.tx, a.tz], finish: [b.x, b.z], stamps: def.playground ? def.terrain.stamps : [],
+  };
+});
 // time of day: ?light=<id> wins, otherwise the one used last time
 const lightDef = lightingById(params.get('light') || stored('bajadust.light'));
 installGrading(renderer, lightDef.grade, lightDef.exposure);
