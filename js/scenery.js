@@ -948,6 +948,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       for (let sb = s0 + BL / 2; sb < s1; sb += BL + 0.06) {
         sidePoint(S0 + sb, side * (edge + 3.7), P);
         headingQuat(q); q.multiply(qn.setFromAxisAngle(up, Math.PI / 2 + (rc() - 0.5) * 0.05));
+        q.premultiply(groundQuat(P.x, P.z, 1, qn));               // lying on the slope, not level across it
         const l = 0.85 + rc() * 0.2;
         barriers.add(P.x, P.y - 0.03, P.z, q, 1.15, 1.15, 1.15, new THREE.Color(l, l, l));
         colliders.add({ x: P.x, z: P.z, r: 0.92, top: P.y + 0.95 });
@@ -981,19 +982,32 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       for (const d of [-1.1, 1.1]) colliders.add({ x: P.x + ax.x * d, z: P.z + ax.z * d, r: 1.05, top: P.y + 1.4 });
     }
 
-    // sponsor boards along the start straight
+    // sponsor boards along the start straight (and before and after a stage's finish). A run is
+    // 22 m of four panels, one name each. Every panel stands on the ground where it is, turned
+    // with the road and tilted with the slope, so a run follows a bend or a climb instead of
+    // cutting through it as one long straight board would. All of a course's panels are merged
+    // into two meshes: the faces seen from one side, which cast the shadows, and their backs.
     const sponsorTex = sponsorTexture();
     const sponsorMat = lambert({ map: sponsorTex, ...lit(0.12, sponsorTex) });
-    const boardGeo = new THREE.PlaneGeometry(22, 1.1);
-    for (const side of [1, -1]) for (const s0 of [-70, -42, 18, 46]) for (const flip of [0, Math.PI]) {
-      const board = new THREE.Mesh(boardGeo, sponsorMat);
-      sidePoint(S0 + s0 + 11, side * (edge + 4.2), P);
-      board.position.copy(P); board.position.y += 0.62;
-      headingQuat(q);
-      board.quaternion.copy(q); board.rotateY(Math.PI / 2 + flip);
-      board.castShadow = flip === 0;
-      group.add(board);
-    }
+    const PANEL = 5.5, panelGeo = [0, 1, 2, 3].map((k) => {
+      const g = new THREE.PlaneGeometry(PANEL, 1.1), uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, (k + uv.getX(i)) / 4);
+      return g;
+    });
+    const boardFaces = [[], []], stand = new THREE.Object3D(), Pa = new THREE.Vector3(), Pb = new THREE.Vector3();
+    const sponsorRun = (sc, side) => {
+      // (the front's lettering runs against the direction of travel, the back's with it)
+      for (const [face, flip, along] of [[0, 0, -1], [1, Math.PI, 1]]) for (let k = 0; k < 4; k++) {
+        const s = sc + along * (k - 1.5) * PANEL, lat = side * (edge + 4.2);
+        sidePoint(s - PANEL / 2, lat, Pa); sidePoint(s + PANEL / 2, lat, Pb);
+        sidePoint(s, lat, P); headingQuat(q);                    // last, so that the heading is this panel's
+        stand.position.set(P.x, (Pa.y + Pb.y) / 2 + 0.62, P.z);
+        stand.quaternion.copy(q); stand.rotateY(Math.PI / 2 + flip); stand.rotateZ(along * Math.atan2(Pb.y - Pa.y, PANEL));
+        stand.updateMatrix();
+        boardFaces[face].push(panelGeo[k].clone().applyMatrix4(stand.matrix));
+      }
+    };
+    for (const side of [1, -1]) for (const s0 of [-70, -42, 18, 46]) sponsorRun(S0 + s0 + 11, side);
 
     // a few service tents beside the start
     const tentGeo = mergeGeometries([
@@ -1037,24 +1051,18 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
         for (let sb = s0 + BL / 2; sb < s1; sb += BL + 0.06) {
           sidePoint(F + sb, side * (edge + 3.7), P);
           headingQuat(q); q.multiply(qn.setFromAxisAngle(up, Math.PI / 2 + (rf() - 0.5) * 0.05));
+          q.premultiply(groundQuat(P.x, P.z, 1, qn));
           const l = 0.85 + rf() * 0.2;
           barriers2.add(P.x, P.y - 0.03, P.z, q, 1.15, 1.15, 1.15, new THREE.Color(l, l, l));
           colliders.add({ x: P.x, z: P.z, r: 0.92, top: P.y + 0.95 });
         }
       }
       barriers2.build();
-      for (const side of [1, -1]) for (const s0 of [-52, 22]) for (const flip of [0, Math.PI]) {
-        const board = new THREE.Mesh(boardGeo, sponsorMat);
-        sidePoint(F + s0 + 11, side * (edge + 4.2), P);
-        board.position.copy(P); board.position.y += 0.62;
-        headingQuat(q);
-        board.quaternion.copy(q); board.rotateY(Math.PI / 2 + flip);
-        board.castShadow = flip === 0;
-        group.add(board);
-      }
+      for (const side of [1, -1]) for (const s0 of [-52, 22]) sponsorRun(F + s0 + 11, side);
       sidePoint(F + 6, -(edge + 13.5), P);
       windsock(P.x, P.z);
     }
+    boardFaces.forEach((faces, i) => { const m = new THREE.Mesh(mergeGeometries(faces), sponsorMat); m.castShadow = i === 0; group.add(m); });
   }
 
   if (sky) {
