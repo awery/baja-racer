@@ -323,6 +323,9 @@ function handleKeys() {
     if (input.hit('KeyT')) selectTrack(TRACKS[(TRACKS.indexOf(trackDef) + 1) % TRACKS.length].id);
     if (input.hit('KeyL')) { const ids = Object.keys(LIGHTING); selectLighting(ids[(ids.indexOf(lightDef.id) + 1) % ids.length]); }
   } else if (mode === 'race') {
+    // start again from the grid (free drive: from the start point). Backspace: out of the way of
+    // the driving keys, and the same key on every keyboard layout
+    if (input.hit('Backspace')) { startRace(); return; }
     if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
     if (input.hit('KeyR') && (race.state === 'racing' || PLAY)) resetToTrack();
     if (input.hit('KeyG')) telemetry.toggle();
@@ -341,9 +344,10 @@ function handleKeys() {
     if (PLAY && input.hit('KeyX')) { setSlowMotion(timeScale === 1); hud.message(timeScale === 1 ? 'NORMAL SPEED' : 'SLOW MOTION', '', 0.9, 'small'); }
     if (input.hit('KeyC')) { chase.nextMode(); hud.message(chase.modeName.toUpperCase(), '', 0.8, 'small'); }
   } else if (mode === 'paused') {
-    if (input.hit('KeyP', 'Escape', 'Enter')) { mode = 'race'; hud.show(null); }
+    if (input.hit('Backspace')) startRace();
+    else if (input.hit('KeyP', 'Escape', 'Enter')) { mode = 'race'; hud.show(null); }
   } else if (mode === 'finished') {
-    if (input.hit('Enter', 'NumpadEnter')) startRace();
+    if (input.hit('Enter', 'NumpadEnter', 'Backspace')) startRace();
     if (input.hit('Escape')) toMenu();
     if (input.hit('KeyC')) chase.nextMode();
   }

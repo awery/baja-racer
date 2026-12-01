@@ -13,6 +13,7 @@ const controlsHtml = (play) => `
     <div><kbd data-code="KeyA">A</kbd><kbd data-code="KeyD">D</kbd><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
     <div><kbd>Space</kbd><span>Handbrake</span></div>
     <div><kbd>R</kbd><span>Reset to track</span></div>
+    <div><kbd>Backspace</kbd><span>${play ? 'Back to the start point' : 'Restart'}</span></div>
     <div><kbd>C</kbd><span>Camera</span></div>
     <div><kbd data-code="KeyQ">Q</kbd><kbd data-code="KeyE">E</kbd><kbd>B</kbd><span>Hold: view sides / front</span></div>
     <div><kbd>P</kbd><span>Pause</span></div>
@@ -24,7 +25,7 @@ const controlsHtml = (play) => `
     <div class="pg"><kbd>V</kbd><span>Truck setup (Proving Ground)</span></div>
     <div class="pg"><kbd>L</kbd><span>Low range, below 10 km/h (Proving Ground)</span></div>
   </div>
-  <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · LB headlights · right stick look around</p>`;
+  <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · D-pad up restart · LB headlights · right stick look</p>`;
 
 // A course drawn small for its menu card, the same way up as the minimap: the centreline, the
 // start line in orange, the finish of a point-to-point course as a ring, and a free-drive
@@ -92,8 +93,8 @@ export class Hud {
     this.msg = el('div', 'msg', '<div class="main"></div><div class="sub"></div>');
     this.warn = el('div', 'warn hidden', 'WRONG WAY');
     this.hint = el('div', 'hint', play
-      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>V</kbd> setup &nbsp; <kbd>L</kbd> low range &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
-      : '<kbd>R</kbd> reset &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>P</kbd> pause');
+      ? '<kbd>R</kbd> back on wheels &nbsp; <kbd>Backspace</kbd> start point &nbsp; <kbd>V</kbd> setup &nbsp; <kbd>L</kbd> low range &nbsp; <kbd>X</kbd> slow motion &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>P</kbd> pause'
+      : '<kbd>R</kbd> reset &nbsp; <kbd>Backspace</kbd> restart &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>G</kbd> gauges &nbsp; <kbd>P</kbd> pause');
     hud.append(this.lapBox, this.speedBox, this.mapBox, this.msg, this.warn, this.hint);
     root.append(hud);
     this.k = {};
@@ -113,7 +114,7 @@ export class Hud {
       <div class="card small">
         <div class="h">PAUSED</div>
         <button class="go" data-act="resume">RESUME <small>P</small></button>
-        <button data-act="restart">${play ? 'BACK TO THE START POINT' : stage ? 'RESTART STAGE' : 'RESTART RACE'}</button>
+        <button data-act="restart">${play ? 'BACK TO THE START POINT' : stage ? 'RESTART STAGE' : 'RESTART RACE'} <small>Backspace</small></button>
         <button data-act="menu">QUIT TO MENU</button>
         ${controlsHtml(play)}
       </div>`);

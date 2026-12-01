@@ -41,7 +41,7 @@ export class Input {
       this.down.add(e.code); this.downLabel.add(byLabel(e)); this.pressed.add(byLabel(e));
       // browsers without the layout API: learn the labels as the keys get used
       if (POSITIONAL.includes(e.code) && /^[a-z]$/i.test(e.key)) this._setLabels({ [e.code]: e.key.toUpperCase() });
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', (e) => { this.down.delete(e.code); this.downLabel.delete(byLabel(e)); });
     addEventListener('blur', () => { this.down.clear(); this.downLabel.clear(); });
@@ -104,12 +104,12 @@ export class Input {
   }
 
   // Gamepad command buttons, as presses like the keys' (Y = R, Start = Enter, X = C, Back = Escape,
-  // LB = H, D-pad down = low range, under its own name so it does not change the menu's lighting). Call at the start of a frame, before the presses are read: endFrame() clears them.
+  // LB = H, D-pad up = Backspace, D-pad down = low range, under its own name so it does not change the menu's lighting). Call at the start of a frame, before the presses are read: endFrame() clears them.
   pollPad() {
     const p = this._pad();
     if (!p) return;
     const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
-    edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH'); edge(13, 'PadLow');
+    edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH'); edge(12, 'Backspace'); edge(13, 'PadLow');
   }
 
   endFrame() { this.pressed.clear(); }

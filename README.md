@@ -52,6 +52,7 @@ network access, accounts or external services are needed.
 | Steer             | `A` `D` / `←` `→`   | Left stick   |
 | Handbrake         | `Space`             | A / RB       |
 | Reset to track    | `R`                 | Y            |
+| Restart the race (Proving Ground: back to the start point) | `Backspace` | D-pad up |
 | Camera: chase / far chase / low / helicopter | `C` | X |
 | View the truck's left / right side (hold) | `Q` / `E` | Right stick, half way |
 | View the truck's front (hold) | `B`, or `Q` + `E` | Right stick, fully over |
