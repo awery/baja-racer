@@ -16,19 +16,23 @@ Pick the checks by what you touched. All commands run from the repo root.
 
 ## Physics and terrain: `node tools/dev/check.mjs`
 
-About two minutes, no browser. Groups can be named: `hash ground laps obstacles soft climb dunes
-setup articulation`.
+About two minutes, no browser. Groups can be named: `hash ground laps tarmac obstacles soft climb
+dunes setup articulation`.
 
 - **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
 - **ground**: within 40 m of each course's road no two neighbouring height cells differ by more
   than twice their width. A seam in the carve (two stretches of road pulling the same hillside to
   different heights) shows up here; Picacho Climb's hairpins are the steepest place (1.2 m).
 - **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop),
-  93.00833333333091 s (Rattlesnake Ridge) and 76.15416666667957 s (Coyote Wash), and its run of
+  93.00833333333091 s (Rattlesnake Ridge), 76.15416666667957 s (Coyote Wash) and
+  155.97083333327365 s (Ghost Highway), and its run of
   the Vulture Pass stage exactly 278.783333333162 s and of Picacho Climb exactly
   75.96250000001308 s, after each of which it must stop before the road ends. Any accidental change to the driving physics moves
   these. New physics terms must be exact no-ops where they do not apply (multiply by a zero
   mask, or branch), not merely small.
+- **tarmac**: only Ghost Highway has any. There the truck must stop 8 to 30% shorter from
+  160 km/h than on the same ground with the tarmac taken away, roll freer, stay on its wheels
+  when thrown from lock to lock at 160 km/h, and be on dirt again on the shoulder.
 - **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed
   by sand, mud and water within the expected ranges, pull away from rest in each, and be able
   to thread the rock climb.

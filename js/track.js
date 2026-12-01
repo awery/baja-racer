@@ -3,6 +3,7 @@
 import { clamp, smoothstep } from './noise.js';
 
 export const TRACK_HALF_WIDTH = 7.5;
+export const PAVED_HALF_WIDTH = 5;       // tarmac: a two-lane road down the middle of the course, dirt shoulders either side
 
 // Course definitions.
 //
@@ -13,6 +14,8 @@ export const TRACK_HALF_WIDTH = 7.5;
 //             whoops - train of rollers between s0 and s1
 //             dip    - smooth depression (wash crossing)
 //             crest  - smooth rise (blind crest)
+// paved:    stretches of tarmac, [from, to] in metres along the lap. On a loop a stretch that
+//           runs through the start line starts at a negative distance.
 // terrain:  landscape parameters (see terrain.js)
 //             mesas  - [x, z, rx, rz, rotation (deg), height, upper tier (0..1)]
 //             playa  - dry lake bed [x, z, rx, rz], or null
@@ -145,6 +148,56 @@ export const TRACKS = [
         { type: 'dunes', x0: -200, x1: 120, z: 280, w: 180, h: 3.5, wl: 40, soft: 0.4, seed: 5, edge: 26, worn: 0.3 },
         { type: 'ford', s0: 1512, len: 86, w: 70, natural: true, shallow: 0.3, deep: 0.55, seed: 4 },
         { type: 'mudbog', s0: 1640, len: 60, w: 44, natural: true, seed: 9 },
+      ],
+    },
+  },
+  {
+    id: 'highway',
+    name: 'Ghost Highway',
+    blurb: 'Half tarmac, half desert: an abandoned highway',
+    // What is left of an old two-lane highway, and the desert between its two surviving stretches.
+    // East on the tarmac across the dry lake and round a long bend to where sand has buried it;
+    // north through the washes on dirt; west over a pass on the highway again, down to a hairpin;
+    // then where the road is washed out, south and east through the hills and back to the lake.
+    points: [
+      [-150, 395], [0, 395], [150, 392], [290, 372], [410, 315], [490, 215], [520, 95], [515, -20],
+      [500, -130], [470, -215], [500, -310], [430, -390], [440, -480], [370, -555],
+      [270, -575], [170, -590], [95, -575], [40, -525], [0, -455], [-50, -400], [-110, -385], [-170, -410],
+      [-225, -452], [-268, -500], [-312, -530], [-345, -498], [-332, -438], [-340, -380], [-375, -325],
+      [-450, -260], [-520, -150], [-510, -20], [-420, 55], [-320, 10], [-240, -70], [-140, -110], [-60, -40], [-90, 70],
+      [-190, 130], [-310, 170], [-430, 210], [-530, 290], [-520, 380], [-430, 402], [-290, 396],
+    ],
+    paved: [[-360, 1045], [1850, 2730]],
+    features: [
+      { type: 'whoops', s0: 1590, s1: 1670, amp: 0.34, wl: 10 },
+      { type: 'jump', s: 1755, len: 16, h: 1.3 },
+      { type: 'dip', s: 2790, len: 40, h: 1.5 },
+      { type: 'jump', s: 2880, len: 16, h: 1.2 },
+      { type: 'whoops', s0: 3180, s1: 3260, amp: 0.34, wl: 9.5 },
+      { type: 'jump', s: 3310, len: 18, h: 1.4 },
+      { type: 'whoops', s0: 3620, s1: 3700, amp: 0.3, wl: 9 },
+      { type: 'dip', s: 3780, len: 36, h: 1.3 },
+      { type: 'jump', s: 3950, len: 18, h: 1.5 },
+    ],
+    autopilot: { aLat: 8, aLatPaved: 10, vMax: 54 },
+    terrain: {
+      seed: 20311201,
+      hillAmp: 22, hillScale: 340, midAmp: 4.5, midScale: 95, badlands: 9,
+      profileWindow: 24, trackRough: 1.2,
+      // the pass: a low range across the north-west, crossed at its saddle
+      ranges: [[-60, -760, -200, -260, 240, 40, 0.08]],
+      mesas: [
+        [345, 150, 60, 85, 20, 38, 0.5], [660, 150, 70, 110, -10, 52, 0.4], [300, -150, 70, 55, 30, 34, 0.6],
+        [120, 130, 80, 60, -15, 40, 0.5], [60, -180, 60, 80, 10, 36, 0], [640, -330, 80, 100, 15, 56, 0.5],
+        [220, -400, 44, 60, -20, 30, 0.7], [-330, -150, 60, 50, 25, 32, 0.4], [-250, 285, 62, 34, 5, 26, 0],
+        [-660, -330, 90, 110, -15, 60, 0.5], [-680, 120, 80, 120, 10, 62, 0.4], [520, -660, 120, 70, 20, 58, 0.5],
+        [-440, 640, 120, 70, -10, 56, 0.4], [80, 660, 150, 70, 5, 60, 0.5], [520, 560, 110, 80, 25, 58, 0.3],
+        [700, 420, 70, 100, -20, 62, 0.5], [-640, -620, 110, 90, 30, 66, 0.5], [-700, 480, 80, 100, 15, 60, 0.3],
+      ],
+      playa: [-60, 400, 430, 120],
+      // where the first stretch of tarmac ends: sand has drifted over the road and buried it
+      stamps: [
+        { type: 'sandpit', s0: 1035, len: 110, w: 44, natural: true, seed: 3 },
       ],
     },
   },
@@ -344,6 +397,7 @@ export class Track {
     this.halfWidth = TRACK_HALF_WIDTH;
     this.open = !!def.open;
     this._build();
+    this._pave();
     // where the race starts and ends, as distances along the centreline, and where the truck
     // waits for the start. On a loop the line is at 0 and the lap is the whole length.
     this.startS = this.open ? def.start : 0;
@@ -471,6 +525,31 @@ export class Track {
     }
     for (let i = 0; i < count; i++) this.feat[i] = this.featureOffset(i * step);
     this._buildGrid();
+  }
+
+  // Tarmac (def.paved): how paved the road is at each sample, 0 or 1, the pavement ending over a
+  // few metres. null on a course that has none.
+  _pave() {
+    this.paved = null;
+    const runs = this.def.paved;
+    if (!runs) return;
+    const n = this.count, L = this.length, E = 3;
+    this.paved = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let p = 0;
+      for (const [a, b] of runs) for (const turn of this.open ? [0] : [0, L]) {
+        const s = i * this.step - turn;
+        p = Math.max(p, smoothstep(a - E, a + E, s) * (1 - smoothstep(b - E, b + E, s)));
+      }
+      this.paved[i] = p;
+    }
+  }
+
+  // how paved the road is at lap distance s (0 or 1, in between where the pavement ends)
+  pavedAt(s) {
+    if (!this.paved) return 0;
+    const f = this.wrapS(s) / this.step, n = this.count, i = Math.min(n - 1, Math.floor(f)), j = this.open ? Math.min(n - 1, i + 1) : (i + 1) % n;
+    return this.paved[i] + (this.paved[j] - this.paved[i]) * (f - Math.floor(f));
   }
 
   // coarse lookup grid for global nearest queries

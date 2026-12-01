@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, obstacles, soft, climb, dunes, setup, articulation
+//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, soft, climb, dunes, setup, articulation
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
@@ -11,6 +11,9 @@
 //   laps       the autopilot's first lap on each race track, and its run of the stage (Vulture
 //              Pass) and of the hill climb (Picacho Climb), take exactly the reference time, i.e. nothing changed in the driving
 //              physics by accident; on the stage it then stops before the road ends
+//   tarmac     only Ghost Highway has any; there the truck stops shorter from 160 km/h on the
+//              tarmac than on the same ground without it, rolls freer, does not roll over when it
+//              is thrown from lock to lock at 160 km/h, and is on dirt again one lane off the road
 //   obstacles  the truck gets over every Proving Ground obstacle at 8 / 16 / 26 / 36 m/s
 //              (flipping on the big whoops at the two higher speeds is the known, accepted outcome)
 //   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
@@ -43,7 +46,7 @@ import { stampBounds } from '../../js/stamps.js';
 
 const REF = {
   mesaHash: '2a79cd5808e8c8b8435bf4b92069c3e0955a8342',
-  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957, pass: 278.783333333162, peak: 75.96250000001308 },
+  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957, highway: 155.97083333327365, pass: 278.783333333162, peak: 75.96250000001308 },
 };
 const want = process.argv.slice(2);
 const on = (g) => !want.length || want.includes(g);
@@ -70,7 +73,7 @@ if (on('hash')) {
 
 if (on('ground')) {
   console.log('ground');
-  for (const id of ['mesa', 'ridge', 'wash', 'pass', 'peak']) {
+  for (const id of ['mesa', 'ridge', 'wash', 'highway', 'pass', 'peak']) {
     const { terrain } = await world(id);
     const H = terrain.height, C = terrain.cell, NN = Math.round(Math.sqrt(H.length));
     let worst = 0, wx = 0, wz = 0;
@@ -86,7 +89,7 @@ if (on('ground')) {
 
 if (on('laps')) {
   console.log('laps');
-  for (const id of ['mesa', 'ridge', 'wash', 'pass', 'peak']) {
+  for (const id of ['mesa', 'ridge', 'wash', 'highway', 'pass', 'peak']) {
     const { def, track, terrain } = await world(id);
     const v = new Vehicle(terrain), ap = new Autopilot(track, def.autopilot), race = new Race(track);
     const s = {}; track.sample(track.gridS, s); v.reset(s.x, s.z, Math.atan2(s.tx, s.tz));
@@ -102,6 +105,37 @@ if (on('laps')) {
       report(race.state === 'finished' && Math.abs(v.speed) < 0.3 && end < track.length - 5, `${id}: finished after one run and stopped ${(track.length - end).toFixed(0)} m before the end of the road`);
     }
   }
+}
+
+if (on('tarmac')) {
+  console.log('tarmac');
+  const { TRACKS } = await import('../../js/track.js');
+  const others = TRACKS.filter((d) => d.id !== 'highway' && new Track(d).paved).map((d) => d.id);
+  report(!others.length, `no other course has tarmac${others.length ? ': ' + others.join(', ') : ''}`);
+  const { track, terrain } = await world('highway');
+  // the same ground with the tarmac taken away, to compare like with like
+  const bare = Object.create(terrain); bare.surfaceAt = (x, z, out) => { terrain.surfaceAt(x, z, out); out.paved = 0; return out; };
+  const p = {}; track.sample(track.length - 250, p);                    // on the lake straight, before the line
+  const heading = Math.atan2(p.tx, p.tz), straight = (v) => { let e = heading - Math.atan2(v.R[2], v.R[8]); while (e > Math.PI) e -= 2 * Math.PI; while (e < -Math.PI) e += 2 * Math.PI; return Math.max(-1, Math.min(1, e * 2.2 - track.nearest(v.pos.x, v.pos.z).d * 0.06)); };
+  const stop = (T) => {
+    const v = new Vehicle(T); v.reset(p.x, p.z, heading, 44.4);
+    let t = 0; do { v.step(DT, { throttle: 0, brake: 1, steer: straight(v), handbrake: false }); t += DT; } while (v.speed > 0.5 && t < 20);
+    return Math.hypot(v.pos.x - p.x, v.pos.z - p.z);
+  };
+  const run = (T) => {
+    const v = new Vehicle(T); v.reset(p.x, p.z, heading, 27.8);
+    for (let t = 0; t < 12; t += DT) v.step(DT, { throttle: 1, brake: 0, steer: straight(v), handbrake: false });
+    return v.speed * 3.6;
+  };
+  const dT = stop(terrain), dD = stop(bare), vT = run(terrain), vD = run(bare);
+  report(dT < dD * 0.92 && dT > dD * 0.7, `braking from 160 km/h: ${dT.toFixed(0)} m on tarmac, ${dD.toFixed(0)} m without it (expect 8 to 30% shorter)`);
+  report(vT > vD + 1 && vT < vD + 15, `12 s flat out from 100 km/h: ${vT.toFixed(0)} km/h on tarmac, ${vD.toFixed(0)} km/h without it (expect 1 to 15 km/h more)`);
+  const v = new Vehicle(terrain); v.reset(p.x, p.z, heading, 44.4);
+  let lean = 0;
+  for (let t = 0; t < 5 && v.upY > 0.2; t += DT) { v.step(DT, { throttle: 0.5, brake: 0, steer: t < 0.4 ? 0 : t < 1 ? 1 : t < 1.8 ? -1 : t < 2.4 ? 1 : 0, handbrake: false }); lean = Math.max(lean, Math.acos(Math.min(1, v.upY)) * 57.3); }
+  report(v.upY > 0.2 && lean < 20, `lock to lock at 160 km/h: ${v.upY > 0.2 ? 'stays on its wheels' : 'ROLLED OVER'}, leans ${lean.toFixed(0)} degrees at most (expect < 20)`);
+  const sf = {}, at = (lat) => terrain.surfaceAt(p.x + p.tz * lat, p.z - p.tx * lat, sf).paved;
+  report(at(0) === 1 && at(3.5) === 1 && at(6.5) === 0 && track.pavedAt(1300) === 0, `tarmac on the lake straight: ${at(0)} on the centreline, ${at(3.5)} at 3.5 m, ${at(6.5)} on the shoulder at 6.5 m; none at 1300 m (${track.pavedAt(1300)})`);
 }
 
 let pg = null;

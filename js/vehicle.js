@@ -44,6 +44,11 @@ export const STOCK_SETUP = {
   finalDrive: SPEC.finalDrive, frontDiff: DIFF_LSD, rearDiff: DIFF_LSD, aids: 1,
 };
 
+// Tarmac (a course's paved stretches): the tyre's grip there, whatever the ground is around it,
+// and how much freer it rolls than on packed dirt. Knobbly off-road tyres: more grip than on dirt,
+// but nothing like a road tyre's.
+const TARMAC_MU = 1.35, TARMAC_ROLL = 0.6;
+
 const SLIDE_LOSS = 0.6;                  // share of its side grip a fully spun-up tyre loses (aid off)
 
 // Points on the body that can touch the ground (body frame)
@@ -73,6 +78,7 @@ function makeWheel(cfg, side, front) {
     avail: 0, vlong: 0,             // drive force the tyre can take, and its rolling speed (for the diffs)
     off: 0, playa: 0,               // surface under the wheel
     sand: 0, mud: 0, water: 0,      // soft sand / mud (0..1), depth of water (m)
+    paved: 0,                       // tarmac under the wheel (0..1)
     fs: 0,
     defl: 0,                        // tyre squash beyond the stock tyre's (m; < 0 when pumped up)
     under: false,                   // the ground under the hub, not ahead or behind, holds the wheel
@@ -120,6 +126,7 @@ export class Vehicle {
     this.hit = 0;                 // scenery collision strength (m/s), decays
     this.upsideDownTime = 0;
     this.surfaceOff = 0;
+    this.surfacePaved = 0;        // share of the wheels on the ground that are on tarmac
     this._n = { x: 0, y: 1, z: 0 };
     this._surf = { lat: 0, off: 0, playa: 0 };
     this._updateBasis();
@@ -334,15 +341,15 @@ export class Vehicle {
         w.nx = n.x; w.ny = n.y; w.nz = n.z;
         const sf = T.surfaceAt(w.cx, w.cz, this._surf);
         w.off = sf.off; w.playa = sf.playa;
-        w.sand = sf.sand; w.mud = sf.mud; w.water = sf.water;
+        w.sand = sf.sand; w.mud = sf.mud; w.water = sf.water; w.paved = sf.paved;
       } else {
         w.comp = 0;
-        w.sand = 0; w.mud = 0; w.water = 0;
+        w.sand = 0; w.mud = 0; w.water = 0; w.paved = 0;
       }
     }
 
     // ---- suspension + tyre forces --------------------------------------------------
-    let surfOff = 0;
+    let surfOff = 0, surfPaved = 0;
     const C_STICK = (0.9 * (m / 4)) / dt;
     let maxFs = 0, rimN = 0;
     for (let i = 0; i < 4; i++) {
@@ -370,7 +377,7 @@ export class Vehicle {
         w.spin += w.omega * dt;
         continue;
       }
-      surfOff += w.off;
+      surfOff += w.off; surfPaved += w.paved;
       const nx = w.nx, ny = w.ny, nz = w.nz;
       const rx = w.cx - pos.x, ry = w.cy - pos.y, rz = w.cz - pos.z;
       // velocity of the body at the contact point
@@ -424,6 +431,7 @@ export class Vehicle {
       const vlat = vpx * sx + vpy * sy + vpz * sz;
 
       let mu = lerp(lerp(1.08, 1.0, w.playa), 0.86, w.off) * this.gripK * lerp(this.hardGripK, this.looseGripK, w.off);
+      if (w.paved > 0) mu = lerp(mu, TARMAC_MU * this.gripK * this.hardGripK, w.paved);
       // soft ground: less grip, and it has to be ploughed through (applied below, outside the tyre's grip limit)
       let plough = 0;
       if (w.sand > 0 || w.mud > 0 || w.water > 0) {
@@ -445,7 +453,8 @@ export class Vehicle {
 
       // longitudinal
       let fx = 0;
-      const rollRes = ((12 + 60 * w.off) * vlong + Math.sign(vlong) * Math.min(Math.abs(vlong) * 200, 60 + 300 * w.off)) * this.rollK;
+      let rollRes = ((12 + 60 * w.off) * vlong + Math.sign(vlong) * Math.min(Math.abs(vlong) * 200, 60 + 300 * w.off)) * this.rollK;
+      if (w.paved > 0) rollRes *= lerp(1, TARMAC_ROLL, w.paved);
       fx -= rollRes;
       if (lockedRear) {
         fx -= Math.sign(vlong) * Math.min(maxF * 0.85, Math.abs(vlong) * C_STICK);
@@ -508,6 +517,7 @@ export class Vehicle {
     }
     this.groundedWheels = grounded;
     this.surfaceOff = grounded ? surfOff / grounded : 0;
+    this.surfacePaved = grounded ? surfPaved / grounded : 0;
 
     // ---- chassis contact points -----------------------------------------------------
     let bodyContacts = 0;

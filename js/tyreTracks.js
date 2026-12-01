@@ -1,4 +1,6 @@
-// Tyre tracks: one fading ribbon per wheel laid on the ground behind the truck.
+// Tyre tracks: one fading ribbon per wheel laid on the ground behind the truck. On tarmac a
+// rolling tyre leaves only the dirt it brought with it, for a while; one that slides or spins
+// leaves rubber.
 import * as THREE from 'three';
 
 const SEG = 380;          // ribbon segments kept per wheel
@@ -10,7 +12,7 @@ export class TyreTracks {
     this.terrain = terrain;
     const pairs = SEG * 4;
     this.pos = new Float32Array(pairs * 2 * 3);
-    this.info = new Float32Array(pairs * 2 * 4);        // across, alpha, birth, distance
+    this.info = new Float32Array(pairs * 2 * 4);        // across (0 or 1; 2 more for a rubber mark), alpha, birth, distance
     const idx = new Uint32Array(pairs * 6);
     let k = 0;
     for (let w = 0; w < 4; w++) for (let i = 0; i < SEG; i++) {
@@ -29,10 +31,11 @@ export class TyreTracks {
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uColor: { value: new THREE.Color(0.3, 0.215, 0.14) } }]),
       vertexShader: /* glsl */`
         attribute vec4 aInfo; uniform float uTime;
-        varying float vU; varying float vA; varying float vD;
+        varying float vU; varying float vA; varying float vD; varying float vRubber;
         #include <fog_pars_vertex>
         void main() {
-          vU = aInfo.x; vD = aInfo.w;
+          vRubber = step(1.5, aInfo.x);
+          vU = aInfo.x - 2.0 * vRubber; vD = aInfo.w;
           vA = aInfo.y * (1.0 - smoothstep(7.0, 13.0, uTime - aInfo.z));
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * mvPosition;
@@ -40,14 +43,14 @@ export class TyreTracks {
         }`,
       fragmentShader: /* glsl */`
         uniform vec3 uColor;
-        varying float vU; varying float vA; varying float vD;
+        varying float vU; varying float vA; varying float vD; varying float vRubber;
         #include <fog_pars_fragment>
         void main() {
           float edge = smoothstep(0.0, 0.2, vU) * smoothstep(1.0, 0.8, vU);
-          float lug = 0.72 + 0.28 * step(0.5, fract(vD * 4.2 + abs(vU - 0.5) * 1.6));
+          float lug = mix(0.72 + 0.28 * step(0.5, fract(vD * 4.2 + abs(vU - 0.5) * 1.6)), 1.0, vRubber);
           float a = vA * edge * lug;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(uColor, a);
+          gl_FragColor = vec4(uColor * (1.0 - 0.86 * vRubber), a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -59,16 +62,16 @@ export class TyreTracks {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;
     scene.add(this.mesh);
-    this.w = [0, 1, 2, 3].map(() => ({ head: 0, active: false, lx: 0, lz: 0, dist: 0, wet: 0 }));
+    this.w = [0, 1, 2, 3].map(() => ({ head: 0, active: false, lx: 0, lz: 0, dist: 0, wet: 0, dirt: 0 }));
     this.time = 0;
   }
 
-  _set(w, i, lx, ly, lz, rx, ry, rz, alpha, dist) {
+  _set(w, i, lx, ly, lz, rx, ry, rz, alpha, dist, rubber = 0) {
     const p = (w * SEG + i) * 6, f = (w * SEG + i) * 8;
     const P = this.pos, I = this.info;
     P[p] = lx; P[p + 1] = ly; P[p + 2] = lz; P[p + 3] = rx; P[p + 4] = ry; P[p + 5] = rz;
-    I[f] = 0; I[f + 1] = alpha; I[f + 2] = this.time; I[f + 3] = dist;
-    I[f + 4] = 1; I[f + 5] = alpha; I[f + 6] = this.time; I[f + 7] = dist;
+    I[f] = 2 * rubber; I[f + 1] = alpha; I[f + 2] = this.time; I[f + 3] = dist;
+    I[f + 4] = 1 + 2 * rubber; I[f + 5] = alpha; I[f + 6] = this.time; I[f + 7] = dist;
   }
 
   // keep the cross-section after the head collapsed onto it, so the ring's wrap-around quad has no area
@@ -96,18 +99,27 @@ export class TyreTracks {
         const slide = Math.min(1, Math.abs(pw.slipLat) / 5) + (pw.spinning || pw.locked ? 0.5 : 0);
         // a tyre that has been through water or mud leaves dark tracks for a while afterwards
         if (pw.water > 0.03 || pw.mud > 0.3) s.wet = 1; else s.wet = Math.max(0, s.wet - Math.hypot(v.vel.x, v.vel.z) * dt / 45);
-        const alpha = pw.water > 0.03 || pw.mud > 0.5 ? 0 : Math.min(0.85, (0.3 + 0.22 * pw.off - 0.1 * pw.playa + 0.3 * pw.mud + 0.4 * s.wet) * (0.8 + 0.7 * slide));
+        let alpha = pw.water > 0.03 || pw.mud > 0.5 ? 0 : Math.min(0.85, (0.3 + 0.22 * pw.off - 0.1 * pw.playa + 0.3 * pw.mud + 0.4 * s.wet) * (0.8 + 0.7 * slide));
+        // tarmac: the dirt on the tyre prints for sixty metres or so; rubber when it slides
+        let rubber = 0;
+        if (pw.paved > 0.5) {
+          s.dirt = Math.max(0, s.dirt - Math.hypot(v.vel.x, v.vel.z) * dt / 60);
+          // (by the tyre's slip angle, not its sideways speed: at 160 km/h a tyre well within its grip moves sideways faster than one sliding at 40)
+          const scrub = Math.min(1, Math.max(0, (Math.atan2(Math.abs(pw.slipLat), Math.abs(pw.vlong) + 1.5) - 0.12) / 0.12)) + (pw.spinning || pw.locked ? 0.6 : 0);
+          if (scrub > 0.05) { rubber = 1; alpha = Math.min(0.8, scrub * 0.85); }
+          else alpha = Math.min(alpha, 0.34 * s.dirt + 0.4 * s.wet);
+        } else s.dirt = 1;
         if (!s.active) {
-          s.head = (s.head + 1) % SEG; this._set(i, s.head, lx, ly, lz, rx, ry, rz, 0, s.dist);
+          s.head = (s.head + 1) % SEG; this._set(i, s.head, lx, ly, lz, rx, ry, rz, 0, s.dist, rubber);
           s.head = (s.head + 1) % SEG;
           s.active = true; s.lx = cx; s.lz = cz;
         }
         const d = Math.hypot(cx - s.lx, cz - s.lz);
-        this._set(i, s.head, lx, ly, lz, rx, ry, rz, alpha, s.dist + d);
+        this._set(i, s.head, lx, ly, lz, rx, ry, rz, alpha, s.dist + d, rubber);
         if (d > SPACING) {
           s.dist += d; s.lx = cx; s.lz = cz;
           s.head = (s.head + 1) % SEG;
-          this._set(i, s.head, lx, ly, lz, rx, ry, rz, alpha, s.dist);
+          this._set(i, s.head, lx, ly, lz, rx, ry, rz, alpha, s.dist, rubber);
         }
         this._collapseNext(i, s.head);
       } else if (s.active) {

@@ -6,9 +6,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { world } from './terrain.js';
+import { tarmacSand } from './terrainMesh.js';
+import { PAVED_HALF_WIDTH } from './track.js';
 import { Noise2D, mulberry32, smoothstep, lerp } from './noise.js';
 import { ColliderGrid } from './vehicle.js';
-import { addSkyAmbient } from './lighting.js';
+import { addSkyAmbient, detailNoise } from './lighting.js';
 import { stampBounds } from './stamps.js';
 import { createWreckTruck, WHEELS, AXLE_Y } from './wreckTruck.js';
 
@@ -341,6 +343,171 @@ function sponsorTexture() {
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
+}
+
+// Road signs for a course with tarmac, old and shot at: four faces in a row (PAVEMENT ENDS, a
+// speed limit, bends ahead, the route's number) and, below each, the bare metal of its back.
+function roadSignTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const ctx = c.getContext('2d'), INK = '#141516';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const text = (t, y, px) => { ctx.fillStyle = INK; ctx.font = `900 ${px}px "Arial Narrow", Arial, sans-serif`; ctx.fillText(t, 0, y, 150); };
+  const plate = (diamond, fill) => {
+    ctx.beginPath();
+    if (diamond) { ctx.save(); ctx.rotate(Math.PI / 4); ctx.roundRect(-84, -84, 168, 168, 14); ctx.restore(); } else ctx.roundRect(-78, -100, 156, 200, 12);
+    ctx.fillStyle = fill; ctx.fill();
+  };
+  const border = (diamond) => {
+    ctx.beginPath(); ctx.strokeStyle = INK; ctx.lineWidth = 5;
+    if (diamond) { ctx.save(); ctx.rotate(Math.PI / 4); ctx.roundRect(-74, -74, 148, 148, 9); ctx.restore(); } else ctx.roundRect(-69, -91, 138, 182, 8);
+    ctx.stroke();
+  };
+  const faces = [
+    [true, '#e9b21c', () => { text('PAVEMENT', -16, 34); text('ENDS', 24, 40); }],
+    [false, '#e8e6df', () => { text('SPEED', -62, 36); text('LIMIT', -26, 36); text('55', 40, 96); }],
+    [true, '#e9b21c', () => {
+      // bends ahead: an arrow that winds its way up
+      ctx.strokeStyle = INK; ctx.lineWidth = 15; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(-8, 78); ctx.lineTo(-8, 52); ctx.bezierCurveTo(-8, 18, 34, 22, 30, -10); ctx.bezierCurveTo(26, -38, -12, -28, -8, -52); ctx.stroke();
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(-34, -46); ctx.lineTo(-4, -92); ctx.lineTo(18, -44); ctx.closePath(); ctx.fill();
+    }],
+    [false, '#e8e6df', () => { text('ROUTE', -62, 34); ctx.beginPath(); ctx.arc(0, 22, 58, 0, 7); ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.stroke(); text('9', 28, 92); }],
+  ];
+  let seed = 77;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  faces.forEach(([diamond, fill, draw], i) => {
+    for (const back of [0, 1]) {
+      ctx.save(); ctx.translate(i * 256 + 128, back * 256 + 128);
+      plate(diamond, back ? '#8b8f94' : fill);
+      // everything after this stays on the plate
+      ctx.globalCompositeOperation = 'source-atop';
+      if (!back) { border(diamond); draw(); }
+      // sun-bleached, rust weeping from the bolts and from the holes, and the holes themselves
+      ctx.fillStyle = back ? 'rgba(60,50,40,0.15)' : 'rgba(235,228,210,0.22)'; ctx.fillRect(-128, -128, 256, 256);
+      for (let k = 0; k < 7; k++) {
+        const x = (rnd() - 0.5) * 150, y = (rnd() - 0.5) * 150, g = ctx.createLinearGradient(0, y, 0, y + 50 + rnd() * 60);
+        g.addColorStop(0, 'rgba(120,62,24,0.5)'); g.addColorStop(1, 'rgba(120,62,24,0)');
+        ctx.fillStyle = g; ctx.fillRect(x - 3 - rnd() * 4, y, 6 + rnd() * 8, 120);
+        if (k < 4) {
+          ctx.fillStyle = 'rgba(200,205,210,0.9)'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill();
+          ctx.fillStyle = '#16120e'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// the boards of a road-closed barricade: orange and white stripes
+function barricadeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 32;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#e9e6de'; ctx.fillRect(0, 0, 256, 32);
+  ctx.fillStyle = '#e8641a';
+  for (let x = -32; x < 256; x += 64) { ctx.beginPath(); ctx.moveTo(x, 32); ctx.lineTo(x + 32, 0); ctx.lineTo(x + 64, 0); ctx.lineTo(x + 32, 32); ctx.closePath(); ctx.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// a billboard nobody has repainted in thirty years
+function billboardTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 448;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#d9cfb4'; ctx.fillRect(0, 0, 1024, 448);
+  ctx.fillStyle = '#b5482a'; ctx.fillRect(0, 0, 1024, 150);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#efe6cc'; ctx.font = 'italic 900 112px "Arial Black", Arial, sans-serif'; ctx.fillText('CANYON FUEL', 512, 80, 940);
+  ctx.fillStyle = '#2b2a28'; ctx.font = '900 104px "Arial Narrow", Arial, sans-serif'; ctx.fillText('LAST GAS 68 MILES', 512, 246, 940);
+  ctx.font = 'italic 700 58px Arial, sans-serif'; ctx.fillStyle = '#1f5a8a'; ctx.fillText('ice  ·  tires  ·  cold drinks', 512, 368, 900);
+  // faded, and the paper has come off in sheets
+  let seed = 4321;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  ctx.fillStyle = 'rgba(226,214,188,0.42)'; ctx.fillRect(0, 0, 1024, 448);
+  for (let k = 0; k < 26; k++) {
+    const x = rnd() * 1024, y = rnd() * 448, w = 30 + rnd() * 150, h = 20 + rnd() * 110;
+    ctx.fillStyle = rnd() < 0.5 ? '#8c7a5e' : '#a3906f';
+    ctx.beginPath(); ctx.ellipse(x, y, w / 2, h / 2, rnd() * 3, 0, 7); ctx.fill();
+  }
+  for (let x = 128; x < 1024; x += 128) { ctx.fillStyle = 'rgba(40,30,20,0.35)'; ctx.fillRect(x - 1, 0, 2, 448); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// ---------------------------------------------------------------------------------------
+// Road markings on a course's paved stretches: white edge lines, and down the middle a broken
+// yellow line where the road is straight and a double one where it bends. Thin strips laid on
+// the tarmac, all one mesh. The paint is old: chipped everywhere, worn away in places, and
+// hidden wherever sand lies on the road (the terrain shader's own formula for that). It is a
+// little reflective, as road paint is: at night the lines stand out in the headlights.
+// ---------------------------------------------------------------------------------------
+function buildRoadMarkings(terrain, track) {
+  const P = [], C = [], R = [], I = [], smp = {}, sf = {};
+  const WHITE = [0.8, 0.8, 0.76], YELLOW = [0.78, 0.55, 0.1];
+  // one cross-section of a stripe `w` wide whose middle is `lat` metres left of the centreline
+  const section = (s, lat, w, col) => {
+    track.sample(s, smp);
+    const shown = track.pavedAt(s);
+    for (const e of [lat - w / 2, lat + w / 2]) {
+      const x = smp.x + smp.tz * e, z = smp.z - smp.tx * e;
+      terrain.surfaceAt(x, z, sf);
+      P.push(x, terrain.heightAt(x, z) + 0.02, z); C.push(...col); R.push(Math.abs(e), shown * (1 - smoothstep(0.1, 0.3, sf.sand)));
+    }
+    return P.length / 3 - 2;
+  };
+  const strip = (s0, s1, lat, w, col) => {
+    const n = Math.max(1, Math.ceil((s1 - s0) / 1.5));
+    let a = section(s0, lat, w, col);
+    for (let k = 1; k <= n; k++) { const b = section(s0 + ((s1 - s0) * k) / n, lat, w, col); I.push(a, b, a + 1, a + 1, b, b + 1); a = b; }
+  };
+  const EDGE = PAVED_HALF_WIDTH - 0.5;
+  for (const [a, b] of track.def.paved) {
+    for (const side of [1, -1]) strip(a - 4, b + 4, side * EDGE, 0.12, WHITE);
+    // the middle, in 12 m pieces: 3 m of line and a gap on a straight, two solid lines elsewhere
+    for (let s = Math.ceil((a - 4) / 12) * 12; s < b + 4; s += 12) {
+      let bend = 0;
+      for (let d = -48; d <= 60; d += 6) bend = Math.max(bend, Math.abs(track.sample(s + d, smp).curv));
+      if (bend < 1 / 320) strip(s, s + 3, 0, 0.12, YELLOW);
+      else for (const side of [1, -1]) strip(s, Math.min(s + 12, b + 4), side * 0.11, 0.1, YELLOW);
+    }
+  }
+  // the start / finish line, where it is painted on tarmac
+  if (track.pavedAt(track.startS) > 0.5) strip(track.startS - 0.2, track.startS + 0.2, 0, 2 * EDGE, WHITE);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setAttribute('aRoad', new THREE.Float32BufferAttribute(R, 2));
+  g.setIndex(I); g.computeVertexNormals();
+  const mat = lambert({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, { retro: 5 });
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev(shader, renderer);
+    shader.uniforms.uDetailTex = { value: detailNoise() };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 aRoad; varying vec2 vRoad;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoad;')
+      .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+        {
+          vec2 p = vDetailPos.xz;
+          vec4 nz1 = texture2D(uDetailTex, p / 330.0), nz3 = texture2D(uDetailTex, p / 19.0 + 0.11), gr = texture2D(uDetailTex, p / 0.83 + 0.37);
+          // chipped (more where the wheels have worn it, less elsewhere), and gone under the sand
+          float worn = smoothstep(0.3, 0.75, nz3.r * 0.6 + nz1.a * 0.4);
+          diffuseColor.a *= smoothstep(0.1 + 0.19 * worn, 0.3 + 0.19 * worn, gr.b * 0.7 + gr.g * 0.3) * (1.0 - 0.15 * worn);
+          diffuseColor.a *= 1.0 - smoothstep(0.25, 0.7, ${tarmacSand('vRoad.x')});
+          diffuseColor.a *= smoothstep(0.5, 1.0, vRoad.y) * (1.0 - smoothstep(300.0, 430.0, length(vViewPosition)));
+          if (diffuseColor.a < 0.01) discard;
+        }`);
+  };
+  mat.customProgramCacheKey = () => key + '|roadpaint';
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = 2.5; mesh.name = 'road markings';
+  return mesh;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -808,6 +975,125 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
   }
   stakes.build(); ribbons.build();
+  // ---- the old highway (a course with tarmac): its paint, its signs, a guard rail on its
+  // tightest bends, barricades where it ends, a line of telegraph poles along the first stretch
+  // (which runs on west where the road once did) and a billboard. Own random sequence.
+  if (track.paved) {
+    group.add(buildRoadMarkings(terrain, track));
+    const rh = mulberry32(6606), runs = track.def.paved, stand = new THREE.Object3D(), SHOULDER = PAVED_HALF_WIDTH;
+    const steel = lambert({ color: 0x9a9ea4 }), wood = lambert({ color: 0x5c4a38 });
+    const merged = (list, mat, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m); };
+    // `stand` at lap distance s, `lateral` metres left of the centreline, facing oncoming drivers (turned by `yaw`)
+    const standAt = (s, lateral, yaw = 0, sink = 0) => {
+      sidePoint(s, lateral, P); headingQuat(q);
+      stand.position.set(P.x, P.y - sink, P.z); stand.quaternion.copy(q); stand.rotateY(Math.PI + yaw);
+      return stand;
+    };
+    const placed = (geo) => { stand.updateMatrix(); return geo.applyMatrix4(stand.matrix); };
+
+    // signs on the driver's right: [cell of the atlas, lap distance]
+    const signTex = roadSignTexture(), faces = [], posts = [];
+    const signMat = lambert({ map: signTex, alphaTest: 0.5, ...lit(0.1, signTex) }, { retro: RETRO_SIGN });
+    const sign = (cell, s) => {
+      standAt(s, -(SHOULDER + 1.9), -0.12 + (rh() - 0.5) * 0.2);
+      stand.rotateZ((rh() - 0.5) * 0.14); stand.rotateX((rh() - 0.5) * 0.1);
+      for (const back of [0, 1]) {
+        const g = new THREE.PlaneGeometry(1.05, 1.05), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell + (back ? 1 - uv.getX(i) : uv.getX(i))) / 4, (uv.getY(i) + 1 - back) / 2);
+        if (back) g.rotateY(Math.PI);
+        faces.push(placed(g.translate(0, 2.3, back ? -0.02 : 0.02)));
+      }
+      posts.push(placed(new THREE.BoxGeometry(0.07, 2.9, 0.035).translate(0, 1.45, 0)));
+      colliders.add({ x: P.x, z: P.z, r: 0.12, top: P.y + 2.9 });
+      const n = ax.set(0, 0, 1).applyQuaternion(stand.quaternion);
+      if (glints) glints.push({ x: P.x, y: P.y + 2.3, z: P.z, nx: n.x, ny: 0, nz: n.z, color: cell % 2 ? [0.75, 0.75, 0.72] : [0.9, 0.62, 0.08], w: 1.7, h: 1.7 });
+    };
+    runs.forEach(([a, b], i) => {
+      sign(3, a + 45); sign(i ? 2 : 1, a + 150); if (i) sign(1, a + 620);
+      sign(0, b - 150); sign(0, b - 45);
+    });
+    merged(faces, signMat); merged(posts, steel);
+
+    // road-closed barricades on both shoulders where each stretch ends
+    const stripes = barricadeTexture(), boards = [], legs = [];
+    runs.forEach(([, b]) => {
+      for (const side of [1, -1]) {
+        standAt(b + 16 + rh() * 6, side * (SHOULDER + 1.5), side * 0.3 + (rh() - 0.5) * 0.3, 0.1 + rh() * 0.15);
+        stand.rotateZ((rh() - 0.5) * 0.16);
+        for (const y of [0.55, 0.95, 1.35]) boards.push(placed(new THREE.BoxGeometry(2.4, 0.22, 0.03).translate(0, y, 0)));
+        for (const x of [-0.9, 0.9]) legs.push(placed(new THREE.BoxGeometry(0.06, 1.6, 0.06).translate(x, 0.8, -0.05)));
+        ax.set(1, 0, 0).applyQuaternion(stand.quaternion);
+        for (const d of [-0.7, 0.7]) colliders.add({ x: P.x + ax.x * d, z: P.z + ax.z * d, r: 0.5, top: P.y + 1.5 });
+        const n = nv.set(0, 0, 1).applyQuaternion(stand.quaternion);
+        if (glints) glints.push({ x: P.x, y: P.y + 0.95, z: P.z, nx: n.x, ny: 0, nz: n.z, color: BOARD_GLINT, w: 3.2, h: 1.8 });
+      }
+    });
+    merged(boards, lambert({ map: stripes, ...lit(0.1, stripes) }, { retro: RETRO_SIGN })); merged(legs, steel);
+
+    // a guard rail round the outside of the tightest paved bends
+    const rail = [], railPosts = [];
+    for (let s0 = 0; s0 < track.length; s0 += 2) {
+      if (track.pavedAt(s0) < 0.5) continue;
+      let tight = 0;
+      for (let d = -14; d <= 14; d += 2) { const c = track.sample(s0 + d, smp).curv; if (Math.abs(c) > Math.abs(tight) && track.pavedAt(s0 + d) > 0.5) tight = c; }
+      if (Math.abs(tight) < 1 / 42) continue;
+      const lateral = -Math.sign(tight) * (SHOULDER + 1.3), A = sidePoint(s0, lateral, new THREE.Vector3()), B = sidePoint(s0 + 2, lateral, new THREE.Vector3());
+      const len = A.distanceTo(B);
+      stand.position.copy(A).lerp(B, 0.5); stand.lookAt(B); stand.updateMatrix();
+      rail.push(new THREE.BoxGeometry(0.05, 0.3, len + 0.02).translate(0, 0.62, 0).applyMatrix4(stand.matrix));
+      railPosts.push(new THREE.BoxGeometry(0.1, 0.85, 0.12).translate(Math.sign(lateral) * 0.08, 0.38, 0).applyMatrix4(stand.matrix));
+      for (const f of [0.25, 0.75]) colliders.add({ x: lerp(A.x, B.x, f), z: lerp(A.z, B.z, f), r: 0.42, top: lerp(A.y, B.y, f) + 0.95 });
+    }
+    merged(rail, lambert({ color: 0xb4b8bd, side: THREE.DoubleSide })); merged(railPosts, wood);
+
+    // telegraph poles along the right of the first stretch, every 50 m, and on to the west in a
+    // straight line where the road used to run; three wires sag from pole to pole
+    {
+      const [a, b] = runs[0], LAT = -13.2, poleGeo = mergeGeometries([
+        new THREE.CylinderGeometry(0.1, 0.15, 8.6, 7).translate(0, 4.1, 0),
+        new THREE.BoxGeometry(2.3, 0.11, 0.1).translate(0, 7.7, 0.12),
+        ...[-1, 0, 1].map((k) => new THREE.CylinderGeometry(0.035, 0.045, 0.16, 6).translate(k, 7.84, 0.12)),
+      ]);
+      const poles = new TiledInstances(group, poleGeo, wood), tops = [], wire = [];
+      const pole = (x, z, yaw) => {
+        const y = terrain.heightAt(x, z) - 0.4;
+        stand.position.set(x, y, z); stand.rotation.set((rh() - 0.5) * 0.07, yaw, (rh() - 0.5) * 0.09); stand.updateMatrix();
+        poles.add(x, y, z, stand.quaternion, 1, 1, 1);
+        tops.push([-1, 0, 1].map((k) => new THREE.Vector3(k, 7.92, 0.12).applyMatrix4(stand.matrix)));
+        colliders.add({ x, z, r: 0.2, top: y + 8 });
+        casters.push({ x, z, h: 8, w: 0.14, pole: true });
+      };
+      const first = a + 55, t0 = track.sample(first, {});
+      // (the western ones first, farthest first, so the wires run through in order)
+      for (let k = 5; k >= 1; k--) pole(t0.x + t0.tz * LAT - t0.tx * 50 * k, t0.z - t0.tx * LAT - t0.tz * 50 * k, Math.atan2(t0.tx, t0.tz));
+      for (let s0 = first; s0 < b - 30; s0 += 50) { sidePoint(s0, LAT, P); pole(P.x, P.z, Math.atan2(smp.tx, smp.tz)); }
+      poles.build();
+      for (let i = 0; i + 1 < tops.length; i++) for (let k = 0; k < 3; k++) {
+        const A = tops[i][k], B = tops[i + 1][k], N = 8;
+        for (let j = 0; j < N; j++) for (const f of [j / N, (j + 1) / N]) wire.push(lerp(A.x, B.x, f), lerp(A.y, B.y, f) - 2.6 * f * (1 - f), lerp(A.z, B.z, f));
+      }
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+      const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: night ? 0x050608 : 0x1c1a18, transparent: true, opacity: 0.8 }));
+      wires.name = 'wires';
+      group.add(wires);
+    }
+
+    // a billboard on the outside of the long bend, turned towards the cars coming round it
+    {
+      const tex = billboardTexture(), W = 9.5, H = 4.2, BASE = 2.7;
+      standAt(runs[0][0] + 960, -31, -0.42);
+      merged([placed(new THREE.PlaneGeometry(W, H).translate(0, BASE + H / 2, 0.08))], lambert({ map: tex, ...lit(0.06, tex) }));
+      const frame = [new THREE.PlaneGeometry(W, H).rotateY(Math.PI).translate(0, BASE + H / 2, -0.08), new THREE.BoxGeometry(W + 0.2, 0.14, 0.2).translate(0, BASE - 0.05, 0), new THREE.BoxGeometry(W + 0.2, 0.14, 0.2).translate(0, BASE + H + 0.05, 0)];
+      for (const x of [-3.6, 0, 3.6]) {
+        frame.push(new THREE.BoxGeometry(0.22, BASE + H + 1, 0.22).translate(x, (BASE + H) / 2 - 0.5, -0.2), new THREE.BoxGeometry(0.14, 5.2, 0.14).rotateX(0.5).translate(x, 2.1, -1.5));
+        const c = ax.set(x, 0, -0.2).applyQuaternion(stand.quaternion);
+        colliders.add({ x: P.x + c.x, z: P.z + c.z, r: 0.3, top: P.y + BASE + H });
+      }
+      merged(frame.map(placed), wood);
+      casters.push({ x: P.x, z: P.z, h: BASE + H, w: W * 0.4, pole: false });
+    }
+  }
 
   // chevron boards on the outside of tight corners
   const chevTex = chevronTexture();

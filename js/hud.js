@@ -32,7 +32,7 @@ const controlsHtml = (play) => `
 // obstacles. Lines keep their width whatever the course's size.
 // The line also says what the road is like (t.shade, one value per stretch between two points):
 // white where it is gentle, salmon where it is steep, red where it is very steep, and the
-// minimap's yellow, brown and blue through sand, mud and water. Whoops break it into dashes and
+// minimap's yellow, brown and blue through sand, mud and water, and grey on tarmac. Whoops break it into dashes and
 // each jump is a bead on it. Two loops of the same shape then look as different as they drive.
 function previewSvg(t) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -42,7 +42,7 @@ function previewSvg(t) {
   const d = 'M' + t.outline.map(([x, z]) => f(x) + ' ' + f(z)).join('L') + (t.open ? '' : 'Z');
   const P = t.outline, at = (j) => P[j % P.length];
   let marks = '';
-  for (const kind of [1, 2, 3, 4, 5]) {
+  for (const kind of [1, 2, 3, 4, 5, 6]) {
     // one path per kind: a run of stretches of that kind is one stroke
     let run = '';
     (t.shade || []).forEach((s, j) => {
@@ -192,7 +192,7 @@ export class Hud {
         ${t.preview}<b>${t.name}</b><span>${t.blurb}</span>
         <i>${t.playground ? 'Free drive, no clock' : (t.length / 1000).toFixed(1) + ' km · ' + (best != null ? 'Best ' + formatTime(best) : 'No time yet')}</i></button>`;
     }).join('') + `</div><div class="trkhint"><span><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</span>
-      <span class="lgd"><i class="k1"></i>steep <i class="k2"></i>very steep <b></b>jump <i class="k3"></i>sand <i class="k4"></i>mud <i class="k5"></i>water</span></div>`;
+      <span class="lgd"><i class="k1"></i>steep <i class="k2"></i>very steep <b></b>jump <i class="k3"></i>sand <i class="k4"></i>mud <i class="k5"></i>water <i class="k6"></i>tarmac</span></div>`;
     if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
     if (this.stage) {
       this.recordsEl.innerHTML = race.bestLap != null
@@ -311,6 +311,15 @@ export class Hud {
     }
     path(); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.stroke();
     path(); ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3.5; ctx.stroke();
+    // tarmac: the paved stretches in grey
+    if (tr.paved) {
+      ctx.strokeStyle = '#7f8a99'; ctx.lineWidth = 3.5; ctx.lineCap = 'butt';
+      for (let i = 0, on = false; i <= tr.count; i++) {
+        const k = i % tr.count, p = i < tr.count || !tr.open ? tr.paved[k] > 0.5 : false;
+        if (p) { const [x, y] = this._mapXY(tr.px[k], tr.pz[k]); if (on) ctx.lineTo(x, y); else { ctx.beginPath(); ctx.moveTo(x, y); on = true; } }
+        if (on && (!p || i === tr.count)) { ctx.stroke(); on = false; }
+      }
+    }
     // soft ground along the course: sand yellow, mud brown, water blue
     for (const st of this.stamps) {
       if (st.s0 === undefined) continue;

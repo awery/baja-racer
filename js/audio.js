@@ -1,4 +1,5 @@
 // Fully synthesised audio (Web Audio): V8 engine, wind, tyre/gravel noise, slides, impacts, beeps,
+// on tarmac the hum of knobbly tyres and their squeal,
 // the desert wind in gusts and a far-off train horn.
 
 // The engine: js/engineWorklet.js produces the raw exhaust pulses of the two banks; here they go
@@ -140,6 +141,9 @@ export class GameAudio {
     this.wind = noise('bandpass', 500, 0.5);
     this.gravel = noise('lowpass', 420, 0.6);
     this.skid = noise('bandpass', 1500, 1.6);
+    // tarmac: the drone of the tread blocks, pitched by the speed, and a squeal when the tyres slide
+    this.hum = noise('bandpass', 300, 5);
+    this.squeal = noise('bandpass', 1100, 11);
     // helicopter: low noise chopped at the blade-passing rate (three blades, about 6.5 turns a second)
     {
       const src = loop(nbuf), lp = ctx.createBiquadFilter(), chop = ctx.createGain(), out = ctx.createGain();
@@ -193,11 +197,22 @@ export class GameAudio {
     this.wind.g.gain.setTargetAtTime(on * Math.min(0.2, speed * speed * 0.00009), t, 0.1);
     this.wind.f.frequency.setTargetAtTime(350 + speed * 14, t, 0.1);
     const grounded = v.groundedWheels / 4;
-    this.gravel.g.gain.setTargetAtTime(on * grounded * Math.min(0.34, speed * 0.011) * (1 + 0.5 * v.surfaceOff), t, 0.05);
+    // (on tarmac the rumble of loose ground gives way to the tyres' hum, and the scrub of a slide to a squeal)
+    const tar = v.surfacePaved || 0;
+    this.gravel.g.gain.setTargetAtTime(on * grounded * Math.min(0.34, speed * 0.011) * (1 + 0.5 * v.surfaceOff) * (1 - 0.8 * tar), t, 0.05);
     this.gravel.f.frequency.setTargetAtTime(260 + speed * 16, t, 0.05);
-    let slip = 0;
-    for (const w of v.wheels) if (w.contact) slip += Math.abs(w.slipLat) + (w.spinning ? 4 : 0) + (w.locked ? Math.min(6, speed) : 0);
-    this.skid.g.gain.setTargetAtTime(on * Math.min(0.22, Math.max(0, slip - 5) * 0.011), t, 0.06);
+    let slip = 0, scrub = 0;
+    for (const w of v.wheels) {
+      if (!w.contact) continue;
+      slip += Math.abs(w.slipLat) + (w.spinning ? 4 : 0) + (w.locked ? Math.min(6, speed) : 0);
+      // (a tyre squeals by its slip angle: near its limit and beyond)
+      scrub += Math.max(0, Math.atan2(Math.abs(w.slipLat), Math.abs(w.vlong) + 1.5) - 0.1) + (w.locked ? Math.min(0.15, speed * 0.02) : 0);
+    }
+    this.skid.g.gain.setTargetAtTime(on * Math.min(0.22, Math.max(0, slip - 5) * 0.011) * (1 - 0.65 * tar), t, 0.06);
+    this.hum.g.gain.setTargetAtTime(on * grounded * tar * Math.min(0.2, speed * 0.0045), t, 0.08);
+    this.hum.f.frequency.setTargetAtTime(90 + speed * 11, t, 0.08);        // a tread block every 9 cm or so
+    this.squeal.g.gain.setTargetAtTime(on * tar * Math.min(0.2, scrub * 0.9), t, 0.05);
+    this.squeal.f.frequency.setTargetAtTime(950 + Math.min(450, scrub * 900), t, 0.1);
     let wet = 0, mud = 0;
     for (const w of v.wheels) if (w.contact) { wet += w.water; mud += w.mud * (w.spinning ? 1.6 : 0.6); }
     this.water.g.gain.setTargetAtTime(on * Math.min(0.3, wet * (0.02 + speed * 0.012)), t, 0.06);

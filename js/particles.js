@@ -128,8 +128,12 @@ export class Dust {
       const dragged = Math.min(1, Math.max(0, (speed - 0.8) / 3));
       const slip = Math.min(1, Math.abs(w.slipLat) / 6) + (w.spinning ? 0.9 : 0) + (w.locked ? 0.8 * dragged : 0);
       // soft sand throws up more; mud and water none (they have their own spray)
-      const dusty = (1 - 0.45 * w.playa) * (1 + 1.3 * w.sand) * (1 - w.mud) * (1 - Math.min(1, w.water * 6));
+      let dusty = (1 - 0.45 * w.playa) * (1 + 1.3 * w.sand) * (1 - w.mud) * (1 - Math.min(1, w.water * 6));
+      // tarmac: only the dust that lies on it; a tyre that slides or spins there smokes instead
+      const tar = w.paved > 0.5;
+      if (w.paved > 0) dusty *= 1 - 0.88 * w.paved;
       let rate = (Math.max(0, speed - 2.5) * (w.front ? 0.5 : 1.25) + slip * 26) * dusty;
+      if (tar) rate += Math.max(0, Math.atan2(Math.abs(w.slipLat), Math.abs(w.vlong) + 1.5) - 0.14) * 110 + (w.spinning ? 10 : 0) + (w.locked ? 14 * dragged : 0);
       if (rate > 60) rate = 60;
       this.acc[i] += rate * dt;
       while (this.acc[i] >= 1) {
@@ -141,7 +145,7 @@ export class Dust {
         const vy = 0.5 + j() * 1.3 + slip * 1.1 + kick * 0.35;
         const big = 0.6 + Math.min(1.6, speed / 22) + slip * 0.6;
         this.spawn(w.cx + (j() - 0.5) * 0.4, w.cy + 0.15, w.cz + (j() - 0.5) * 0.4, vx, vy, vz,
-          2.2 + j() * 2.6, 0.55 + j() * 0.3, (2.6 + j() * 2.4) * big, (0.26 + 0.2 * j()) * (0.6 + 0.4 * dusty), w.playa * 0.7 + j() * 0.2);
+          2.2 + j() * 2.6, 0.55 + j() * 0.3, (2.6 + j() * 2.4) * big, (0.26 + 0.2 * j()) * (0.6 + 0.4 * dusty), tar ? 0.8 + j() * 0.2 : w.playa * 0.7 + j() * 0.2);
       }
     }
   }

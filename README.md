@@ -5,13 +5,18 @@
 A Baja-style desert time-trial racer that runs in the browser. Realistic-looking trophy truck with
 working long-travel suspension, arcade handling, third-person chase camera.
 
-Three circuits, a long stage, a hill climb and a test area, one truck, one player:
+Four circuits, a long stage, a hill climb and a test area, one truck, one player:
 
 - **Mesa Loop** — 3.4 km, fast and flowing, out across a dry lake bed.
 - **Rattlesnake Ridge** — 2.1 km, hilly and rough: natural crests with grades up to 30%, three
   whoops sections and eight jumps.
 - **Coyote Wash** — 2.0 km over changing ground: a tight hairpin into a sandy wash, a pass over
   dunes with the wind at your back, a pond to cross on the dry lake and a mud flat at its shore.
+- **Ghost Highway** — 4.6 km, half of it tarmac: what is left of an old two-lane highway and the
+  desert between its two surviving stretches. Flat out across a dry lake and round a long bend
+  to where sand has buried the road; washes, whoops and a jump on dirt; over a pass on the highway
+  again, down to a hairpin; then, where the road is washed out, back through the hills. See
+  [Tarmac](#tarmac).
 - **Vulture Pass** — an 8.5 km point-to-point stage, one run from start to finish: flat out down
   a dry lake and through a pond at its far end, a winding canyon between mesas, hairpins up and
   over a 50 m pass, dunes with the wind at your back, a sandy wash and a last jump before the flag.
@@ -27,7 +32,7 @@ with a chequered flag on its start / finish line; the stage and the hill climb h
 flag at the start and the chequered one at the finish. The
 outline also says what the road is like, which its shape alone does not (Mesa Loop and
 Rattlesnake Ridge are much the same shape): white where it is gentle, salmon where it is steeper
-than 8%, red above 15%, yellow, brown and blue through sand, mud and water, broken into dashes
+than 8%, red above 15%, yellow, brown and blue through sand, mud and water, grey on tarmac, broken into dashes
 over whoops, with a bead at each jump. Switching reloads the page, because the
 whole landscape is regenerated for each course.
 
@@ -218,6 +223,27 @@ and floats over the crests instead of launching off every slip face. The minimap
 sand in yellow, mud in brown and water in blue along the course. The pond is 0.3 m deep where you
 enter and 0.55 m further on; driving round it means leaving the track.
 
+### Tarmac
+
+Ghost Highway is the one course with a paved road: about 2.3 of its 4.6 km, in two stretches.
+The tarmac is a two-lane road 10 m wide down the middle of the course, with dirt shoulders.
+
+- **Grip**: a quarter more than on packed dirt (the tyres are still knobbly off-road tyres), so
+  the truck turns in harder and stops in four fifths of the distance; it also rolls freer. The
+  suspension is still the desert one: it leans and dives.
+- **Where it ends**, the grip goes with it: the first stretch disappears under drifted sand at
+  the end of a 170 km/h bend, the second is washed out at the bottom of the pass. Signs say
+  PAVEMENT ENDS twice before each, and barricades stand on the shoulders.
+- **What you see and hear**: almost no dust; tyres that slide or spin smoke and leave rubber, and
+  for sixty metres or so after the dirt they print the dust they carry. The rumble of loose
+  ground gives way to the hum of the tread, and a slide squeals. The paint is old: worn, chipped
+  and under the sand in places. At night it shines in the headlights.
+
+A course gets tarmac from `paved: [[from, to], ...]` in its definition (metres along the lap).
+The terrain smooths those stretches and marks them in the surface map's fourth channel; the
+terrain shader draws the asphalt, `js/scenery.js` the markings, signs, guard rail, poles and
+billboard. The Proving Ground has none.
+
 They are stamp types with a `surface` (`sandpit`, `mudbog`, `ford`, `dunes`). A stamp is either a
 lane in world space (the Proving Ground) or laid along a course (`s0`, `len`, `w`, following its
 bends), where `natural: true` gives it a wandering outline instead of straight sides. The terrain keeps a surface
@@ -228,7 +254,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 
 | File                  | What it does |
 |-----------------------|--------------|
-| `js/track.js`         | Course definitions (layout, jumps / whoops / dips, landscape parameters), spline centreline (a loop, or a line with two ends for a stage), nearest-point queries |
+| `js/track.js`         | Course definitions (layout, jumps / whoops / dips, paved stretches, landscape parameters), spline centreline (a loop, or a line with two ends for a stage), nearest-point queries |
 | `js/terrain.js`       | Procedural 2048² heightfield (hills, ranges and mountains, mesas, dry lake) with the track carved in; 0.75 m cells, or larger ones for a larger map |
 | `js/vehicle.js`       | Rigid-body truck: ray-cast suspension, tyre model, chassis contacts, arcade stability aids |
 | `js/autopilot.js`     | Centreline-following driver (menu attract mode, headless tests) |
@@ -241,7 +267,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/dustDevils.js`    | Dust devils wandering across the flats by day |
 | `js/vultures.js`      | Vultures circling in thermals by day |
 | `js/blowingDust.js`   | Sheets of dust streaming past in a dust storm |
-| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites |
+| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites; on tarmac the road markings, signs, guard rail, telegraph poles and billboard |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade, wind) |
@@ -257,7 +283,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` / `?light=storm` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=highway` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` / `?light=storm` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 

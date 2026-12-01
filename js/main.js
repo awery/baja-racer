@@ -75,7 +75,7 @@ const trackList = TRACKS.map((def) => {
   // The course's shape for its menu card: about 160 points of the centreline and its two lines,
   // and what the road is like between each point and the next (`shade`), which is what tells two
   // courses of the same shape apart: 0 gentle, 1 steep (over 8%), 2 very steep (over 15%),
-  // 3 sand, 4 mud, 5 water. The grades come from the landscape's formula along the route (a few
+  // 3 sand, 4 mud, 5 water, 6 tarmac. The grades come from the landscape's formula along the route (a few
   // milliseconds a course), not from a generated terrain.
   const n = t.count, every = Math.ceil(n / 160), outline = [], shade = [];
   const h = play ? null : new Terrain(t).roadProfile();
@@ -88,6 +88,7 @@ const trackList = TRACKS.map((def) => {
         : t.px[i] > st.x0 && t.px[i] < st.x1 && Math.abs(t.pz[i] - st.z) < st.w / 2;
       if (inside) return kind === 'sand' ? 3 : kind === 'mud' ? 4 : 5;
     }
+    if (t.paved && t.paved[i] > 0.5) return 6;
     return 0;
   };
   for (let i = 0; i < n; i += every) {
@@ -227,7 +228,7 @@ ghostTruck.group.visible = false;
 scene.add(ghostTruck.group);
 const dust = new Dust(scene);
 dust.sunVis = (x, z) => terrain.sunVisAt(x, z);
-// soft ground (proving ground): water sheets, spray and thrown mud
+// soft ground: water sheets, spray and thrown mud
 const water = createWater(terrain, terrainView.surfTex, lightDef);
 if (water) scene.add(water.group);
 const splash = terrain.surf ? Dust.splash(scene, lightDef.night ? 0.22 : 1) : null;
@@ -463,7 +464,7 @@ function effects(dt) {
   if (splash) {
     splash.emitSoft(vehicle, dt, softState, (s) => { if (heard) audio.splash(s); });
     splash.update(dt);
-    water.update(dt);
+    if (water) water.update(dt);          // (a course can have soft ground or tarmac and no pool)
     let wet = 0, mud = 0, wx = 0, wz = 0, nw = 0;
     for (const w of vehicle.wheels) if (w.contact) { mud += w.mud * (w.spinning ? 2.5 : 1); if (w.water > 0.04) { wet += w.water; wx += w.cx; wz += w.cz; nw++; } }
     const sp = Math.abs(vehicle.speed);
@@ -472,7 +473,7 @@ function effects(dt) {
     if (nw) { const rinse = Math.min(1, wet) * (0.15 + sp * 0.03) * dt; mudLevel = Math.max(0, mudLevel - rinse); dustLevel = Math.max(0.05, dustLevel - rinse); }
     // rings spreading from where the truck wades
     rippleTimer -= dt;
-    if (nw && sp > 0.6 && rippleTimer <= 0) { water.ripple(wx / nw, wz / nw, Math.min(0.5, 0.12 + sp * 0.02)); rippleTimer = 0.22; }
+    if (water && nw && sp > 0.6 && rippleTimer <= 0) { water.ripple(wx / nw, wz / nw, Math.min(0.5, 0.12 + sp * 0.02)); rippleTimer = 0.22; }
   }
   truck.setDust(dustLevel, mudLevel);
 }

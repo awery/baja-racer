@@ -6,13 +6,14 @@
 //            track centreline (0..LAT_RANGE m), a = dry-lake (playa) mask
 import { Noise2D, clamp, lerp, smoothstep } from './noise.js';
 import { stampAt, stampBounds, stampSurface, stampLength } from './stamps.js';
+import { PAVED_HALF_WIDTH } from './track.js';
 
 export const N = 2048;
 export const CELL = 0.75;                 // the usual cell; a course can ask for a larger one (terrain.cell)
 export const HALF = (N * CELL) / 2;       // 768 m
 export const LAT_RANGE = 24;              // metres encoded in info.b
 export const LN = 1024;                   // baked light map resolution (sun visibility + ambient occlusion)
-export const SN = 1024;                   // surface map resolution (soft sand, mud, water depth)
+export const SN = 1024;                   // surface map resolution (soft sand, mud, water depth, tarmac)
 export const WATER_MAX = 1.5;             // metres of water that surface-map value 255 stands for
 
 // The map being played: the same N x N samples whatever its size, so a course with a larger
@@ -171,8 +172,11 @@ export class Terrain {
     this.height = new Float32Array(N * N);
     this.info = new Uint8Array(N * N * 4);
     this.light = new Uint8Array(LN * LN * 2).fill(255);     // r = sun visibility, g = ambient occlusion
-    // r = soft sand, g = mud, b = water depth (0..WATER_MAX); only for courses that have such ground
-    this.surf = (this.p.stamps || []).some((st) => stampSurface(st)) ? new Uint8Array(SN * SN * 4) : null;
+    // r = soft sand, g = mud, b = water depth (0..WATER_MAX), a = tarmac (which stretches of the
+    // road are paved; how wide the pavement is comes from the distance to the centreline); only
+    // for courses that have such ground
+    const paved = track.paved;
+    this.surf = paved || (this.p.stamps || []).some((st) => stampSurface(st)) ? new Uint8Array(SN * SN * 4) : null;
     await onProgress(0.02, 'Surveying the course');
 
     // 1. coarse distance field to the centreline (distance + nearest sample index)
@@ -379,10 +383,19 @@ export class Terrain {
           // banking: inside of the turn is lower
           const bank = clamp(curv * 6.5, -0.11, 0.11) * clamp(side, -halfW - 3, halfW + 3);
           // surface roughness of the racing line + shallow ruts
-          const rough = P.trackRough * (0.05 * nC.get(x / 3.1 + 70, z / 3.1) + 0.02 * nA.get(x / 1.3, z / 1.3 + 30));
-          const rut = -0.035 * Math.exp(-((d - 1.05) * (d - 1.05)) / 0.18);
+          let rough = P.trackRough * (0.05 * nC.get(x / 3.1 + 70, z / 3.1) + 0.02 * nA.get(x / 1.3, z / 1.3 + 30));
+          let rut = -0.035 * Math.exp(-((d - 1.05) * (d - 1.05)) / 0.18);
           // pushed-out berm at the edges
-          const berm = 0.26 * Math.exp(-((d - halfW - 1.6) * (d - halfW - 1.6)) / 2.6) * (0.6 + 0.5 * nB.get(x / 9, z / 9));
+          let berm = 0.26 * Math.exp(-((d - halfW - 1.6) * (d - halfW - 1.6)) / 2.6) * (0.6 + 0.5 * nB.get(x / 9, z / 9));
+          if (paved) {
+            // tarmac: a smooth road with graded shoulders (no ruts, no berm), a little lumpy with
+            // age, and marked in the surface map from edge to edge of the course
+            const pv = lerp(paved[i0], paved[i1], ft);
+            if (pv > 0) {
+              rough *= 1 - 0.85 * pv; rut *= 1 - pv; berm *= 1 - pv;
+              if (d < halfW + 4) { const k = (((iz * SN) / N) | 0) * SN + (((ix * SN) / N) | 0); this.surf[k * 4 + 3] = Math.max(this.surf[k * 4 + 3], Math.round(255 * pv)); }
+            }
+          }
           const featW = 1 - smoothstep(halfW + 2.5, halfW + 13, d);
           const w = 1 - smoothstep(halfW + 1, halfW + 30, d);
           let road = py - bank;
@@ -605,7 +618,7 @@ export class Terrain {
     out.off = smoothstep(this.track.halfWidth - 0.5, this.track.halfWidth + 3.5, d);
     out.playa = this.info[o + 3] / 255;
     if (this.p.freeRoam) out.off *= 1 - out.playa;       // the whole lake bed is fair game
-    out.sand = 0; out.mud = 0; out.water = 0;
+    out.sand = 0; out.mud = 0; out.water = 0; out.paved = 0;
     if (this.surf) {
       // bilinear, so the wheels do not feel the map's 1.5 m steps
       let sx = ((x + HALF) / (2 * HALF)) * SN - 0.5, sz = ((z + HALF) / (2 * HALF)) * SN - 0.5;
@@ -615,6 +628,8 @@ export class Terrain {
       const w00 = (1 - tx) * (1 - tz), w10 = tx * (1 - tz), w01 = (1 - tx) * tz, w11 = tx * tz;
       const at = (c) => (S[k + c] * w00 + S[k + 4 + c] * w10 + S[k + SN * 4 + c] * w01 + S[k + SN * 4 + 4 + c] * w11) / 255;
       out.sand = at(0); out.mud = at(1); out.water = at(2) * WATER_MAX;
+      // tarmac: the paved stretches' strip down the middle of the road, where no sand has drifted over it
+      if (this.track.paved) out.paved = at(3) * (1 - smoothstep(PAVED_HALF_WIDTH - 0.5, PAVED_HALF_WIDTH + 0.1, d)) * (1 - smoothstep(0.15, 0.45, out.sand));
     }
     return out;
   }

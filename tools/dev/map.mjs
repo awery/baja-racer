@@ -31,6 +31,7 @@ for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
   if (sf.mud > 0.2) { r = 110; g = 70; b = 40; }
   if (sf.water > 0.02) { r = 60; g = 150; b = 255; }
   if (sf.lat < track.halfWidth) { r = 250; g = 250; b = 250; }
+  if (sf.paved > 0.5) { r = 70; g = 75; b = 85; }
   else if (CONTOUR && (Math.floor(h / CONTOUR) !== Math.floor(terrain.heightAt(x + px, z) / CONTOUR) || Math.floor(h / CONTOUR) !== Math.floor(terrain.heightAt(x, z + px) / CONTOUR))) { r *= 0.45; g *= 0.4; b *= 0.35; }
   const o = (j * S + i) * 3;
   img[o] = Math.min(255, r * shade); img[o + 1] = Math.min(255, g * shade); img[o + 2] = Math.min(255, b * shade);

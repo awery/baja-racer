@@ -6,6 +6,7 @@ export class Autopilot {
     this.track = track;
     this.hint = -1;
     this.aLat = opts.aLat ?? 9.0;       // lateral acceleration budget (m/s^2)
+    this.aLatPaved = opts.aLatPaved;    // the same on tarmac, where there is more grip (optional)
     this.vMax = opts.vMax ?? 52;
     this.input = { throttle: 0, brake: 0, steer: 0, handbrake: false };
     this.done = false;                  // a stage's autopilot has reached the end of the road
@@ -37,7 +38,9 @@ export class Autopilot {
     this.input.steer = clamp(steerAngle / lock, -1, 1);
 
     const kappa = tr.maxCurvature(near.s + 4, 14 + v * 1.9);
-    let vT = Math.min(this.vMax, Math.sqrt(this.aLat / Math.max(kappa, 1e-4)));
+    // (tarmac's budget only where the truck is on it and the bends it is braking for are too)
+    const aLat = this.aLatPaved && tr.pavedAt(near.s) > 0.5 && tr.pavedAt(near.s + 18 + v * 1.9) > 0.5 ? this.aLatPaved : this.aLat;
+    let vT = Math.min(this.vMax, Math.sqrt(aLat / Math.max(kappa, 1e-4)));
     if (Math.abs(ang) > 0.5) vT = Math.min(vT, 12);
     if (tr.open) {
       // a stage ends: slow for the end of the road and stop there

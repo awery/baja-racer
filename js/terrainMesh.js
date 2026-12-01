@@ -4,7 +4,7 @@
 //  - Far field: a static low-resolution mesh of the surrounding mountains.
 import * as THREE from 'three';
 import { N, LAT_RANGE, LN, SN, WATER_MAX, world } from './terrain.js';
-import { TRACK_HALF_WIDTH } from './track.js';
+import { TRACK_HALF_WIDTH, PAVED_HALF_WIDTH } from './track.js';
 import { addSkyAmbient, lightUniforms, detailNoise } from './lighting.js';
 
 // The far field: a static mesh of the landscape's formula (Terrain.farHeight) on a grid of FAR_CELL
@@ -27,6 +27,12 @@ export function farSurface(terrain) {
     const d = at(i + 1, j + 1); return d + (at(i, j + 1) - d) * (1 - u) + (at(i + 1, j) - d) * (1 - v);
   };
 }
+
+// How much sand lies on the tarmac at a point `lat` metres from the centreline (GLSL, 0..1): along
+// the edges, and in thin drifts across the road here and there. nz1 and nz3 are the noise texture
+// read at p / 330 and p / 19 + 0.11. The road markings use the same formula (scenery.js), so the
+// sand that hides the asphalt hides its paint too.
+export const tarmacSand = (lat) => `min(1.0, smoothstep(${(PAVED_HALF_WIDTH - 1.9).toFixed(2)}, ${(PAVED_HALF_WIDTH + 0.1).toFixed(2)}, ${lat} + (nz3.a - 0.5) * 2.2) * 0.75 + smoothstep(0.62, 0.8, nz1.g * 0.5 + nz3.a * 0.5) * 0.5)`;
 
 const GRID = 128;      // cells per side in each clipmap level
 const LEVELS = 6;
@@ -138,6 +144,33 @@ const colorFrag = (HALF) => /* glsl */`
     {
       // soft sand, mud and water (terrain.surf): r = sand, g = mud, b = water depth
       vec4 sf = texture2D(uSurfTex, (p + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)});
+      #ifdef PAVED
+      // tarmac (sf.a: the paved stretches; its width comes from the distance to the centreline):
+      // old, sun-bleached asphalt. Its grain is one more read of the noise, close up; darker
+      // where the wheels run, cracks sealed with tar, sand blown over its edges and in drifts, a
+      // broken edge and a ragged end. Drawn before the soft sand, which lies on top of it.
+      if (sf.a > 0.003) {
+        float along = smoothstep(0.3, 0.7, sf.a + (nz3.r - 0.5) * 0.45);
+        float aw = along * (1.0 - smoothstep(-0.1, 0.1, lat + (nz3.g - 0.5) * 0.7 + (nz3.b - 0.5) * 0.3 - ${PAVED_HALF_WIDTH.toFixed(2)}));
+        if (aw > 0.003) {
+          vec4 gr = texture2D(uNoiseTex, p / 0.83 + 0.37);
+          float nearA = 1.0 - smoothstep(25.0, 70.0, dist);
+          vec3 asph = vec3(0.172, 0.165, 0.155) * (0.84 + 0.3 * nz1.b) * (0.86 + 0.28 * mix(0.5, gr.b, nearA));
+          // each lane's two wheel paths, polished darker, and the oil down its middle
+          float lane = abs(lat - ${(PAVED_HALF_WIDTH * 0.37).toFixed(2)});
+          asph *= 1.0 - 0.1 * exp(-(lane - 0.9) * (lane - 0.9) / 0.1) - 0.06 * exp(-lane * lane / 0.05);
+          // tar in the cracks: a contour line of the noise, which meanders, in the stretches that have cracked
+          float cw = 0.0035 + 0.0005 * dist;
+          float crack = (1.0 - smoothstep(0.0, cw, abs(nz3.b - 0.5 + (gr.a - 0.5) * 0.015))) * smoothstep(0.42, 0.6, nz1.r);
+          asph *= 1.0 - 0.36 * crack * nearA;
+          float drift = ${tarmacSand('lat')};
+          asph = mix(asph, sand * 0.9, drift * 0.85);
+          col = mix(col, asph, aw);
+          dN = mix(dN, (gr.xy - 0.5) * 0.22 * nearA, aw);
+          tWet = aw * 0.05 * (1.0 - drift);
+        }
+      }
+      #endif
       float sandW = smoothstep(0.15, 0.5, sf.r + (nz3.r - 0.5) * 0.3);
       if (sandW > 0.003) {
         // blown sand: one fine, even colour (no stones, no ruts) with wind ripples a hand's width
@@ -152,7 +185,7 @@ const colorFrag = (HALF) => /* glsl */`
       if (mudW > 0.003) {
         vec3 mud = texture2D(uTrackDiff, p / 3.1).rgb * vec3(0.4, 0.29, 0.2) * (0.7 + 0.6 * nz3.b);
         col = mix(col, mud, mudW);
-        tWet = mudW * (0.5 + 0.5 * nz3.a);
+        tWet = max(tWet, mudW * (0.5 + 0.5 * nz3.a));
       }
       // the bed of a pool: darker the deeper it lies
       float depth = sf.b * ${WATER_MAX.toFixed(2)};
@@ -165,10 +198,10 @@ const colorFrag = (HALF) => /* glsl */`
   }
 `;
 
-function terrainMaterial(uniforms, far, surfaces) {
+function terrainMaterial(uniforms, far, surfaces, paved) {
   const { cell: CELL, half: HALF } = world;
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  mat.defines = far ? { TERRAIN_FAR: 1 } : surfaces ? { SURFACES: 1 } : {};
+  mat.defines = far ? { TERRAIN_FAR: 1 } : surfaces ? (paved ? { SURFACES: 1, PAVED: 1 } : { SURFACES: 1 }) : {};
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -210,7 +243,7 @@ function terrainMaterial(uniforms, far, surfaces) {
         }
         #endif`);
   };
-  mat.customProgramCacheKey = () => (far ? 'terrain-far' : surfaces ? 'terrain-near-surf' : 'terrain-near');
+  mat.customProgramCacheKey = () => (far ? 'terrain-far' : surfaces ? (paved ? 'terrain-near-paved' : 'terrain-near-surf') : 'terrain-near');
   return addSkyAmbient(mat, { noLightMap: far });
 }
 
@@ -288,7 +321,7 @@ export function createTerrainMesh(terrain, tex, renderer) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
 
-  const mesh = new THREE.Mesh(geo, terrainMaterial(uniforms, false, !!surfTex));
+  const mesh = new THREE.Mesh(geo, terrainMaterial(uniforms, false, !!surfTex, !!terrain.track.paved));
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   mesh.renderOrder = 2;          // after the opaque props, so they occlude it
