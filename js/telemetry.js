@@ -1,7 +1,10 @@
 // Gauges: one bar per wheel showing how far its suspension is compressed, coloured by the load
 // it carries; the driver's throttle, brake, steering and handbrake; air time, the last and the
 // highest jump (kept per course, across sessions); and the body's pitch and roll, drawn as a tiny
-// truck seen from the side and from behind, tilting against a level line.
+// truck seen from the side and from behind, tilting against a level line. The tiny trucks carry
+// the real one's lamps, lit the same way: tail lamps and the high stop bar that brighten under
+// braking, reverse lamps, the two dust lights, and the headlights at the level chosen with H
+// (off / low / high / full, which adds the roof bar), with the light they throw ahead.
 // Toggled with G; on by default on the proving ground.
 //
 // Wheel colours, from the suspension force compared with what the wheel carries at rest:
@@ -16,7 +19,12 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 // per metre from the side, 11 from behind; the ground is y = 34): side view with the nose to the
 // right, rear view from behind. Both carry the spare tyres in the bed, which is what makes the
 // outline this truck's. The group with class "tilt" is rotated about the middle of the picture.
+// Lamps have class "lamp" and a kind (tail, rev, dusta, dustb, head, roof); "beam" is thrown light.
+// They sit where the real truck's do (truckModel.js): the stop bar 1.5 m up at the tail, under the
+// spares and above the number, the dust lights on the roof.
+// What is lit follows the classes update() puts on the picture's box (see the style sheet).
 const SIDE_VIEW = `<svg viewBox="0 0 64 40"><line class="level" x1="2" y1="22" x2="62" y2="22"/><g class="tilt">
+  <path class="beam head" d="M55.3,25.2 L66,22.4 L66,29.4 Z"/><path class="beam roof" d="M36,15.7 L66,12.6 L66,21 Z"/>
   <line class="bar" x1="27.4" y1="16.2" x2="26.8" y2="5.5"/>
   <path d="M8.7,26.6 L8.7,21 L24,21.1 L26.5,16.1 L36.3,16.3 L40.9,21.3 L50,22.3 L55.3,24.4 L55.3,26.4 L52.4,27.4 A6,6 0 0 0 40.4,28.4 L23.9,28.4 A6,6 0 0 0 11.9,27.6 Z"/>
   <path class="cut" d="M27.3,17.3 L35.7,17.4 L38.9,20.7 L27.3,20.7 Z"/>
@@ -24,7 +32,10 @@ const SIDE_VIEW = `<svg viewBox="0 0 64 40"><line class="level" x1="2" y1="22" x
   <rect class="part" x="-4.45" y="-1.6" width="8.9" height="3.2" rx="1.5" transform="translate(16.9 18.4) rotate(-24)"/>
   <rect class="part" x="-4.45" y="-1.6" width="8.9" height="3.2" rx="1.5" transform="translate(12.6 19.3) rotate(-21)"/>
   <circle class="part" cx="17.9" cy="29.55" r="4.45"/><circle class="part" cx="46.4" cy="29.55" r="4.45"/>
-  <circle class="cut" cx="17.9" cy="29.55" r="1.9"/><circle class="cut" cx="46.4" cy="29.55" r="1.9"/></g></svg>`;
+  <circle class="cut" cx="17.9" cy="29.55" r="1.9"/><circle class="cut" cx="46.4" cy="29.55" r="1.9"/>
+  <rect class="lamp tail" x="8.2" y="21.9" width="1.1" height="2.5"/><rect class="lamp rev" x="8.2" y="24.7" width="1.1" height="1"/>
+  <rect class="lamp tail" x="9" y="20.2" width="1.3" height="0.8"/><circle class="lamp dustb" cx="25.4" cy="15.4" r="0.8"/>
+  <rect class="lamp head" x="54.4" y="24.5" width="1.1" height="1.5"/><rect class="lamp roof" x="34.1" y="15.2" width="1.9" height="0.9"/></g></svg>`;
 const REAR_VIEW = `<svg viewBox="0 0 64 40"><line class="level" x1="2" y1="22" x2="62" y2="22"/><g class="tilt">
   <line class="bar" x1="38.6" y1="12.2" x2="38.9" y2="3.5"/>
   <line class="axle" x1="20.5" y1="29.5" x2="43.5" y2="29.5"/>
@@ -32,7 +43,10 @@ const REAR_VIEW = `<svg viewBox="0 0 64 40"><line class="level" x1="2" y1="22" x
   <path d="M22.2,18 L24.3,12.1 L39.7,12.1 L41.8,18 Z"/><path class="cut" d="M25.6,13.3 L38.4,13.3 L39.6,16.9 L24.4,16.9 Z"/>
   <rect class="part" x="26" y="11.6" width="12" height="6.9" rx="3"/>
   <rect x="22.2" y="18" width="19.6" height="7.2" rx="1.2"/>
-  <rect class="lamp" x="23.4" y="19.3" width="1.5" height="3.4"/><rect class="lamp" x="39.1" y="19.3" width="1.5" height="3.4"/>
+  <rect class="lamp tail" x="23.4" y="19.2" width="1.5" height="2.5"/><rect class="lamp tail" x="39.1" y="19.2" width="1.5" height="2.5"/>
+  <rect class="lamp rev" x="23.4" y="21.9" width="1.5" height="1"/><rect class="lamp rev" x="39.1" y="21.9" width="1.5" height="1"/>
+  <rect class="lamp tail" x="29.75" y="18.55" width="4.5" height="0.8"/>
+  <circle class="lamp dusta" cx="28.3" cy="11.5" r="0.8"/><circle class="lamp dustb" cx="35.7" cy="11.5" r="0.8"/>
   <rect class="cut" x="29.3" y="19.6" width="5.4" height="3.6" rx="0.6" opacity="0.35"/>
   <line class="bar" x1="24" y1="26.1" x2="40" y2="26.1"/></g></svg>`;
 
@@ -76,7 +90,10 @@ export class Telemetry {
     this._last = {};
     this._air = null;            // jump in progress: { x, z, t, h }
     this._marked = null;         // rest position the ride-height ticks were last drawn for
+    this.headlights = 2;         // 0 off, 1 low, 2 high, 3 full: as the real truck's (it starts on high)
   }
+
+  setHeadlights(level) { this.headlights = level; }
 
   // the truck was put somewhere else: a jump in progress did not end in a landing
   cancelJump() { this._air = null; }
@@ -128,9 +145,11 @@ export class Telemetry {
     const R = v.R;
     const angle = (s) => Math.asin(Math.max(-1, Math.min(1, s))) * 57.2958;
     const pitch = angle(R[5]), roll = angle(-R[3]);
+    // lamps: the same conditions as the real truck's (truckModel.js)
+    const lamps = (v.brake > 0.05 ? ' braking' : '') + (v.gear < 0 ? ' reversing' : '') + ' hl' + this.headlights;
     [pitch, roll].forEach((a, i) => {
       this.tilts[i].setAttribute('transform', `rotate(${(-a).toFixed(1)} 32 22)`);
-      const box = this.k[i ? 'rollBox' : 'pitchBox'], cls = 'att' + (Math.abs(a) > 40 ? ' tipping' : Math.abs(a) > 25 ? ' steep' : '');
+      const box = this.k[i ? 'rollBox' : 'pitchBox'], cls = 'att' + (Math.abs(a) > 40 ? ' tipping' : Math.abs(a) > 25 ? ' steep' : '') + lamps;
       if (box.className !== cls) box.className = cls;
       const d = Math.round(a);
       this._set(i ? 'roll' : 'pitch', (d > 0 ? '+' : '') + d + '°');

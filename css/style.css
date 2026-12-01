@@ -150,7 +150,21 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .telemetry .att { position: relative; width: 84px; height: 48px; color: rgba(244, 242, 236, 0.92); }
 .telemetry .att svg { display: block; width: 100%; height: 100%; fill: currentColor; overflow: visible; }
 .telemetry .att .level { stroke: rgba(255, 255, 255, 0.4); stroke-width: 1; stroke-dasharray: 3 3; }
-.telemetry .att .cut { fill: rgba(20, 24, 30, 0.85); } .telemetry .att .lamp { fill: #ff3b30; }
+.telemetry .att .cut { fill: rgba(20, 24, 30, 0.85); }
+/* the tiny trucks' lamps: unlit grey, then lit by the state classes on the picture's box
+   (braking, reversing, hl0-hl3 for the headlights: off, low, high, full with the roof bar) */
+.telemetry .att .lamp { fill: #4b4e53; }
+.telemetry .att .tail { fill: #8f1d16; }
+.telemetry .att.braking .tail { fill: #ff3b30; filter: drop-shadow(0 0 1.5px #ff3b30); }
+/* (white lamps on a pale truck: an outline, so that they read as lamps, and a wide glow when lit) */
+.telemetry .att .rev { stroke: rgba(20, 24, 30, 0.9); stroke-width: 0.35; }
+.telemetry .att.reversing .rev { fill: #fff; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #cfe2ff); }
+.telemetry .att .dusta { fill: #ffa51e; } .telemetry .att .dustb { fill: #4b86ff; }
+.telemetry .att.hl1 .head { fill: #d9c98f; }
+.telemetry .att.hl2 .head, .telemetry .att.hl3 .head, .telemetry .att.hl3 .roof { fill: #fff6d8; filter: drop-shadow(0 0 1.5px #ffeaa8); }
+.telemetry .att .beam { fill: #ffefb8; opacity: 0; }
+.telemetry .att.hl1 .beam.head { opacity: 0.14; } .telemetry .att.hl2 .beam.head, .telemetry .att.hl3 .beam.head { opacity: 0.3; }
+.telemetry .att.hl3 .beam.roof { opacity: 0.24; }
 .telemetry .att .part { stroke: rgba(20, 24, 30, 0.95); stroke-width: 0.8; }        /* tyres: outlined so they read as separate from the body */
 .telemetry .att .bar { stroke: currentColor; stroke-width: 0.9; stroke-linecap: round; } .telemetry .att .axle { stroke: currentColor; stroke-width: 1.6; }
 .telemetry .att b { position: absolute; right: 0; bottom: -1px; font-size: 11px; font-weight: 700; text-shadow: 0 1px 2px #000; color: #f4f2ec; }

@@ -135,6 +135,7 @@ let beam = null, headlightLevel = 2;
 function setHeadlights(level) {
   headlightLevel = level;
   truck.setHeadlights(level);
+  telemetry.setHeadlights(level);
   if (!beam) return;
   const L = lightDef.headlights.levels[level];
   // "off" dims the beam to nothing rather than removing it: taking a light out of the scene would recompile every shader

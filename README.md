@@ -121,7 +121,9 @@ normally, amber when heavily loaded or into the bump stop, red when bottomed out
 wheel is off the ground. Beside them are your brake and throttle, steering and handbrake,
 plus air time, the last jump, the highest jump so far on that course (kept between sessions), and
 the body's pitch and roll, drawn as a tiny truck from the side and from behind that tilts with it
-(amber past 25°, red past 40°). `G` shows
+(amber past 25°, red past 40°) and carries the truck's lamps: tail lamps and the high stop bar
+brighten when you brake, the reverse lamps come on in reverse, and the headlights follow `H`
+(off, low, high, and full with the roof bar), with the light they throw ahead. `G` shows
 or hides it on any course. `X` runs the world at quarter speed so you can watch the suspension
 work, `R` puts the truck back on its wheels where it stands, and the look keys work as usual.
 
