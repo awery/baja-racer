@@ -975,11 +975,14 @@ export function createTruck(opts = {}) {
   // front lamps and roof bar (the light they throw on the ground is main.js's business)
   // level: 0 off, 1 low (bumper lamps, dimmed), 2 high (bumper lamps), 3 full (plus the roof bar)
   const LAMP_ON = opts.night ? 5 : 2.2;
+  // `onNose`: the camera is on the bumper, where the lamps' halos would sit beside it
+  let lampLevel = 2, onNose = false;
   function setHeadlights(level) {
+    lampLevel = level;
     mats.lamp.emissiveIntensity = level === 0 ? 0.03 : level === 1 ? LAMP_ON * 0.45 : LAMP_ON;
     mats.lampBar.emissiveIntensity = level === 3 ? LAMP_ON * 1.2 : 0.03;
     for (const h of halos.front) {
-      h.visible = h.userData.bar ? level === 3 : level > 0;
+      h.visible = !onNose && (h.userData.bar ? level === 3 : level > 0);
       h.material.opacity = level === 1 ? 0.4 : h.userData.opacity;
     }
     if (opts.night) mats.lensRed.emissiveIntensity = REAR.tail;
@@ -1150,5 +1153,6 @@ export function createTruck(opts = {}) {
   }
   update(null);
 
-  return { group: root, update, materials: mats, setHeadlights, setDust: (level, mud = 0) => { dustUniform.value = Math.min(1, Math.max(0, level)); mudUniform.value = Math.min(1, Math.max(0, mud)); } };
+  const setCameraOnNose = (b) => { if (b !== onNose) { onNose = b; setHeadlights(lampLevel); } };
+  return { group: root, update, materials: mats, setHeadlights, setCameraOnNose, setDust: (level, mud = 0) => { dustUniform.value = Math.min(1, Math.max(0, level)); mudUniform.value = Math.min(1, Math.max(0, mud)); } };
 }

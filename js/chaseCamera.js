@@ -1,11 +1,13 @@
 // Third-person chase camera with a little lag, speed-dependent FOV and impact shake.
 // `lookTarget` swings it around the truck (side and front views) while a look control is held.
+// Also the bumper camera, bolted to the truck's nose.
 import * as THREE from 'three';
 
 const MODES = [
   { name: 'Chase', dist: 7.4, height: 2.5, look: 1.1, fov: 60 },
   { name: 'Far chase', dist: 11.5, height: 3.9, look: 1.0, fov: 58 },
   { name: 'Low', dist: 5.6, height: 1.25, look: 0.95, fov: 66 },
+  { name: 'Bumper', bumper: true },
   { name: 'Helicopter', heli: true },
 ];
 
@@ -24,10 +26,13 @@ export class ChaseCamera {
     this._t = new THREE.Vector3();
     this.heliT = 0;               // helicopter shot: clock for its slow drift, and its eased aim point
     this.heliAim = new THREE.Vector3();
+    this.bDir = new THREE.Vector3();  // bumper camera: its eased view direction and up
+    this.bUp = new THREE.Vector3();
   }
 
   get modeName() { return MODES[this.mode].name; }
-  nextMode() { this.mode = (this.mode + 1) % MODES.length; }
+  get onBumper() { return !!MODES[this.mode].bumper; }
+  nextMode() { this.mode = (this.mode + 1) % MODES.length; if (MODES[this.mode].bumper) this.snap = true; }
   reset() { this.snap = true; this.orbit = 0; }
 
   // Helicopter shot: high and well back on a long lens, floating after its station instead of
@@ -62,9 +67,53 @@ export class ChaseCamera {
     this.snap = false;
   }
 
+  // Bumper camera: just ahead of the front bumper, so none of the truck is in the picture. Its
+  // position is rigid (any lag at speed would put it inside the truck); its direction and roll
+  // follow the body through a light filter, which keeps the pitching on whoops and landings and
+  // takes out the physics' frame-to-frame jitter. The look keys turn it to either side; the
+  // front view (B) becomes the view back from the tail.
+  bumper(dt, v) {
+    this.time += dt;
+    const R = v.R, p = v.pos, cam = this.camera;
+    const back = Math.abs(this.lookTarget) > 2;
+    const side = back ? 0 : this.lookTarget;
+    const od = side - this.orbit;
+    this.orbit += Math.sign(od) * Math.min(Math.abs(od), Math.max(1.5, Math.abs(od) * 7) * dt);
+    // mount point in the body frame (+x left, +y up, +z forward, origin at the centre of gravity);
+    // turned to a side it moves out to that corner of the bumper, clear of the lamps
+    const mx = back ? 0 : 0.8 * Math.sin(this.orbit), my = back ? 0.5 : 0.16, mz = back ? -2.95 : 3.0;
+    cam.position.set(
+      p.x + R[0] * mx + R[1] * my + R[2] * mz,
+      p.y + R[3] * mx + R[4] * my + R[5] * mz,
+      p.z + R[6] * mx + R[7] * my + R[8] * mz);
+    const ground = this.terrain.heightAt(cam.position.x, cam.position.z) + 0.3;
+    if (cam.position.y < ground) cam.position.y = ground;
+    // the direction it looks in, turned about the body's up axis
+    const a = back ? Math.PI : this.orbit, sa = Math.sin(a), ca = Math.cos(a);
+    this._t.set(R[0] * sa + R[2] * ca, R[3] * sa + R[5] * ca, R[6] * sa + R[8] * ca);
+    const k = this.snap ? 1 : Math.min(1, 25 * dt);
+    this.bDir.lerp(this._t, k).normalize();
+    this.bUp.lerp(this._t.set(R[1], R[4], R[7]), k).normalize();
+    // a jolt on hard landings, which the body's own motion is too smooth to carry
+    this.shake = Math.max(this.shake * Math.exp(-6 * dt), Math.min(1, v.impact * 0.35 + v.hit * 0.08));
+    const t = this.time, amp = this.shake * 0.03;
+    this._t.copy(cam.position).add(this.bDir);
+    this._t.y += (Math.sin(t * 53.3 + 0.7) + Math.sin(t * 29.9)) * 0.5 * amp;
+    cam.up.copy(this.bUp);
+    cam.lookAt(this._t);
+    cam.up.set(0, 1, 0);
+    const speed = Math.hypot(v.vel.x, v.vel.z);
+    const fov = 64 + Math.min(10, speed * 0.2);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = this.snap ? fov : cam.fov + (fov - cam.fov) * Math.min(1, 3 * dt); cam.updateProjectionMatrix(); }
+    // keep the chase camera's own state in step, so switching on to it does not swoop
+    this.yaw = v.heading; this.pos.copy(cam.position); this.look.set(p.x, p.y + 1, p.z);
+    this.snap = false;
+  }
+
   update(dt, v) {
     const M = MODES[this.mode];
     if (M.heli) { this.helicopter(dt, v); return; }
+    if (M.bumper) { this.bumper(dt, v); return; }
     this.time += dt;
     const p = v.pos;
     const speed = Math.hypot(v.vel.x, v.vel.z);

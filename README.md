@@ -58,7 +58,7 @@ network access, accounts or external services are needed.
 | Handbrake         | `Space`             | A / RB       |
 | Reset to track    | `R`                 | Y            |
 | Restart the race (Proving Ground: back to the start point) | `Backspace` | D-pad up |
-| Camera: chase / far chase / low / helicopter | `C` | X |
+| Camera: chase / far chase / low / bumper / helicopter | `C` | X |
 | View the truck's left / right side (hold) | `Q` / `E` | Right stick, half way |
 | View the truck's front (hold) | `B`, or `Q` + `E` | Right stick, fully over |
 | Pause             | `P` / `Esc`         | Back         |
@@ -77,6 +77,10 @@ beside them (`Q` `E`) go by their position on the keyboard, so on AZERTY they ar
 with `A` and `E`, with nothing to configure; the in-game key list shows the letters printed on
 your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L`, `B`) go by the
 letter printed on the key.
+
+The bumper camera sits just ahead of the front bumper, low and bolted to the truck, so it pitches
+and rolls with the body. There the look keys turn the view to either side, and the front view
+(`B`) becomes the view back from the tail.
 
 Race format: 3 laps against the clock from a standing start, with six checkpoints per lap (bars
 across the course on the minimap: yellow for the next one, faint once passed; on the course, a

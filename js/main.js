@@ -534,6 +534,7 @@ function frame(now) {
     chase.lookTarget = 0;
     chase.helicopter(dt, vehicle, { drift: 0.95, offset: 0.11 });
   } else { chase.lookTarget = input.state.look; chase.update(dt, vehicle); }
+  truck.setCameraOnNose(mode !== 'menu' && chase.onBumper && DEBUG.cam.length < 3);
 
   terrainView.update(camera.position);
   scenery.update(camera.position, mode === 'paused' ? 0 : dt * timeScale);
