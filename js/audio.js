@@ -1,4 +1,5 @@
-// Fully synthesised audio (Web Audio): V8 engine, wind, tyre/gravel noise, slides, impacts, beeps.
+// Fully synthesised audio (Web Audio): V8 engine, wind, tyre/gravel noise, slides, impacts, beeps,
+// the desert wind in gusts and a far-off train horn.
 
 // The engine: js/engineWorklet.js produces the raw exhaust pulses of the two banks; here they go
 // through what the pipes and the ear add. The resonances are fixed frequencies (a pipe does not
@@ -33,6 +34,70 @@ export async function createEngine(ctx, dest) {
     },
   };
 }
+// A freight locomotive's five-chime horn, heard from a kilometre or two away. The chord is the
+// one most North American freights carry (D#, F#, G#, B and D# an octave up); each blast starts a
+// little flat and settles. Air takes the top off a sound with distance, so the far horn is mellow;
+// `echo` (a node, or null) is where the basin's walls send it back from. Blasts are [seconds on,
+// seconds off] from `t0`, which already includes the sound's travel time. Returns the end time.
+export function hornCall(ctx, dest, echo, t0, { dist, pan = 0, doppler = 1, blasts }) {
+  const env = ctx.createGain(), lp = ctx.createBiquadFilter(), out = ctx.createGain();
+  env.gain.value = 0;
+  lp.type = 'lowpass'; lp.Q.value = 0.4; lp.frequency.value = Math.min(2800, Math.max(700, 2800 * 500 / dist));
+  out.gain.value = 0.5 * Math.min(1, 450 / dist);
+  let node = out;
+  if (ctx.createStereoPanner) { node = ctx.createStereoPanner(); node.pan.value = pan; out.connect(node); }
+  env.connect(lp).connect(out);
+  node.connect(dest); if (echo) node.connect(echo);
+  let t = t0;
+  for (const [on, off] of blasts) {
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(1, t + 0.09);
+    env.gain.setValueAtTime(1, t + on);
+    env.gain.linearRampToValueAtTime(0, t + on + 0.18);
+    t += on + off;
+  }
+  const end = t + 0.3;
+  for (const f of [311.1, 370.0, 415.3, 493.9, 622.3]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), ff = f * doppler * (1 + (Math.random() - 0.5) * 0.004);
+    o.type = 'sawtooth'; g.gain.value = 0.2;
+    let tb = t0;
+    for (const [on, off] of blasts) { o.frequency.setValueAtTime(ff * 0.96, tb); o.frequency.exponentialRampToValueAtTime(ff, tb + 0.16); tb += on + off; }
+    o.connect(g).connect(env); o.start(t0); o.stop(end);
+  }
+  return end;
+}
+
+// The wind out in the desert, apart from the rush of driving through the air: two decorrelated
+// bands of noise, one in each ear, that swell and rise in pitch with the gusts (the flags'
+// gusts, at the listener), and a thin whistle through the scrub in the strong ones. `strength`
+// scales it all (1 for an ordinary breezy day).
+export function createBreeze(ctx, dest, nbuf) {
+  const band = (pan, freq, q) => {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = nbuf; src.loop = true; src.playbackRate.value = 0.7 + Math.random() * 0.5;
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
+    let n = src.connect(f).connect(g);
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; n = n.connect(p); }
+    n.connect(dest);
+    src.start(0, Math.random() * 1.9);
+    return { f, g };
+  };
+  const L = band(-0.7, 400, 0.6), R = band(0.7, 400, 0.6), whistle = band(0.2, 900, 7);
+  return {
+    set(on, gust, strength, t) {
+      const g3 = gust * gust * gust, a = on * strength * (0.04 + 0.35 * g3);
+      // the two ears hear slightly different gusts, so the wind moves about
+      L.g.gain.setTargetAtTime(a * (0.85 + 0.15 * Math.sin(t * 0.7)), t, 0.25);
+      R.g.gain.setTargetAtTime(a * (0.85 + 0.15 * Math.cos(t * 0.53)), t, 0.25);
+      L.f.frequency.setTargetAtTime(240 + 420 * gust, t, 0.4);
+      R.f.frequency.setTargetAtTime(260 + 400 * gust, t, 0.4);
+      const w = Math.min(1, Math.max(0, (gust - 0.62) / 0.3));
+      whistle.g.gain.setTargetAtTime(on * strength * 0.15 * w * w, t, 0.4);
+      whistle.f.frequency.setTargetAtTime(760 + 520 * gust + 60 * Math.sin(t * 1.3), t, 0.3);
+    },
+  };
+}
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -83,6 +148,14 @@ export class GameAudio {
     }
     this.water = noise('bandpass', 1100, 0.45);        // wading: rush of water round the wheels
     this.mud = noise('lowpass', 240, 1.2);             // churning through mud
+    this.breeze = createBreeze(ctx, this.master, nbuf);
+    // the basin's echo for far sounds: a late, darker repeat, and a fainter one after it
+    {
+      const d = ctx.createDelay(3), lp = ctx.createBiquadFilter(), fb = ctx.createGain(), out = ctx.createGain();
+      d.delayTime.value = 1.35; lp.type = 'lowpass'; lp.frequency.value = 900; fb.gain.value = 0.3; out.gain.value = 0.35;
+      d.connect(lp); lp.connect(out).connect(this.master); lp.connect(fb).connect(d);
+      this.echo = d;
+    }
     this.nbuf = nbuf;
     this.ready = true;
   }
@@ -98,8 +171,9 @@ export class GameAudio {
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.05);
   }
 
-  // heliDist: metres from the camera to the helicopter
-  update(v, active, heliDist = 1e4) {
+  // heliDist: metres from the camera to the helicopter; gust: the gust where the camera is (0.1
+  // to 1); wind: how windy the day is (1 ordinary)
+  update(v, active, heliDist = 1e4, gust = 0.5, wind = 1) {
     if (!this.ready) return;
     const t = this.ctx.currentTime, k = 0.045;
     const rpm = v.rpm, thr = v.throttle;
@@ -121,6 +195,13 @@ export class GameAudio {
     this.water.g.gain.setTargetAtTime(on * Math.min(0.3, wet * (0.02 + speed * 0.012)), t, 0.06);
     this.water.f.frequency.setTargetAtTime(700 + speed * 45, t, 0.1);
     this.mud.g.gain.setTargetAtTime(on * Math.min(0.3, mud * (0.03 + speed * 0.012)), t, 0.08);
+    this.breeze.set(on, gust, wind, t);
+  }
+
+  // a train's horn `dist` metres away; see hornCall. Sound takes dist / 343 s to get here.
+  horn(dist, pan, doppler, blasts) {
+    if (!this.ready || this.muted) return;
+    hornCall(this.ctx, this.master, this.echo, this.ctx.currentTime + dist / 343, { dist, pan, doppler, blasts });
   }
 
   thump(strength) {

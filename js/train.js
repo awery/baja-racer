@@ -5,6 +5,8 @@
 // locomotives and some sixty cars, rolling along at 70-90 km/h. Trains come one after another in
 // alternate directions, a different one each time; one is already on its way when a course loads.
 // At night the lead locomotive's headlight and ditch lights glow, and a red light marks the end.
+// The line has a grade crossing every two kilometres or so (dirt roads out in the desert, not
+// drawn), and a train blows its horn for each one; `horns` queues the calls for the sound.
 //
 // Everything is far away: plain boxes and cylinders, a few instanced draw calls. Car frame:
 // +x left, +y up, +z forward (the way it travels), the rails at y = 0.
@@ -286,9 +288,28 @@ export function createTrain(terrain, track, lightDef) {
     }
   };
 
+  // grade crossings, evenly spread along the line. A train blows for each from about 13 s out:
+  // long, long, short, and a last long one held until it reaches the crossing
+  const nX = Math.max(1, Math.round(LINE / 2200)), crossings = [];
+  for (let i = 0; i < nX; i++) crossings.push(s0 + LINE * (i + 0.5) / nX);
+  const LEAD_TIME = 13, horns = [];
+  const blow = () => {
+    const [x, z] = at(run.head), [ax, az] = along(run.head);
+    const j = () => 0.85 + Math.random() * 0.3;      // the engineer's hand is not a metronome
+    const b = [[2.2 * j(), 0.6], [2.2 * j(), 0.6], [0.8 * j(), 0.6]];
+    b.push([Math.max(2.5, LEAD_TIME - b.reduce((a, [on, off]) => a + on + off, 0)), 0]);
+    horns.push({ x, y: railAt(run.head) + 4.6, z, vx: ax * run.dir * run.speed, vz: az * run.dir * run.speed, blasts: b });
+    if (horns.length > 4) horns.shift();
+  };
+
   const update = (dt) => {
     if (run) {
+      const before = run.head;
       run.head += run.dir * run.speed * dt;
+      for (const c of crossings) {
+        const p = c - run.dir * run.speed * LEAD_TIME;
+        if ((before - p) * (run.head - p) <= 0 && before !== p && p > s0 && p < s0 + LINE) blow();
+      }
       const tail = run.head - run.dir * run.length;
       // gone: the next one comes the other way, a minute or two later
       if ((run.dir > 0 && tail > s0 + LINE + 60) || (run.dir < 0 && tail < s0 - 60)) { nextDir = -run.dir; run = null; wait = 40 + rnd() * 80; }
@@ -296,5 +317,5 @@ export function createTrain(terrain, track, lightDef) {
     place();
   };
   place();
-  return { group, update, line: { at, railAt, length: LINE, seen: scores } };
+  return { group, update, horns, line: { at, railAt, length: LINE, seen: scores, crossings } };
 }

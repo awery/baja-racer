@@ -242,7 +242,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
 | `js/setupPanel.js`    | Truck setup sliders and presets (Proving Ground) |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
-| `js/audio.js`, `js/engineWorklet.js` | Synthesised sound; the engine is a per-sample cross-plane V8 exhaust model (firing order, two banks that fill, saturate and arrive differently, pipe resonances) |
+| `js/audio.js`, `js/engineWorklet.js` | Synthesised sound (the wind in gusts, the trains' horns); the engine is a per-sample cross-plane V8 exhaust model (firing order, two banks that fill, saturate and arrive differently, pipe resonances) |
 | `js/chaseCamera.js`, `js/input.js`, `js/hud.js`, `js/main.js` | Camera, input, HUD/menus, game loop |
 
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
@@ -305,6 +305,18 @@ other 40 to 90 m ahead and 20 to 40 m up, so it drifts in and out of the chase c
 banks into its turns, climbs over mesas, and hovers facing the truck when the truck stops. You
 hear its rotor when it is close. It is not drawn in the menu or in the Helicopter camera, which
 are the views from it.
+
+## Sound
+
+All of it is synthesised as you play; there are no recordings. Besides the engine, the tyres, the
+water and the helicopter, the desert has its own wind: it swells, rises in pitch and moves from
+ear to ear with the same gusts that run across the course and swing the checkpoint flags, and
+in the strongest ones it whistles through the scrub. The railway has grade crossings for dirt
+roads (one every two kilometres or so, not drawn), and the trains blow their five-chime horns for
+each: long, long, short, and a long one held until the crossing. You hear it as from where the
+locomotive is, a kilometre or more away: late, by the seconds the sound takes to arrive, mellowed
+by the distance, a little higher or lower as the train comes or goes, and answered by an echo off
+the basin.
 
 ## Sky
 

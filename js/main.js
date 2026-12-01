@@ -160,6 +160,7 @@ if (setupPanel) { vehicle.applySetup(setupPanel.values); hud.setCustomSetup(!set
 const truck = createTruck({ night: lightDef.night });
 // headlights: 0 off, 1 low, 2 high, 3 full (with the roof bar). H steps through them.
 const HEADLIGHT_NAMES = ['OFF', 'LOW', 'HIGH', 'FULL'];
+const hornTo = new THREE.Vector3(), hornRight = new THREE.Vector3();
 let beam = null, headlightLevel = 2;
 function setHeadlights(level) {
   headlightLevel = level;
@@ -550,7 +551,19 @@ function frame(now) {
   const aboard = mode === 'menu' || chase.modeName === 'Helicopter';
   if (mode !== 'paused' && !DEBUG.freeze) { heli.update(dt * timeScale, vehicle); train.update(dt * timeScale); }
   heli.group.visible = !aboard || DEBUG.cam.length >= 3;
-  audio.update(vehicle, mode === 'race' || mode === 'finished', aboard ? 9 : heli.group.position.distanceTo(camera.position));
+  const hearing = mode === 'race' || mode === 'finished';
+  audio.update(vehicle, hearing, aboard ? 9 : heli.group.position.distanceTo(camera.position),
+    scenery.gustAt(camera.position.x, camera.position.z), lightDef.wind ?? 1);
+  // the train's horn: from where the locomotive is, pitched by its speed towards or away from us
+  while (train.horns.length) {
+    const h = train.horns.shift();
+    if (!hearing) continue;
+    hornTo.set(h.x - camera.position.x, h.y - camera.position.y, h.z - camera.position.z);
+    const d = hornTo.length();
+    hornTo.divideScalar(d);
+    const toward = -(h.vx * hornTo.x + h.vz * hornTo.z);
+    audio.horn(d, hornRight.setFromMatrixColumn(camera.matrixWorld, 0).dot(hornTo), 343 / (343 - toward), h.blasts);
+  }
   // A change of resolution decided at the end of the last frame is applied here, before drawing:
   // resizing a canvas wipes it, and Firefox presents that wiped canvas as a black frame if
   // nothing is drawn after the resize within the same frame.

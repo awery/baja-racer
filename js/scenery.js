@@ -1333,6 +1333,11 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   };
   // the truck's headlight beam, which the reflectors' glints answer to
   const setLamp = (beam) => { lamp = beam; };
+  // how strong the gust is at (x, z) just now (0.1 to 1): the flags' formula, for the wind heard there
+  const gustAt = (x, z) => {
+    const tt = windTime.value - (x * WIND.x + z * WIND.y) * 0.08;
+    return 0.55 + 0.25 * Math.sin(tt * 0.63 + 1.3) * Math.sin(tt * 0.29) + 0.2 * Math.sin(tt * 1.7 + 0.4);
+  };
 
-  return { group, colliders, update, landmarks, setLamp };
+  return { group, colliders, update, landmarks, setLamp, gustAt };
 }
