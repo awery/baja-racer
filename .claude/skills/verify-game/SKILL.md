@@ -21,7 +21,8 @@ articulation`.
 
 - **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
 - **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop),
-  93.00833333333091 s (Rattlesnake Ridge) and 76.15416666667957 s (Coyote Wash). Any accidental change to the driving physics moves
+  93.00833333333091 s (Rattlesnake Ridge) and 76.15416666667957 s (Coyote Wash), and its run of
+  the Vulture Pass stage exactly 278.783333333162 s, after which it must stop before the road ends. Any accidental change to the driving physics moves
   these. New physics terms must be exact no-ops where they do not apply (multiply by a zero
   mask, or branch), not merely small.
 - **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed
@@ -54,6 +55,9 @@ git worktree remove --force "$SCRATCH/base"
 ```
 
 `s=640` on Mesa Loop is the densest view; also try `s=1400`, `s=40`, and the Proving Ground.
+On Vulture Pass (`track=pass`, a map four times the area) try `s=4000` and `s=6200`: draw calls
+and triangles there should stay near Mesa Loop's (about 550 and 0.75 M), which is what the
+scenery's draw distances are for.
 Report differences under about 1 ms as "not measurable", not as zero. To find what costs time,
 hide things in the evaluated script (`object.visible = false`) and measure again.
 

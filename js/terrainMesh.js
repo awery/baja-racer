@@ -3,7 +3,7 @@
 //    the GPU from the height texture, shaded per pixel from the normal/info texture.
 //  - Far field: a static low-resolution mesh of the surrounding mountains.
 import * as THREE from 'three';
-import { N, CELL, HALF, LAT_RANGE, LN, SN, WATER_MAX } from './terrain.js';
+import { N, LAT_RANGE, LN, SN, WATER_MAX, world } from './terrain.js';
 import { TRACK_HALF_WIDTH } from './track.js';
 import { addSkyAmbient, lightUniforms, detailNoise } from './lighting.js';
 
@@ -26,7 +26,8 @@ const COMMON_FRAG_PARS = /* glsl */`
   #endif
 `;
 
-const COLOR_FRAG = /* glsl */`
+// (a function: the map's size is only known once the course's Terrain exists)
+const colorFrag = (HALF) => /* glsl */`
   {
     vec2 p = vWPos.xz;
     float dist = length(vWPos - cameraPosition);
@@ -144,6 +145,7 @@ const COLOR_FRAG = /* glsl */`
 `;
 
 function terrainMaterial(uniforms, far, surfaces) {
+  const { cell: CELL, half: HALF } = world;
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   mat.defines = far ? { TERRAIN_FAR: 1 } : surfaces ? { SURFACES: 1 } : {};
   mat.onBeforeCompile = (shader) => {
@@ -174,7 +176,7 @@ function terrainMaterial(uniforms, far, surfaces) {
         vWPos = transformed; vFarNormal = vec3(0.0, 1.0, 0.0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + COMMON_FRAG_PARS)
-      .replace('#include <map_fragment>', COLOR_FRAG)
+      .replace('#include <map_fragment>', colorFrag(HALF))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);')
       // wet ground shines: a sun glint and a sheen of sky towards grazing angles
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
@@ -192,6 +194,7 @@ function terrainMaterial(uniforms, far, surfaces) {
 }
 
 export function createTerrainMesh(terrain, tex, renderer) {
+  const CELL = terrain.cell, HALF = terrain.half;
   const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   const heightTex = new THREE.DataTexture(terrain.height, N, N, THREE.RedFormat, THREE.FloatType);

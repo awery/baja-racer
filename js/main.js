@@ -1,7 +1,7 @@
 // Baja Dust — boot + game loop.
 import * as THREE from 'three';
 import { Track, TRACKS, trackById } from './track.js';
-import { Terrain, HALF } from './terrain.js';
+import { Terrain } from './terrain.js';
 import { Vehicle, SPEC } from './vehicle.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
@@ -16,7 +16,7 @@ import { TyreTracks } from './tyreTracks.js';
 import { ChaseCamera } from './chaseCamera.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
-import { Race, formatTime, TOTAL_LAPS, bestLapFor } from './race.js';
+import { Race, formatTime, bestLapFor } from './race.js';
 import { Hud } from './hud.js';
 import { PerfMeter } from './perfMeter.js';
 import { Telemetry } from './telemetry.js';
@@ -67,7 +67,7 @@ const track = new Track(trackDef);
 const PLAY = !!trackDef.playground;         // proving ground: free drive, no race
 const trackList = TRACKS.map((def) => ({
   id: def.id, name: def.name, blurb: def.blurb, playground: !!def.playground,
-  length: def === trackDef ? track.length : new Track(def).length,
+  length: def === trackDef ? track.raceLength : new Track(def).raceLength,
   best: bestLapFor(def.id),
 }));
 // time of day: ?light=<id> wins, otherwise the one used last time
@@ -108,7 +108,8 @@ const race = new Race(track);
 const terrainView = createTerrainMesh(terrain, tex, renderer);
 scene.add(terrainView.mesh, terrainView.farMesh);
 hud.setLoading(0.93, 'Planting cacti'); await tick();
-const scenery = createScenery(terrain, track, tex, PLAY ? [] : race.cpS, sky, props);
+// (checkpoint flags: not at the line that ends the lap, which has its gantry)
+const scenery = createScenery(terrain, track, tex, PLAY ? [] : race.cpS.slice(1), sky, props);
 scene.add(scenery.group);
 // the film helicopter that shadows the truck (not drawn when the camera is the one aboard it)
 const heli = createHelicopter(terrain, lightDef);
@@ -206,7 +207,7 @@ let prevImpact = 0, prevHit = 0, wasAir = 0, prevRim = 0, rimNote = 0;
 const smp = {};
 
 let dustLevel = 0.2;                        // dust film on the truck's paint: builds up with distance
-function placeOnGrid(s = track.length - 14) {
+function placeOnGrid(s = track.gridS) {
   dustLevel = 0.2; mudLevel = 0; truck.setDust(dustLevel, mudLevel);
   if (splash) splash.clear();
   track.sample(s, smp);
@@ -262,7 +263,7 @@ function resetToTrack() {
   if (PLAY) {
     // back on its wheels where it stands (or at the start point if it has left the map)
     const p = vehicle.pos;
-    if (isFinite(p.x + p.z) && Math.abs(p.x) < HALF - 40 && Math.abs(p.z) < HALF - 40) vehicle.reset(p.x, p.z, Math.atan2(vehicle.R[2], vehicle.R[8]));
+    if (isFinite(p.x + p.z) && terrain.inBounds(p.x, p.z, 40)) vehicle.reset(p.x, p.z, Math.atan2(vehicle.R[2], vehicle.R[8]));
     else vehicle.reset(trackDef.spawn[0], trackDef.spawn[1], (trackDef.spawn[2] * Math.PI) / 180);
     telemetry.cancelJump();
     chase.reset(); tyreTracks.cut();
@@ -351,7 +352,7 @@ function handleRaceEvents() {
       audio.beep(660, 0.08, 0.1);
     } else if (ev.type === 'lap') {
       const sub = ev.best ? 'NEW BEST LAP' : ev.delta != null ? formatTime(ev.delta, true) : '';
-      if (ev.lap < TOTAL_LAPS) hud.message(`LAP ${ev.lap}  ${formatTime(ev.time)}`, sub, 2.6, 'small ' + (ev.best ? 'good' : 'bad'));
+      if (ev.lap < race.laps) hud.message(`LAP ${ev.lap}  ${formatTime(ev.time)}`, sub, 2.6, 'small ' + (ev.best ? 'good' : 'bad'));
       audio.beep(990, 0.12, 0.14);
     } else if (ev.type === 'finish') {
       mode = 'finished';
@@ -366,7 +367,12 @@ function handleRaceEvents() {
 const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 function currentInput(dt) {
   const player = input.update(dt);
-  if (mode === 'menu' || mode === 'finished') return autopilot.update(vehicle);
+  if (mode === 'menu' || mode === 'finished') {
+    const auto = autopilot.update(vehicle);
+    // a stage has an end: in the menu, the truck that has driven it all starts over
+    if (mode === 'menu' && autopilot.done && Math.abs(vehicle.speed) < 0.5) placeOnGrid(40);
+    return auto;
+  }
   if (race.state === 'countdown') { IDLE.steer = player.steer; return IDLE; }
   if (DEBUG.auto) return autopilot.update(vehicle);
   return player;
@@ -414,7 +420,7 @@ function effects(dt) {
 
 function safety() {
   const p = vehicle.pos;
-  const out = Math.abs(p.x) > HALF - 30 || Math.abs(p.z) > HALF - 30;
+  const out = !terrain.inBounds(p.x, p.z, 30);
   if (vehicle.upsideDownTime > 2.2 || out || !isFinite(p.x + p.y + p.z)) {
     if (mode === 'race' && (race.state === 'racing' || PLAY)) resetToTrack();
     else { placeOnGrid(race.lastSafeS); }

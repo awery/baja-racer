@@ -105,7 +105,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .keys span { opacity: 0.85; margin-left: 4px; }
 .keys.race .pg { opacity: 0.35; }
 .pad { font-size: 14px; opacity: 0.6; margin: 10px 0 0; }
-.results .r { display: flex; justify-content: space-between; font-size: 24px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-variant-numeric: tabular-nums; }
+.results .r { display: flex; justify-content: space-between; gap: 18px; font-size: 24px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-variant-numeric: tabular-nums; }
 .results .r.best b { color: var(--accent); }
 .results .r.total { font-size: 30px; font-style: italic; border-bottom: 0; margin-top: 4px; }
 .results .note { font-size: 18px; opacity: 0.8; margin: 4px 0 18px; }

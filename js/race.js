@@ -1,8 +1,23 @@
 // Time-trial logic: laps, checkpoints, splits, best-lap persistence and ghost recording. DOM-free
 // apart from localStorage (guarded).
+// A point-to-point stage (track.open) is raced as one "lap" from its start line to its finish
+// line, so its best lap, splits and ghost are those of the whole run.
 const STORE_KEY = 'bajadust.v1';
 export const TOTAL_LAPS = 3;
 export const CHECKPOINTS = 6;
+export const lapsFor = (track) => (track.open ? 1 : TOTAL_LAPS);
+// Where the checkpoints are, as distances along the course. The first is the line that ends a
+// lap (the start/finish line of a loop, the finish line of a stage); the others follow in the
+// order they are met. A stage has one about every kilometre, or cuts its run into `sectors` parts.
+export function checkpointsFor(track) {
+  const cps = [];
+  if (track.open) {
+    const n = track.def.sectors || Math.max(2, Math.round(track.raceLength / 1000));
+    cps.push(track.finishS);
+    for (let i = 1; i < n; i++) cps.push(track.startS + (i * track.raceLength) / n);
+  } else for (let i = 0; i < CHECKPOINTS; i++) cps.push((i * track.length) / CHECKPOINTS);
+  return cps;
+}
 const GHOST_HZ = 12;
 const STRIDE = 8;      // t, x, y, z, qx, qy, qz, qw
 
@@ -32,8 +47,8 @@ function b64ToF32(s) {
 export class Race {
   constructor(track) {
     this.track = track;
-    this.cpS = [];
-    for (let i = 0; i < CHECKPOINTS; i++) this.cpS.push((i * track.length) / CHECKPOINTS);
+    this.cpS = checkpointsFor(track);
+    this.laps = lapsFor(track);
     const st = loadStore(track.id);
     this.bestLap = st.bestLap ?? null;
     this.bestSplits = st.bestSplits ?? null;
@@ -55,7 +70,7 @@ export class Race {
     this.hint = -1;
     this.s = 0; this.lateral = 0;
     this.wrongWay = 0;
-    this.lastSafeS = this.track.length - 14;
+    this.lastSafeS = this.track.gridS;
     this.rec = []; this.recAcc = 0;
     this.newBest = false;
     this.events.length = 0;
@@ -109,14 +124,14 @@ export class Race {
     // checkpoints, in order; the start line (cp 0) closes the lap
     const cp = this.cpS[this.nextCp];
     let ds = near.s - cp;
-    if (ds > tr.length / 2) ds -= tr.length; else if (ds < -tr.length / 2) ds += tr.length;
+    if (!tr.open) { if (ds > tr.length / 2) ds -= tr.length; else if (ds < -tr.length / 2) ds += tr.length; }
     if (ds >= 0 && ds < 45 && near.dist < 45 && along > 0) {
       if (this.nextCp === 0) this._finishLap(v);
       else {
         this.splits.push(this.lapTime);
         const ref = this.bestSplits ? this.bestSplits[this.nextCp - 1] : null;
         this.emit('checkpoint', { index: this.nextCp, time: this.lapTime, delta: ref != null ? this.lapTime - ref : null });
-        this.nextCp = (this.nextCp + 1) % CHECKPOINTS;
+        this.nextCp = (this.nextCp + 1) % this.cpS.length;
       }
     }
   }
@@ -135,11 +150,11 @@ export class Race {
     this.emit('lap', { lap: this.lap, time: t, best: isBest, delta: prevBest != null ? t - prevBest : null });
     this.rec = []; this.recAcc = 0; this.splits = [];
     this.lapTime = 0; this.nextCp = 1;
-    if (this.lap >= TOTAL_LAPS) {
+    if (this.lap >= this.laps) {
       this.state = 'finished';
       const recordRace = this.bestRace == null || this.raceTime < this.bestRace;
       if (recordRace) this.bestRace = this.raceTime;
-      this.emit('finish', { total: this.raceTime, laps: this.lapTimes.slice(), recordRace });
+      this.emit('finish', { total: this.raceTime, laps: this.lapTimes.slice(), recordRace, delta: prevBest != null ? t - prevBest : null });
     } else this.lap++;
     if (isBest || this.state === 'finished') this.persist();
   }

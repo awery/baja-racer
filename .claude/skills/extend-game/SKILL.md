@@ -12,8 +12,9 @@ change. This skill is the part the README does not say: where things plug in and
 
 1. **Mesa Loop's terrain and physics stay bit-identical.** Stored ghost laps replay on them.
    `node tools/dev/check.mjs hash laps` must pass. New terrain or physics features are switched
-   by data on the course (`terrain.stamps`, `terrain.freeRoam`, `terrain.surf`) and must be exact
-   no-ops elsewhere.
+   by data on the course (`terrain.stamps`, `terrain.freeRoam`, `terrain.surf`, `terrain.cell`,
+   `terrain.ranges`, `open`) and must be exact no-ops elsewhere: branch on the data, or multiply
+   by a factor that is exactly 1 (`terrain.scale`, the scenery's `AREA`).
 2. **Scenery placement uses one random sequence** (`rnd = mulberry32(4242)` in `scenery.js`).
    Consuming one more or one fewer number moves every rock, cactus and bush after it on every
    course. New placements take their own generator (`mulberry32(<new seed>)`).
@@ -32,7 +33,10 @@ change. This skill is the part the README does not say: where things plug in and
 
 | To add | Touch |
 |---|---|
-| Course | an entry in `TRACKS` (`js/track.js`): control points counter-clockwise, `features`, `autopilot`, `terrain` (seed, hills, `mesas`, `playa`). Menu, minimap, records and URL flag follow from the data. |
+| Course | an entry in `TRACKS` (`js/track.js`): control points counter-clockwise, `features`, `autopilot`, `terrain` (seed, hills, `mesas`, `playa`). Menu, minimap, records and URL flag follow from the data. Lay it out with `node tools/dev/map.mjs <id> out.png`, which draws the map and prints length, grades, tightest bends and how close the route comes to itself. |
+| Point-to-point stage | as above with `open: true` (the points are a line, not a loop), `start` (metres from the first point to the start line: at least 80, the paddock stands behind it) and `finish` (metres from the finish line to the last point: room to stop). `Track` then has `startS`, `finishS`, `gridS`, `raceLength`, and nothing wraps; the race is one "lap" with a checkpoint about every kilometre, or `sectors` equal parts (`checkpointsFor` in `js/race.js`), the scenery adds a finish gantry, the autopilot stops at the end of the road. Vulture Pass is the example. |
+| Larger map | `terrain.cell` (metres per height-map cell, 0.75 if absent). The grid is always 2048², so 1.5 gives a 3 km map for the same memory and load time, at half the ground detail. Drawing code reads the size from the terrain (`terrain.half`, `terrain.cell`) or from `world` in `js/terrain.js`, never from the `HALF` / `CELL` constants, which are only the usual values. Scenery counts follow the area; on a larger map `TiledInstances` tiles and the stand-in shadows get a draw distance (`far`), which the usual map does not use. Keep whoops at a wavelength of 10 m or more there. |
+| Range of hills (a pass to climb) | `terrain.ranges: [[x0, z0, x1, z1, half width, height, furrows]]`: a rounded ridge between two points (`furrows`, 0.22 if absent, is how lumpy its flanks are). Cross it at an angle or by hairpins; check the grades with the map tool. |
 | Free-drive course | as above with `playground: true`, `spawn`, `terrain.freeRoam`, `terrain.stamps` |
 | Proving Ground obstacle | a shape in `TYPES` (`js/stamps.js`): `len(st)` and `at(st, x, z, out)` returning added height and setting `out.w` (coverage); then an entry in the course's `stamps` with a `label` (name board and minimap mark are automatic). Lanes run along +x; keep run-ups clear, the east end of lane 6 in particular. Add it to `tools/dev/check.mjs` if it needs its own drive test (the articulation lane has one: what it is for only shows at walking pace). The height map has 0.75 m cells, so a shape needs a few metres to exist at all. |
 | Soft ground or an obstacle on a race course | the same stamp types with `s0` (lap distance), `len`, `w` instead of `x0` / `z`: `terrain.js` maps them along the course. Keep them off tight corners and away from s = 0; add `natural: true` for an irregular outline. A dune field stays a world-space stamp that the course drives through (wind towards +x); give it `worn` (Coyote Wash: 0.3), the fraction of dune height left on the driving line, or the truck spends the section in the air. The minimap colours them. Then set the course's reference lap in `tools/dev/check.mjs`. |
@@ -50,7 +54,8 @@ The wind has one direction everywhere, towards (+0.93, +0.37) in x, z: the dust 
 `particles.js`, `WIND` in `scenery.js` (windsocks) and the dunes' slip faces (which face +x) all
 assume it. Change them together.
 
-Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>`,
+Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>` (a
+stage's ghost is the whole run: about 140 kB for Vulture Pass),
 `bajadust.jump.<course>`, `bajadust.setup`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
 
 ## Shader hooks (three.js r187)

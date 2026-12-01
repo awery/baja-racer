@@ -8,6 +8,7 @@ export class Autopilot {
     this.aLat = opts.aLat ?? 9.0;       // lateral acceleration budget (m/s^2)
     this.vMax = opts.vMax ?? 52;
     this.input = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+    this.done = false;                  // a stage's autopilot has reached the end of the road
     this._near = {}; this._t = {};
   }
 
@@ -15,6 +16,7 @@ export class Autopilot {
     const tr = this.track, p = vehicle.pos;
     const near = tr.nearest(p.x, p.z, this.hint, this._near);
     this.hint = near.i;
+    this.input.handbrake = false;
     const v = Math.max(0, vehicle.speed);
     const look = 9 + 0.6 * v;
     const t = tr.sample(near.s + look, this._t);
@@ -37,6 +39,14 @@ export class Autopilot {
     const kappa = tr.maxCurvature(near.s + 4, 14 + v * 1.9);
     let vT = Math.min(this.vMax, Math.sqrt(this.aLat / Math.max(kappa, 1e-4)));
     if (Math.abs(ang) > 0.5) vT = Math.min(vT, 12);
+    if (tr.open) {
+      // a stage ends: slow for the end of the road and stop there
+      const left = tr.length - 35 - near.s;
+      this.done = left <= 0;
+      // (the handbrake holds it: the foot brake at a standstill would select reverse)
+      if (this.done) { this.input.throttle = 0; this.input.brake = v > 1 ? 1 : 0; this.input.steer = 0; this.input.handbrake = true; return this.input; }
+      vT = Math.min(vT, Math.sqrt(2 * 5 * left) + 2);
+    }
     if (v < vT - 1) { this.input.throttle = 1; this.input.brake = 0; }
     else if (v > vT + 2) { this.input.throttle = 0; this.input.brake = clamp((v - vT) / 7, 0.15, 1); }
     else { this.input.throttle = 0.45; this.input.brake = 0; }

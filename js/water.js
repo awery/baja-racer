@@ -4,7 +4,7 @@
 // comes from the terrain's surface map, so the waterline follows the ground. Wheels that drive
 // through it call ripple() and rings spread from there.
 import * as THREE from 'three';
-import { HALF, WATER_MAX } from './terrain.js';
+import { WATER_MAX } from './terrain.js';
 import { detailNoise } from './lighting.js';
 
 const RINGS = 8;
@@ -47,7 +47,7 @@ export function createWater(terrain, surfTex, preset) {
       #include <fog_pars_fragment>
       void main() {
         vec2 p = vW.xz;
-        float depth = texture2D(uSurfTex, (p + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)}).b * ${WATER_MAX.toFixed(2)};
+        float depth = texture2D(uSurfTex, (p + ${terrain.half.toFixed(1)}) / ${(2 * terrain.half).toFixed(1)}).b * ${WATER_MAX.toFixed(2)};
         depth += (texture2D(uNoiseTex, p / 7.0 + uTime * vec2(0.011, 0.007)).g - 0.5) * 0.07;      // ragged, slowly lapping waterline
         if (depth <= 0.0) discard;
         // surface slope: two layers of small waves sliding over each other, plus the rings

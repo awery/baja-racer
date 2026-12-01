@@ -36,11 +36,11 @@ node tools/dev/shot.mjs "<url query>" <out.png> [waitMs] [width] [height] ["<js 
 
 | Flag | Effect |
 |---|---|
-| `track=mesa` / `ridge` / `wash` / `proving` | course (otherwise the last one used) |
+| `track=mesa` / `ridge` / `wash` / `pass` / `proving` | course (otherwise the last one used); `pass` is the 8.5 km stage |
 | `light=golden` / `midday` / `night` | time of day |
 | `nomenu` | skip the menu: race countdown, or free drive on the Proving Ground |
 | `auto` | autopilot drives (follows the course centreline only) |
-| `ff=<seconds>` | simulate that many seconds before the first frame (with `nomenu&auto`: laps) |
+| `ff=<seconds>` | simulate that many seconds before the first frame (with `nomenu&auto`: laps; `track=pass&nomenu&auto&ff=282` ends on the stage's finish screen) |
 | `s=<metres>` | start at that distance along the course centreline |
 | `freeze` | physics stopped (stable framing for stills; key handling still works) |
 | `nohud` | no HUD or gauges |
@@ -74,6 +74,17 @@ window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', key: 'w' })); 
 Always give both `code` and `key`. Driving and look keys are read by position (`code`: KeyW/A/S/D,
 KeyQ/E), one-letter commands by label (`key`: r, c, p, m, h, f, g, x, t, l, b). On AZERTY, for
 instance, the driving keys are Z Q S D and the look keys A E.
+
+### A course from above, without a browser
+
+```sh
+node tools/dev/map.mjs <course id> <out.png> [pixels] [contour interval in metres]
+```
+
+Draws the relief, lake bed, soft ground and the route (a dot every kilometre, green at the start,
+white at a stage's finish) and prints the course's length, steepest grades, tightest bend and how
+close it comes to itself. With a contour interval it draws contour lines and prints a profile
+(height, grade, steepest pitch and tightest bend for every 100 m). Use it to lay out or check a course.
 
 ## What a headless run does not show
 

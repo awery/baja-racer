@@ -5,13 +5,16 @@
 A Baja-style desert time-trial racer that runs in the browser. Realistic-looking trophy truck with
 working long-travel suspension, arcade handling, third-person chase camera.
 
-Three tracks and a test area, one truck, one player:
+Three circuits, a long stage and a test area, one truck, one player:
 
 - **Mesa Loop** — 3.4 km, fast and flowing, out across a dry lake bed.
 - **Rattlesnake Ridge** — 2.1 km, hilly and rough: natural crests with grades up to 30%, three
   whoops sections and eight jumps.
 - **Coyote Wash** — 2.0 km over changing ground: a tight hairpin into a sandy wash, a pass over
   dunes with the wind at your back, a pond to cross on the dry lake and a mud flat at its shore.
+- **Vulture Pass** — an 8.5 km point-to-point stage, one run from start to finish: flat out down
+  a dry lake and through a pond at its far end, a winding canyon between mesas, hairpins up and
+  over a 50 m pass, dunes with the wind at your back, a sandy wash and a last jump before the flag.
 - **Proving Ground** — no race, no clock: a flat lake bed to drive anywhere on, laid out with
   marked obstacles for trying the truck and its suspension (see below).
 
@@ -68,6 +71,13 @@ Race format: 3 laps against the clock from a standing start, with six checkpoint
 across the course on the minimap: yellow for the next one, faint once passed). Your
 best lap on each track is stored in the browser (localStorage) and replayed as a translucent ghost
 truck.
+
+Vulture Pass is a stage instead: one run against the clock from the start gantry to the finish
+gantry, with a checkpoint about every kilometre that shows how far ahead of or behind your best
+run you are. The HUD counts kilometres instead of laps, your best run is the ghost, and `R` puts
+you back on the road where you last were on it. Its map is twice as wide as the others' (3 km
+instead of 1.5 km) so that the route can go somewhere rather than fold back on itself; the ground
+there is modelled a little more coarsely in exchange.
 
 Three lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows),
 **Midday** and **Night** (moonlight, stars, and the truck's headlights). Like the track, changing
@@ -179,11 +189,11 @@ draws the water. Courses without such stamps pay nothing for any of it.
 
 | File                  | What it does |
 |-----------------------|--------------|
-| `js/track.js`         | Course definitions (layout, jumps / whoops / dips, landscape parameters), spline centreline, nearest-point queries |
-| `js/terrain.js`       | Procedural 2048² heightfield (hills, mesas, dry lake) with the track carved in |
+| `js/track.js`         | Course definitions (layout, jumps / whoops / dips, landscape parameters), spline centreline (a loop, or a line with two ends for a stage), nearest-point queries |
+| `js/terrain.js`       | Procedural 2048² heightfield (hills, ranges and mountains, mesas, dry lake) with the track carved in; 0.75 m cells, or larger ones for a larger map |
 | `js/vehicle.js`       | Rigid-body truck: ray-cast suspension, tyre model, chassis contacts, arcade stability aids |
 | `js/autopilot.js`     | Centreline-following driver (menu attract mode, headless tests) |
-| `js/race.js`          | Laps, checkpoints, splits, records, ghost recording |
+| `js/race.js`          | Laps (or the one run of a stage), checkpoints, splits, records, ghost recording |
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
 | `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
 | `js/helicopter.js`    | The film helicopter that follows the truck: model, flight, lights |
@@ -203,16 +213,19 @@ draws the water. Courses without such stamps pay nothing for any of it.
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=pass` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 
-To add a course, append an entry to `TRACKS` in `js/track.js`.
+To add a course, append an entry to `TRACKS` in `js/track.js` (`open: true` makes it a stage).
 
 ## Development tools
 
 - `node tools/dev/check.mjs` — physics and terrain regression checks (no browser).
 - `node tools/dev/shot.mjs "<url query>" out.png` — screenshot the game in headless Chrome.
+- `node tools/dev/map.mjs <course> out.png [pixels] [contour interval]` — draw a course's map
+  (relief, lake, soft ground, the route with a mark every kilometre, contour lines if asked) and
+  print its length, grades and tightest bends, with contours also a height and grade profile.
 - `tools/dev/frametime.js` — frame-cost probe to pass to the screenshot tool.
 - `node tools/dev/audio-check.mjs` — offline analysis of the engine sound.
 - `tools/props/` — the Blender pipeline for the scanned props.

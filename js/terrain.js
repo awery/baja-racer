@@ -8,23 +8,32 @@ import { Noise2D, clamp, lerp, smoothstep } from './noise.js';
 import { stampAt, stampBounds, stampSurface, stampLength } from './stamps.js';
 
 export const N = 2048;
-export const CELL = 0.75;
+export const CELL = 0.75;                 // the usual cell; a course can ask for a larger one (terrain.cell)
 export const HALF = (N * CELL) / 2;       // 768 m
 export const LAT_RANGE = 24;              // metres encoded in info.b
 export const LN = 1024;                   // baked light map resolution (sun visibility + ambient occlusion)
-export const LCELL = (N * CELL) / LN;
 export const SN = 1024;                   // surface map resolution (soft sand, mud, water depth)
 export const WATER_MAX = 1.5;             // metres of water that surface-map value 255 stands for
 
+// The map being played: the same N x N samples whatever its size, so a course with a larger
+// cell gets a larger map (a long stage: 1.5 m cells, 3 km square) for the same memory and load
+// time, at a coarser grain. Set when a Terrain is made; the drawing code builds its shaders from it.
+export const world = { cell: CELL, half: HALF };
+
 const COARSE = 8;                          // coarse grid = every 8 fine cells (6 m)
 const DF_CELL = 3;                         // distance-field cell (m)
-const DF_N = Math.ceil((2 * HALF) / DF_CELL) + 1;
 const DF_R = 120;                          // distance-field radius (m)
 
 export class Terrain {
   constructor(track) {
     const P = (this.p = track.def.terrain);
     const seed = P.seed;
+    this.cell = P.cell || CELL;
+    this.half = (N * this.cell) / 2;
+    this.scale = this.cell / CELL;               // map size relative to the usual one
+    this.lcell = (N * this.cell) / LN;
+    this.dfN = Math.ceil((2 * this.half) / DF_CELL) + 1;
+    world.cell = this.cell; world.half = this.half;
     // per-mesa rotation and bounding radius, precomputed
     this.mesas = P.mesas.map((m) => {
       const a = (m[4] * Math.PI) / 180;
@@ -49,13 +58,33 @@ export class Terrain {
   _hills(x, z) {
     const bad = smoothstep(0.05, 0.5, this.nC.get(x / 520 + 1.3, z / 520 + 8.1));
     const P = this.p;
-    return P.hillAmp * this.nA.fbm(x / P.hillScale, z / P.hillScale, 4) + P.midAmp * this.nB.fbm(x / P.midScale, z / P.midScale, 3)
+    const h = P.hillAmp * this.nA.fbm(x / P.hillScale, z / P.hillScale, 4) + P.midAmp * this.nB.fbm(x / P.midScale, z / P.midScale, 3)
       + bad * P.badlands * this.nB.ridged(x / 170 - 4.4, z / 170 + 2.2, 3);
+    return P.ranges ? h + this._ranges(x, z) : h;
+  }
+
+  // Ranges of hills (terrain.ranges: [x0, z0, x1, z1, half width, height, furrows]): a long rounded
+  // ridge between two points, its crest rising and falling and its flanks furrowed (by 0.22 of
+  // their height unless given: less for a smooth mountainside). A course that crosses one climbs
+  // a pass; one that ends on top of it is a hill climb.
+  _ranges(x, z) {
+    let h = 0;
+    for (const r of this.p.ranges) {
+      const ax = r[2] - r[0], az = r[3] - r[1], l2 = ax * ax + az * az;
+      const t = l2 > 0 ? clamp(((x - r[0]) * ax + (z - r[1]) * az) / l2, 0, 1) : 0;      // (both ends at one point: a single peak)
+      const cx = r[0] + ax * t, cz = r[1] + az * t;
+      // the foot wanders in and out, so the range does not end on a straight line
+      const d = Math.hypot(x - cx, z - cz) / (r[4] * (1 + 0.3 * this.nB.fbm(x / 260 + 5.1, z / 260 - 8.3, 3)));
+      if (d >= 1) continue;
+      const crest = 0.78 + 0.44 * this.nC.fbm(cx / 310 + 2.7, cz / 310 + 6.1, 2);
+      h += r[5] * crest * (0.5 + 0.5 * Math.cos(Math.PI * d)) * (1 + (r[6] ?? 0.22) * this.nA.fbm(x / 75 - 3, z / 75 + 11, 3));
+    }
+    return h;
   }
 
   _rim(x, z) {
-    // mountains surrounding the playable basin
-    const r = Math.hypot(x, z);
+    // mountains surrounding the playable basin (which grows with the map)
+    const r = Math.hypot(x, z) / this.scale;
     const m = smoothstep(640, 1700, r);
     if (m <= 0) return 0;
     const ridge = this.nC.ridged(x / 1300 + 3.1, z / 1300 - 1.7, 5);
@@ -106,7 +135,8 @@ export class Terrain {
 
   // ---- generation ------------------------------------------------------------------
   async generate(onProgress = async () => {}) {
-    const track = this.track;
+    const track = this.track, open = track.open;
+    const CELL = this.cell, HALF = this.half, DF_N = this.dfN;
     await onProgress(0.02, 'Surveying the course');
 
     // 1. coarse distance field to the centreline (distance + nearest sample index)
@@ -198,12 +228,14 @@ export class Terrain {
     const profile = new Float32Array(cnt);
     {
       // two passes of a +-28 m box filter ~ smooth bell
+      // (an open course does not wrap: past its ends the end value repeats)
+      const at = open ? (i) => (i < 0 ? 0 : i >= cnt ? cnt - 1 : i) : (i) => (i + cnt) % cnt;
       const pass = (src, dst, W) => {
         let acc = 0;
-        for (let j = -W; j <= W; j++) acc += src[(j + cnt) % cnt];
+        for (let j = -W; j <= W; j++) acc += src[at(j)];
         for (let i = 0; i < cnt; i++) {
           dst[i] = acc / (2 * W + 1);
-          acc += src[(i + W + 1) % cnt] - src[(i - W + cnt) % cnt];
+          acc += src[at(i + W + 1)] - src[at(i - W)];
         }
       };
       const t1 = new Float32Array(cnt);
@@ -252,7 +284,8 @@ export class Terrain {
           const cidx = dfI[(Math.round(fz) < DF_N ? Math.round(fz) : DF_N - 1) * DF_N + (Math.round(fx) < DF_N ? Math.round(fx) : DF_N - 1)];
           let best = cidx, bd = 1e18;
           for (let j = -10; j <= 10; j++) {
-            const i = (cidx + j + cnt) % cnt;
+            let i = cidx + j;
+            if (open) { if (i < 0 || i >= cnt) continue; } else i = (i + cnt) % cnt;
             const ddx = x - track.px[i], ddz = z - track.pz[i];
             const d2 = ddx * ddx + ddz * ddz;
             if (d2 < bd) { bd = d2; best = i; }
@@ -260,9 +293,14 @@ export class Terrain {
           const ddx = x - track.px[best], ddz = z - track.pz[best];
           const along = ddx * track.tx[best] + ddz * track.tz[best];
           const side = ddx * track.tz[best] - ddz * track.tx[best];
-          const d = Math.abs(side);
-          const sf = best + along / track.step;
-          const i0 = ((Math.floor(sf) % cnt) + cnt) % cnt, i1 = (i0 + 1) % cnt, ft = sf - Math.floor(sf);
+          let d = Math.abs(side);
+          let sf = best + along / track.step;
+          let i0, i1, ft;
+          if (open) {
+            // the road stops at its ends: beyond them the distance is to the end point (a rounded end)
+            if (sf < 0 || sf > cnt - 1) { d = Math.sqrt(bd); sf = sf < 0 ? 0 : cnt - 1; }
+            i0 = Math.min(cnt - 2, Math.floor(sf)); i1 = i0 + 1; ft = sf - i0;
+          } else { i0 = ((Math.floor(sf) % cnt) + cnt) % cnt; i1 = (i0 + 1) % cnt; ft = sf - Math.floor(sf); }
           const py = lerp(profile[i0], profile[i1], ft);
           const feat = lerp(track.feat[i0], track.feat[i1], ft);
           const curv = lerp(track.curv[i0], track.curv[i1], ft);
@@ -350,7 +388,7 @@ export class Terrain {
   // is laid along the course instead: `len` metres from lap distance s0, `w` wide, following the
   // bends (keep it off tight corners and away from the start line).
   _eachStampCell(st, fn) {
-    const so = {};
+    const so = {}, CELL = this.cell, HALF = this.half;
     let box, local = st, map = null;
     if (st.s0 === undefined) {
       const b = stampBounds(st);
@@ -389,7 +427,7 @@ export class Terrain {
   // Sun visibility (terrain shadowing itself: mesas, ridges) and a broad ambient-occlusion term,
   // computed once per course and time of day. sunDir = [x, y, z] pointing towards the sun.
   async bakeLight(sunDir, onProgress = async () => {}) {
-    const H = this.height, L = this.light;
+    const H = this.height, L = this.light, CELL = this.cell, HALF = this.half, LCELL = this.lcell;
     const hl = Math.hypot(sunDir[0], sunDir[2]) || 1;
     const sx = sunDir[0] / hl, sz = sunDir[2] / hl, slope = sunDir[1] / hl;
     const maxH = this.maxH, PEN = 0.014;
@@ -439,7 +477,7 @@ export class Terrain {
 
   // Baked sun visibility at a point (0 = in terrain shadow, 1 = sunlit)
   sunVisAt(x, z) {
-    let fx = (x + HALF) / LCELL - 0.5, fz = (z + HALF) / LCELL - 0.5;
+    let fx = (x + this.half) / this.lcell - 0.5, fz = (z + this.half) / this.lcell - 0.5;
     if (fx < 0) fx = 0; else if (fx > LN - 1.001) fx = LN - 1.001;
     if (fz < 0) fz = 0; else if (fz > LN - 1.001) fz = LN - 1.001;
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
@@ -450,7 +488,7 @@ export class Terrain {
 
   // ---- queries ---------------------------------------------------------------------
   heightAt(x, z) {
-    let fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
+    let fx = (x + this.half) / this.cell, fz = (z + this.half) / this.cell;
     if (fx < 0) fx = 0; else if (fx > N - 1.001) fx = N - 1.001;
     if (fz < 0) fz = 0; else if (fz > N - 1.001) fz = N - 1.001;
     const ix = fx | 0, iz = fz | 0;
@@ -462,7 +500,7 @@ export class Terrain {
 
   // Smooth surface normal (central differences over ~1 cell). Writes {x,y,z} to out.
   normalAt(x, z, out) {
-    const e = CELL;
+    const e = this.cell;
     const sx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e);
     const sz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
     const il = 1 / Math.sqrt(sx * sx + 1 + sz * sz);
@@ -472,7 +510,8 @@ export class Terrain {
 
   // 0 on the racing surface .. 1 fully off-track, plus playa mask
   surfaceAt(x, z, out) {
-    let fx = Math.round((x + HALF) / CELL), fz = Math.round((z + HALF) / CELL);
+    const HALF = this.half;
+    let fx = Math.round((x + HALF) / this.cell), fz = Math.round((z + HALF) / this.cell);
     fx = clamp(fx, 0, N - 1); fz = clamp(fz, 0, N - 1);
     const o = (fz * N + fx) * 4;
     const d = (this.info[o + 2] / 255) * LAT_RANGE;
@@ -495,6 +534,7 @@ export class Terrain {
   }
 
   trackDistance(x, z) {
+    const HALF = this.half, DF_N = this.dfN;
     const fx = clamp((x + HALF) / DF_CELL, 0, DF_N - 1.001), fz = clamp((z + HALF) / DF_CELL, 0, DF_N - 1.001);
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
     const k = iz * DF_N + ix, D = this._dfD;
@@ -502,6 +542,6 @@ export class Terrain {
   }
 
   inBounds(x, z, margin = 0) {
-    return Math.abs(x) < HALF - margin && Math.abs(z) < HALF - margin;
+    return Math.abs(x) < this.half - margin && Math.abs(z) < this.half - margin;
   }
 }

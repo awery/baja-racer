@@ -6,7 +6,7 @@
 // The truck keeps full PBR; it just gets its direct sunlight dimmed when it drives into a baked
 // terrain shadow (uSunVis, sampled on the CPU at the truck's position).
 import * as THREE from 'three';
-import { HALF } from './terrain.js';
+import { world } from './terrain.js';
 import { Noise2D } from './noise.js';
 
 // A small tiling texture of four different noises (one per channel), with mipmaps. Sampled at
@@ -87,7 +87,7 @@ export function addSkyAmbient(material, opts = {}) {
               lwp = instanceMatrix * lwp;
             #endif
             lwp = modelMatrix * lwp;
-            vLightUv = (lwp.xz + ${HALF.toFixed(1)}) / ${(2 * HALF).toFixed(1)};
+            vLightUv = (lwp.xz + ${world.half.toFixed(1)}) / ${(2 * world.half).toFixed(1)};
             vDetailPos = lwp.xyz;
           }
           #include <project_vertex>`);

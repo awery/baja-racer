@@ -5,7 +5,7 @@
 // view.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF } from './terrain.js';
+import { world } from './terrain.js';
 import { Noise2D, mulberry32, smoothstep } from './noise.js';
 import { ColliderGrid } from './vehicle.js';
 import { addSkyAmbient } from './lighting.js';
@@ -14,7 +14,6 @@ import { stampBounds } from './stamps.js';
 const lambert = (o, ambientOpts) => addSkyAmbient(new THREE.MeshLambertMaterial(o), ambientOpts);
 
 const TILE = 256;
-const TILES = Math.ceil((2 * HALF) / TILE);
 
 // ---------------------------------------------------------------------------------------
 // geometry builders
@@ -124,13 +123,16 @@ function crossQuads(planes, w, h) {
 // opts.attr           name of a vec4 per-instance attribute, filled from the `extra` passed to add()
 // opts.depthMaterial  shadow-pass material (needed when the cut-out depends on that attribute)
 // opts.lod            { geometry, list }: a low-detail geometry shown when the tile is far away
+// opts.far            on a map larger than the usual one, tiles farther than this many metres are
+//                     not drawn (there are four times as many of them; the usual map draws all)
+const farTiles = [];                                 // { mesh, box, far } of the scenery being built
 class TiledInstances {
   constructor(group, geometry, material, opts = {}) {
     this.group = group; this.geometry = geometry; this.material = material; this.opts = opts;
     this.buckets = new Map();
   }
   add(x, y, z, quat, sx, sy, sz, color, extra) {
-    const k = Math.floor((x + HALF) / TILE) * TILES + Math.floor((z + HALF) / TILE);
+    const k = Math.floor((x + world.half) / TILE) * 1024 + Math.floor((z + world.half) / TILE);
     let b = this.buckets.get(k);
     if (!b) this.buckets.set(k, (b = []));
     b.push({ x, y, z, quat: quat.clone(), sx, sy, sz, color, extra });
@@ -167,8 +169,8 @@ class TiledInstances {
         lo.instanceMatrix = mesh.instanceMatrix; lo.instanceColor = mesh.instanceColor;
         lo.visible = false;
         meshes.push(lo);
-        lod.list.push({ hi: mesh, lo, box });
-      }
+        lod.list.push({ hi: mesh, lo, box, far: world.half > 768 && this.opts.far ? this.opts.far : Infinity });
+      } else if (world.half > 768 && this.opts.far) farTiles.push({ mesh, box, far: this.opts.far });
       for (const im of meshes) {
         im.boundingBox = box;
         im.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
@@ -221,7 +223,7 @@ function lampGlowTexture() {
   return t;
 }
 
-function bannerTexture() {
+function bannerTexture(text) {
   const c = document.createElement('canvas');
   c.width = 2048; c.height = 256;
   const ctx = c.getContext('2d');
@@ -232,7 +234,7 @@ function bannerTexture() {
   }
   ctx.fillStyle = '#ff7a1a'; ctx.fillRect(320, 0, c.width - 640, 18); ctx.fillRect(320, 238, c.width - 640, 18);
   ctx.font = 'italic 900 112px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f4f2ec'; ctx.fillText('BAJA DUST  ·  START / FINISH', c.width / 2, 132, c.width - 720);
+  ctx.fillStyle = '#f4f2ec'; ctx.fillText(text, c.width / 2, 132, c.width - 720);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -274,7 +276,7 @@ function sponsorTexture() {
 // casters: { x, z, h (height), w (half width), pole (true for tall thin things),
 //            contact (optional radius of a soft dark patch under the object, always shown) }
 // ---------------------------------------------------------------------------------------
-function buildFakeShadows(casters, terrain, sky) {
+function buildFakeShadows(casters, terrain, sky, mat = null) {
   const sd = sky.sunDir, hl = Math.hypot(sd.x, sd.z) || 1;
   const dx = -sd.x / hl, dz = -sd.z / hl, cot = hl / Math.max(0.12, sd.y);
   const px = -dz, pz = dx;
@@ -313,7 +315,7 @@ function buildFakeShadows(casters, terrain, sky) {
   g.setAttribute('aInfo', new THREE.Float32BufferAttribute(A, 2));
   g.setIndex(I);
   const area = sky.shadowArea;
-  const mat = new THREE.ShaderMaterial({
+  mat = mat || new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uStrength: { value: sky.preset.fakeShadow }, uRange: { value: area.range } }]),
     vertexShader: /* glsl */`
       attribute vec2 aInfo;
@@ -358,9 +360,30 @@ function buildFakeShadows(casters, terrain, sky) {
   return mesh;
 }
 
+// The same on a map larger than the usual one, where one mesh of every shadow would be four times
+// the size and drawn whole each frame: one mesh per tile, culled by view and by distance.
+function buildFakeShadowTiles(casters, terrain, sky, group) {
+  const buckets = new Map();
+  for (const c of casters) {
+    const k = Math.floor((c.x + world.half) / TILE) * 1024 + Math.floor((c.z + world.half) / TILE);
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(c);
+  }
+  let mat = null;
+  for (const list of buckets.values()) {
+    const mesh = buildFakeShadows(list, terrain, sky, mat);
+    mat = mesh.material;
+    mesh.geometry.computeBoundingBox(); mesh.geometry.computeBoundingSphere();
+    mesh.frustumCulled = true;
+    farTiles.push({ mesh, box: mesh.geometry.boundingBox, far: 600 });
+    group.add(mesh);
+  }
+}
+
 // sky: the object returned by setupSky (sun direction, shadow area, preset)
 // props: the scanned models and textures from loadProps()
 export function createScenery(terrain, track, tex, checkpoints, sky, props) {
+  farTiles.length = 0;
   const casters = [];
   const lods = [];                                   // tiles that swap to a lighter mesh far away
   const landmarks = [];                              // trees, for the debug camera
@@ -386,6 +409,9 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const q = new THREE.Quaternion(), e = new THREE.Euler();
   const edge = track.halfWidth;
   const freeRoam = !!track.def.terrain.freeRoam;
+  // A larger map is dressed as densely as the usual one, so it takes more of everything in
+  // proportion to its area (exactly 1 on the usual map, so nothing moves there).
+  const HALF = terrain.half, AREA = terrain.scale * terrain.scale;
   // nothing grows or lies on test obstacles, in water, in mud or on blown sand
   const bare = (sf) => (freeRoam && sf.lat < 23) || sf.water > 0.01 || sf.mud > 0.15 || sf.sand > 0.15;
 
@@ -394,13 +420,13 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const bigRocks = ['a', 'b', 'c', 'd', 'e'].map((k) => {
     const name = 'boulder_' + k;
     const mat = addSkyAmbient(new THREE.MeshLambertMaterial({ map: props.tex[name], normalMap: props.tex[name + '_nor'], normalScale: new THREE.Vector2(0.8, -0.8) }), { detail: true });
-    return { m: props.models[name], set: new TiledInstances(group, props.geo[name], mat, { lod: { geometry: props.geo[name + '_lo'], list: lods } }) };
+    return { m: props.models[name], set: new TiledInstances(group, props.geo[name], mat, { far: 1000, lod: { geometry: props.geo[name + '_lo'], list: lods } }) };
   });
   const smallRocks = ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => (
-    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], lambert({ map: props.tex['rock_' + k] }, { detail: true }), { castShadow: false }) }));
+    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], lambert({ map: props.tex['rock_' + k] }, { detail: true }), { castShadow: false, far: 350 }) }));
   const tintC = new THREE.Color();
   let placed = 0;
-  for (let i = 0; i < 26000 && placed < 2100; i++) {
+  for (let i = 0; i < 26000 * AREA && placed < 2100 * AREA; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 12), z = (rnd() * 2 - 1) * (HALF - 12);
     const td = terrain.trackDistance(x, z);
     terrain.surfaceAt(x, z, surf);
@@ -475,9 +501,9 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   // ---- saguaros
   const cactusMat = lambert({ color: 0x6f8a4a, vertexColors: true });
   const sagGeos = [0, 1, 2, 3, 5, 6].map((s) => saguaroGeometry(300 + s));
-  const sags = sagGeos.map((g) => new TiledInstances(group, g, cactusMat));
+  const sags = sagGeos.map((g) => new TiledInstances(group, g, cactusMat, { far: 1300 }));
   placed = 0;
-  for (let i = 0; i < 9000 && placed < 300; i++) {
+  for (let i = 0; i < 9000 * AREA && placed < 300 * AREA; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 20), z = (rnd() * 2 - 1) * (HALF - 20);
     const td = terrain.trackDistance(x, z);
     if (td < edge + 6.5) continue;
@@ -501,13 +527,13 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   // ---- scrub: billboards cut from an atlas of scanned desert shrubs
   const scrubMat = lambert(useAtlas(new THREE.MeshLambertMaterial({ map: props.tex.scrub, alphaTest: 0.36, side: THREE.DoubleSide })), { upNormal: true });
   const scrubDepth = useAtlas(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: props.tex.scrub, alphaTest: 0.36, side: THREE.DoubleSide }));
-  const scrub = new TiledInstances(group, crossQuads(2, 1, 1), scrubMat, { attr: 'aAtlas', depthMaterial: scrubDepth });
+  const scrub = new TiledInstances(group, crossQuads(2, 1, 1), scrubMat, { attr: 'aAtlas', depthMaterial: scrubDepth, far: 800 });
   const kinds = {};
   for (const sc of props.scrubs) (kinds[sc.kind] ||= []).push(sc);
   // share of each kind among ordinary bushes; the biggest ones are always the spreading "bush" kind
   const mix = [['tuft', 0.44], ['twig', 0.2], ['bush', 0.12], ['tall', 0.1], ['weed', 0.14]];
   placed = 0;
-  for (let i = 0; i < 90000 && placed < 7500; i++) {
+  for (let i = 0; i < 90000 * AREA && placed < 7500 * AREA; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 8), z = (rnd() * 2 - 1) * (HALF - 8);
     const td = terrain.trackDistance(x, z);
     if (td < edge + 2.2) continue;
@@ -533,10 +559,12 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   scrub.build();
 
   // ---- dry tufts and weeds close to the course: the smaller plants from the same atlas, straw-coloured
-  const grass = new TiledInstances(group, crossQuads(2, 1, 1), scrubMat, { attr: 'aAtlas', castShadow: false });
+  const grass = new TiledInstances(group, crossQuads(2, 1, 1), scrubMat, { attr: 'aAtlas', castShadow: false, far: 300 });
   const small = [...kinds.tuft, ...kinds.tuft, ...kinds.weed];
   placed = 0;
-  for (let i = 0; i < 160000 && placed < 16000; i++) {
+  // (these only grow beside the course, so on a larger map their number follows its length)
+  const TUFTS = AREA === 1 ? 16000 : Math.round((16000 * track.length) / 3400);
+  for (let i = 0; i < 160000 * AREA && placed < TUFTS; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 8), z = (rnd() * 2 - 1) * (HALF - 8);
     const td = terrain.trackDistance(x, z);
     if (td < edge + 0.6 || td > 115) continue;      // only where the player can see them up close
@@ -565,9 +593,9 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       { parts: [['quiver_b', 'quiver_b']], m: props.models.quiver_b, scale: [1.7, 2.5], share: 0.35 },
       { parts: [['trunk', 'trunk']], m: props.models.trunk, scale: [1.1, 1.7], share: 0.25 },
     ];
-    for (const t of trees) t.sets = t.parts.map(([g, tx]) => new TiledInstances(group, props.geo[g], scan(tx, { side: THREE.DoubleSide })));
+    for (const t of trees) t.sets = t.parts.map(([g, tx]) => new TiledInstances(group, props.geo[g], scan(tx, { side: THREE.DoubleSide }), { far: 1300 }));
     placed = 0;
-    for (let i = 0; i < 6000 && placed < 46; i++) {
+    for (let i = 0; i < 6000 * AREA && placed < 46 * AREA; i++) {
       const x = (rt() * 2 - 1) * (HALF - 30), z = (rt() * 2 - 1) * (HALF - 30);
       const td = terrain.trackDistance(x, z);
       if (td < edge + 7 || td > 170) continue;
@@ -611,9 +639,9 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     new THREE.CylinderGeometry(0.03, 0.035, 1.25, 6).translate(0, 0.62, 0),
   ]);
   const stakeMat = lambert({ color: 0xffffff, ...lit(0.22) });
-  const stakes = new TiledInstances(group, stakeGeo, stakeMat, { castShadow: true });
+  const stakes = new TiledInstances(group, stakeGeo, stakeMat, { castShadow: true, far: 500 });
   const ribbonGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6).translate(0, 1.1, 0);
-  const ribbons = new TiledInstances(group, ribbonGeo, lambert({ color: 0xffffff }), { castShadow: false });
+  const ribbons = new TiledInstances(group, ribbonGeo, lambert({ color: 0xffffff }), { castShadow: false, far: 400 });
   const P = new THREE.Vector3();
   for (let s = 12; s < track.length - 6; s += 24) {
     for (const side of [1, -1]) {
@@ -757,12 +785,13 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     casters.push({ x, z, h: 6.3, w: 0.12, pole: true });
   };
 
-  // start / finish gantry
-  {
-    track.sample(0, smp);
+  // start / finish gantry (a stage has two: one over each line)
+  const span = edge + 2.6, GANTRY_H = 6.6;
+  const gantry = (s, text) => {
+    const H = GANTRY_H;
+    track.sample(s, smp);
     const yawQ = headingQuat(new THREE.Quaternion());
-    const span = edge + 2.6, H = 6.6;
-    const A = sidePoint(0, span, new THREE.Vector3()), B = sidePoint(0, -span, new THREE.Vector3());
+    const A = sidePoint(s, span, new THREE.Vector3()), B = sidePoint(s, -span, new THREE.Vector3());
     const baseY = Math.min(A.y, B.y), topY = Math.max(A.y, B.y) + H;
     const mid = A.clone().add(B).multiplyScalar(0.5);
     const g = new THREE.Group();
@@ -789,7 +818,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const truss = new THREE.Mesh(mergeGeometries(parts), trussMat);
     truss.castShadow = true;
     g.add(truss);
-    const bannerTex = bannerTexture();
+    const bannerTex = bannerTexture(text);
     const bannerMat = lambert({ map: bannerTex, ...lit(0.7, bannerTex) });
     for (const dz of [-0.29, 0.29]) {
       const banner = new THREE.Mesh(new THREE.PlaneGeometry(span * 2 - 0.4, 1.25), bannerMat);
@@ -800,6 +829,11 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
     void baseY;
     group.add(g);
+    return { A, B, mid, topY };
+  };
+  {
+    const S0 = track.startS, H = GANTRY_H;
+    const { A, B, mid, topY } = gantry(S0, track.open ? 'BAJA DUST  ·  START' : 'BAJA DUST  ·  START / FINISH');
 
     if (night) {
       // one real light over the start line, plus glows where lamps would hang
@@ -824,7 +858,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const stackGeo = mergeGeometries([0, 1, 2, 3, 4].map((i) => tyre.clone().rotateY(i * 2.1).translate((i % 2) * 0.03 - 0.015, i * TH * 0.97, 0)));
     const stacks = new TiledInstances(group, stackGeo, scan('tyre'));
     for (const side of [1, -1]) for (const ds of [-1.6, 1.6]) for (const dl of [0, 1.0]) {
-      sidePoint(ds, side * (span + 0.3 + dl), P);
+      sidePoint(S0 + ds, side * (span + 0.3 + dl), P);
       q.setFromAxisAngle(up, rnd() * 6.3);
       // a few are painted white: the tint is a multiplier, so go well above 1 on black rubber
       stacks.add(P.x, P.y - 0.04, P.z, q, 1, 1, 1, rnd() < 0.3 ? new THREE.Color(7, 6.8, 6.2) : new THREE.Color(1.5, 1.45, 1.4));
@@ -839,7 +873,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const BL = props.models.barrier.half[0] * 2 * 1.15;
     for (const side of [1, -1]) for (const [s0, s1] of [[-18.5, -3.6], [3.6, 18.5]]) {
       for (let sb = s0 + BL / 2; sb < s1; sb += BL + 0.06) {
-        sidePoint(sb, side * (edge + 3.7), P);
+        sidePoint(S0 + sb, side * (edge + 3.7), P);
         headingQuat(q); q.multiply(qn.setFromAxisAngle(up, Math.PI / 2 + (rc() - 0.5) * 0.05));
         const l = 0.85 + rc() * 0.2;
         barriers.add(P.x, P.y - 0.03, P.z, q, 1.15, 1.15, 1.15, new THREE.Color(l, l, l));
@@ -852,19 +886,19 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     for (const [s0, lat] of [[-29.5, 14.3], [-19, 14.9], [-37.5, 19.6], [30.5, -14.4], [40, -20.2]]) {
       const nb = 2 + ((rc() * 2.4) | 0);
       for (let k = 0; k < nb; k++) {
-        sidePoint(s0 + (k % 2) * 0.66 + (rc() - 0.5) * 0.1, lat + ((k / 2) | 0) * 0.68 * Math.sign(lat), P);
+        sidePoint(S0 + s0 + (k % 2) * 0.66 + (rc() - 0.5) * 0.1, lat + ((k / 2) | 0) * 0.68 * Math.sign(lat), P);
         q.setFromAxisAngle(up, rc() * 6.3);
         barrels.add(P.x, P.y - 0.02, P.z, q, 1, 1, 1);
         colliders.add({ x: P.x, z: P.z, r: 0.32, top: P.y + 0.9 });
       }
-      sidePoint(s0 + 1.9 + rc(), lat + (rc() - 0.3) * 1.2 * Math.sign(lat), P);
+      sidePoint(S0 + s0 + 1.9 + rc(), lat + (rc() - 0.3) * 1.2 * Math.sign(lat), P);
       looseTyres.add(P.x, P.y - 0.02, P.z, groundQuat(P.x, P.z, 1, q), 1, 1, 1, new THREE.Color(1.5, 1.45, 1.4));
     }
     barrels.build(); looseTyres.build();
     const carMat = scan('car', { side: THREE.DoubleSide });
     for (const [s0, lat, yaw] of [[-47, 21.5, 0.5], [49, -21, -0.35]]) {
       const car = new THREE.Mesh(props.geo.car, carMat);
-      sidePoint(s0, lat, P);
+      sidePoint(S0 + s0, lat, P);
       car.position.copy(P);
       headingQuat(q); q.multiply(qn.setFromAxisAngle(up, yaw)); q.premultiply(groundQuat(P.x, P.z, 1, qn));
       car.quaternion.copy(q);
@@ -880,7 +914,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const boardGeo = new THREE.PlaneGeometry(22, 1.1);
     for (const side of [1, -1]) for (const s0 of [-70, -42, 18, 46]) for (const flip of [0, Math.PI]) {
       const board = new THREE.Mesh(boardGeo, sponsorMat);
-      sidePoint(s0 + 11, side * (edge + 4.2), P);
+      sidePoint(S0 + s0 + 11, side * (edge + 4.2), P);
       board.position.copy(P); board.position.y += 0.62;
       headingQuat(q);
       board.quaternion.copy(q); board.rotateY(Math.PI / 2 + flip);
@@ -897,7 +931,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     let ti = 0;
     for (const [s0, lat] of [[-34, 17], [-24, 18], [-14, 17.5], [24, -17], [36, -18]]) {
       const tent = new THREE.Mesh(tentGeo, lambert({ color: tentCols[ti++ % tentCols.length], side: THREE.DoubleSide }));
-      sidePoint(s0, lat, P);
+      sidePoint(S0 + s0, lat, P);
       tent.position.copy(P); headingQuat(q); tent.quaternion.copy(q);
       tent.castShadow = true;
       group.add(tent);
@@ -906,21 +940,65 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
 
     // a windsock beside the start line (and by the start point of a free-drive course)
-    sidePoint(4, edge + 13.5, P);
+    sidePoint(S0 + 4, edge + 13.5, P);
     windsock(P.x, P.z);
     if (track.def.spawn) windsock(track.def.spawn[0] + 24, track.def.spawn[1] - 10);       // ahead and to the left of where free drive starts
+
+    // a stage's finish line: its own gantry, the barriers funnelling into it, tyre stacks and a
+    // few boards. (Own random sequence; no floodlight: one real light per course is the budget.)
+    if (track.open) {
+      const F = track.finishS, rf = mulberry32(5151);
+      const fin = gantry(F, 'BAJA DUST  ·  FINISH');
+      colliders.add({ x: fin.A.x, z: fin.A.z, r: 0.5, top: fin.A.y + H }); colliders.add({ x: fin.B.x, z: fin.B.z, r: 0.5, top: fin.B.y + H });
+      if (nightLamp) for (const c of [fin.A, fin.B]) nightLamp(c.x, fin.topY + 0.5, c.z, 4.2, 0xfff0d0, 0.9);
+      const stacks2 = new TiledInstances(group, stackGeo, scan('tyre'));
+      for (const side of [1, -1]) for (const ds of [-1.6, 1.6]) {
+        sidePoint(F + ds, side * (span + 0.3), P);
+        q.setFromAxisAngle(up, rf() * 6.3);
+        stacks2.add(P.x, P.y - 0.04, P.z, q, 1, 1, 1, rf() < 0.3 ? new THREE.Color(7, 6.8, 6.2) : new THREE.Color(1.5, 1.45, 1.4));
+        colliders.add({ x: P.x, z: P.z, r: 0.5, top: P.y + 1.3 });
+      }
+      stacks2.build();
+      const barriers2 = new TiledInstances(group, props.geo.barrier, scan('barrier'));
+      for (const side of [1, -1]) for (const [s0, s1] of [[-18.5, -3.6], [3.6, 18.5]]) {
+        for (let sb = s0 + BL / 2; sb < s1; sb += BL + 0.06) {
+          sidePoint(F + sb, side * (edge + 3.7), P);
+          headingQuat(q); q.multiply(qn.setFromAxisAngle(up, Math.PI / 2 + (rf() - 0.5) * 0.05));
+          const l = 0.85 + rf() * 0.2;
+          barriers2.add(P.x, P.y - 0.03, P.z, q, 1.15, 1.15, 1.15, new THREE.Color(l, l, l));
+          colliders.add({ x: P.x, z: P.z, r: 0.92, top: P.y + 0.95 });
+        }
+      }
+      barriers2.build();
+      for (const side of [1, -1]) for (const s0 of [-52, 22]) for (const flip of [0, Math.PI]) {
+        const board = new THREE.Mesh(boardGeo, sponsorMat);
+        sidePoint(F + s0 + 11, side * (edge + 4.2), P);
+        board.position.copy(P); board.position.y += 0.62;
+        headingQuat(q);
+        board.quaternion.copy(q); board.rotateY(Math.PI / 2 + flip);
+        board.castShadow = flip === 0;
+        group.add(board);
+      }
+      sidePoint(F + 6, -(edge + 13.5), P);
+      windsock(P.x, P.z);
+    }
   }
 
-  if (sky) group.add(buildFakeShadows(casters, terrain, sky));
+  if (sky) {
+    if (terrain.scale > 1) buildFakeShadowTiles(casters, terrain, sky, group);
+    else group.add(buildFakeShadows(casters, terrain, sky));
+  }
+  const culled = farTiles.slice();
 
   // far tiles show the low-detail boulders
   const LOD_NEAR = 100;
   const update = (camPos, dt = 0) => {
     windTime.value += dt;
     for (const t of lods) {
-      const near = t.box.distanceToPoint(camPos) < LOD_NEAR;
-      t.hi.visible = near; t.lo.visible = !near;
+      const d = t.box.distanceToPoint(camPos), near = d < LOD_NEAR, shown = d < t.far;
+      t.hi.visible = near && shown; t.lo.visible = !near && shown;
     }
+    for (const t of culled) t.mesh.visible = t.box.distanceToPoint(camPos) < t.far;
   };
 
   return { group, colliders, update, landmarks };

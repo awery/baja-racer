@@ -16,6 +16,13 @@ export const TRACK_HALF_WIDTH = 7.5;
 // terrain:  landscape parameters (see terrain.js)
 //             mesas  - [x, z, rx, rz, rotation (deg), height, upper tier (0..1)]
 //             playa  - dry lake bed [x, z, rx, rz], or null
+// A course with `open: true` is a point-to-point stage: the points are a line from one end to the
+// other, not a loop, and the race is one run from the start line to the finish line.
+// start:    metres from the first point to the start line (room behind it for the paddock)
+// finish:   metres from the finish line to the last point (room to stop)
+// sectors:  how many parts the checkpoints cut the run into (one per kilometre if absent)
+// terrain.cell - size of a height-map cell in metres (0.75 if absent). The map always has the
+//                same number of cells, so 1.5 gives a map twice as wide: room for a long stage.
 // A course with `playground: true` has no race: it is a free-drive area. Its extras:
 // spawn:    where free drive starts [x, z, heading in degrees (90 = towards +x)]
 // terrain.freeRoam - the lake bed counts as a driving surface everywhere (no off-track drag)
@@ -142,6 +149,80 @@ export const TRACKS = [
     },
   },
   {
+    id: 'pass',
+    name: 'Vulture Pass',
+    blurb: 'Point to point: lake bed, canyon, the pass, dunes and a wash',
+    open: true, start: 90, finish: 170,
+    // south-west to north-east in three long legs: east along the dry lake, back west through the
+    // canyon between the mesas, then up over the pass and east again with the wind over the dunes
+    points: [
+      [-1130, 560], [-1040, 660], [-930, 750], [-800, 810], [-660, 840], [-520, 830], [-380, 860], [-240, 900], [-110, 890],
+      [10, 830], [100, 900], [220, 990], [360, 1040], [510, 1010], [640, 920], [730, 790],
+      [710, 650], [770, 530], [890, 450], [990, 340], [990, 200], [900, 100], [770, 90],
+      [650, 160], [540, 150], [450, 40], [340, 0], [240, 80], [130, 150], [20, 120], [-70, 20], [-180, -10],
+      [-280, 70], [-390, 140], [-500, 100], [-580, 10], [-690, 10], [-790, 90], [-900, 100], [-990, 30],
+      [-1020, -90], [-980, -190], [-880, -230], [-760, -220], [-690, -260], [-700, -320], [-790, -340], [-890, -330],
+      [-960, -380], [-940, -450], [-850, -500], [-740, -520], [-620, -600], [-540, -710], [-440, -810],
+      [-310, -880], [-170, -910], [-30, -900], [110, -920],
+      [240, -980], [370, -960], [450, -860], [540, -770], [660, -760], [760, -830], [880, -820], [960, -720], [1040, -620], [1120, -520],
+    ],
+    features: [
+      { type: 'jump', s: 1445, len: 16, h: 1.2 },
+      { type: 'crest', s: 1780, len: 60, h: 2.2 },
+      { type: 'whoops', s0: 1880, s1: 1960, amp: 0.34, wl: 10.5 },
+      { type: 'dip', s: 2625, len: 44, h: 1.6 },
+      { type: 'whoops', s0: 3705, s1: 3775, amp: 0.32, wl: 10.5 },
+      { type: 'jump', s: 3835, len: 16, h: 1.3 },
+      { type: 'whoops', s0: 4360, s1: 4440, amp: 0.36, wl: 10.5 },
+      { type: 'dip', s: 4475, len: 40, h: 1.4 },
+      { type: 'jump', s: 5330, len: 18, h: 1.4 },
+      { type: 'jump', s: 6530, len: 18, h: 1.1 },
+      { type: 'whoops', s0: 7850, s1: 7930, amp: 0.32, wl: 10.5 },
+      { type: 'jump', s: 8440, len: 18, h: 1.5 },
+    ],
+    autopilot: { aLat: 8, vMax: 50 },
+    terrain: {
+      cell: 1.5,
+      seed: 20291130,
+      hillAmp: 34, hillScale: 520, midAmp: 6, midScale: 120, badlands: 11,
+      profileWindow: 26, trackRough: 1.1,
+      ranges: [[-1500, -400, 250, -360, 290, 62]],
+      mesas: [
+        [816, 216, 83, 75, -69, 53, 0], [796, -61, 77, 108, 15, 43, 0], [619, 45, 48, 58, 1, 57, 0.4], 
+        [686, 282, 59, 59, -89, 52, 0.5], [383, 168, 74, 63, 38, 41, 0], [406, -135, 54, 85, -67, 55, 0.7], 
+        [156, -32, 78, 68, 47, 39, 0.5], [43, 301, 93, 93, -26, 42, 0], [-153, 131, 58, 59, -84, 40, 0.5], 
+        [34, -65, 72, 54, -9, 52, 0], [-319, -91, 95, 84, 88, 37, 0.7], [-287, 243, 58, 47, 29, 39, 0.4], 
+        [-419, 20, 71, 71, -62, 43, 0], [-624, 174, 61, 70, -55, 42, 0], [-854, -43, 62, 97, -49, 39, 0], 
+        [-780, 233, 75, 72, -21, 36, 0], [-1115, 97, 91, 70, -19, 56, 0.6], [1391, 1447, 113, 123, -2, 89, 0], 
+        [590, -1017, 66, 96, 55, 57, 0.5], [-853, 1333, 79, 75, -51, 82, 0.5], [1243, -961, 52, 66, -86, 93, 0.3], 
+        [1286, 252, 113, 80, 59, 78, 0], [482, 1459, 60, 76, 26, 85, 0.6], [-766, -919, 59, 45, 24, 60, 0], 
+        [225, -742, 103, 80, 45, 53, 0.2], [1304, 1202, 81, 74, 21, 98, 0.4], [714, -1371, 155, 157, 52, 86, 0.5], 
+        [251, 413, 74, 74, 58, 61, 0.6], [224, 1326, 182, 177, 49, 81, 0.3], [1455, 700, 143, 130, 50, 102, 0], 
+        [-562, -1274, 66, 48, -68, 67, 0.2], [1017, -973, 84, 89, -61, 73, 0], [1268, -52, 133, 89, 22, 81, 0.4], 
+        [-410, 407, 81, 54, 22, 53, 0.2], [-1297, -1133, 98, 65, 28, 85, 0], [1197, 1444, 79, 71, 81, 77, 0], 
+        [559, -199, 61, 44, -74, 56, 0.4], [1189, -1436, 92, 80, -34, 96, 0.7], [825, 1053, 51, 67, -7, 75, 0], 
+        [1055, 657, 68, 77, 65, 68, 0], [-1412, 42, 124, 125, -76, 105, 0], [-1475, -1397, 65, 90, -67, 82, 0.4], 
+        [-891, -1310, 93, 99, -20, 100, 0], [-185, 1386, 87, 98, 7, 100, 0.4], [-1248, 782, 156, 167, -85, 88, 0.6], 
+        [531, -398, 102, 134, 62, 60, 0.3], [1002, -1368, 55, 57, -37, 93, 0.7], [-112, 1121, 85, 87, -52, 72, 0], 
+        [293, -1282, 178, 173, -66, 94, 0.6], [490, 647, 92, 70, 22, 48, 0], [-1299, 260, 88, 62, -44, 78, 0], 
+        [-1169, -701, 205, 165, -25, 77, 0.6], [-544, 561, 60, 70, 78, 60, 0.3], [45, -1182, 101, 92, -44, 54, 0.2], 
+        [63, 612, 120, 116, -77, 67, 0], [987, 1234, 130, 117, -17, 96, 0.3], [-988, 1400, 57, 54, 89, 93, 0], 
+        [743, -524, 103, 102, 57, 42, 0.5], [-1452, 1396, 98, 77, -31, 65, 0.6], [1324, -734, 116, 103, 68, 77, 0.3], 
+        [1059, -1191, 72, 80, -89, 80, 0.7], [-1455, 626, 51, 53, -48, 81, 0], [1379, 974, 138, 131, 79, 96, 0.5], 
+        [-522, 1478, 152, 133, 52, 104, 0.7],
+      ],
+      playa: [-560, 850, 520, 170],
+      // a pond and mud at the east end of the lake, dunes beyond the pass (crossed with the wind)
+      // and a sandy wash after them
+      stamps: [
+        { type: 'ford', s0: 870, len: 90, w: 70, natural: true, shallow: 0.3, deep: 0.55, seed: 4 },
+        { type: 'mudbog', s0: 1010, len: 60, w: 44, natural: true, seed: 9 },
+        { type: 'dunes', x0: -400, x1: 160, z: -890, w: 240, h: 4, wl: 44, soft: 0.4, seed: 5, edge: 30, worn: 0.3 },
+        { type: 'sandpit', s0: 7470, len: 100, w: 40, natural: true, seed: 2 },
+      ],
+    },
+  },
+  {
     id: 'proving',
     name: 'Proving Ground',
     blurb: 'Bumps, jumps, climbs and a skid pad to test the suspension',
@@ -223,10 +304,18 @@ export class Track {
     this.id = def.id;
     this.name = def.name;
     this.halfWidth = TRACK_HALF_WIDTH;
+    this.open = !!def.open;
     this._build();
+    // where the race starts and ends, as distances along the centreline, and where the truck
+    // waits for the start. On a loop the line is at 0 and the lap is the whole length.
+    this.startS = this.open ? def.start : 0;
+    this.finishS = this.open ? this.length - def.finish : 0;
+    this.gridS = this.open ? this.startS - 14 : this.length - 14;
+    this.raceLength = this.open ? this.finishS - this.startS : this.length;
   }
 
   _build() {
+    if (this.open) return this._buildOpen();
     const cps = this.def.points, n = cps.length;
     // dense sampling
     const dense = [];
@@ -287,8 +376,68 @@ export class Track {
       this.curv[i] = s / (2 * W + 1);
     }
     for (let i = 0; i < count; i++) this.feat[i] = this.featureOffset(i * step);
+    this._buildGrid();
+  }
 
-    // coarse lookup grid for global nearest queries
+  // The same for a line with two ends: samples run from the first point to the last one
+  // inclusive, and nothing wraps (neighbours beyond an end are the end itself).
+  _buildOpen() {
+    const cps = this.def.points, n = cps.length;
+    // the spline needs a point before the first and after the last: mirror their neighbours
+    const cp = (i) => (i < 0 ? [2 * cps[0][0] - cps[1][0], 2 * cps[0][1] - cps[1][1]]
+      : i >= n ? [2 * cps[n - 1][0] - cps[n - 2][0], 2 * cps[n - 1][1] - cps[n - 2][1]] : cps[i]);
+    const dense = [], SUB = 64;
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = cp(i - 1), p1 = cp(i), p2 = cp(i + 1), p3 = cp(i + 2);
+      for (let j = 0; j < SUB; j++) {
+        const t = j / SUB;
+        dense.push([catmull(p0[0], p1[0], p2[0], p3[0], t), catmull(p0[1], p1[1], p2[1], p3[1], t)]);
+      }
+    }
+    dense.push(cps[n - 1]);
+    const m = dense.length - 1;
+    const cum = new Float64Array(m + 1);
+    for (let i = 0; i < m; i++) cum[i + 1] = cum[i] + Math.hypot(dense[i + 1][0] - dense[i][0], dense[i + 1][1] - dense[i][1]);
+    const total = cum[m];
+    const count = Math.round(total) + 1;   // ~1 m spacing, a sample at each end
+    const step = total / (count - 1);
+    this.length = total; this.count = count; this.step = step;
+    for (const k of ['px', 'pz', 'tx', 'tz', 'curv', 'py', 'feat']) this[k] = new Float32Array(count);
+    let k = 0;
+    for (let i = 0; i < count; i++) {
+      const s = Math.min(total, i * step);
+      while (k < m - 1 && cum[k + 1] < s) k++;
+      const a = dense[k], b = dense[k + 1];
+      const f = (s - cum[k]) / Math.max(1e-9, cum[k + 1] - cum[k]);
+      this.px[i] = a[0] + (b[0] - a[0]) * f;
+      this.pz[i] = a[1] + (b[1] - a[1]) * f;
+    }
+    const at = (i) => (i < 0 ? 0 : i >= count ? count - 1 : i);
+    for (let i = 0; i < count; i++) {
+      const a = at(i - 1), b = at(i + 1);
+      const dx = this.px[b] - this.px[a], dz = this.pz[b] - this.pz[a];
+      const l = Math.hypot(dx, dz) || 1;
+      this.tx[i] = dx / l; this.tz[i] = dz / l;
+    }
+    const raw = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const a = at(i - 3), b = at(i + 3);
+      const cross = this.tz[a] * this.tx[b] - this.tx[a] * this.tz[b];
+      raw[i] = Math.asin(clamp(cross, -1, 1)) / Math.max(1, b - a) / step;
+    }
+    const W = 6;
+    for (let i = 0; i < count; i++) {
+      let sum = 0;
+      for (let j = -W; j <= W; j++) sum += raw[at(i + j)];
+      this.curv[i] = sum / (2 * W + 1);
+    }
+    for (let i = 0; i < count; i++) this.feat[i] = this.featureOffset(i * step);
+    this._buildGrid();
+  }
+
+  // coarse lookup grid for global nearest queries
+  _buildGrid() {
+    const count = this.count;
     this._gridCell = 40;
     this._grid = new Map();
     for (let i = 0; i < count; i += 4) {
@@ -303,8 +452,10 @@ export class Track {
     return (Math.floor(x / this._gridCell) + 512) * 1024 + (Math.floor(z / this._gridCell) + 512);
   }
 
+  // a distance along the course brought into range: wrapped round a loop, held at the ends of a stage
   wrapS(s) {
     const L = this.length;
+    if (this.open) return s < 0 ? 0 : s > L ? L : s;
     return ((s % L) + L) % L;
   }
 
@@ -321,7 +472,7 @@ export class Track {
         continue;
       }
       let d = s - f.s;
-      if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
+      if (!this.open) { if (d > L / 2) d -= L; else if (d < -L / 2) d += L; }
       if (f.type === 'jump') {
         // ramp up over len (ending at d=0), rounded lip, then drop over ~len*0.3
         if (d > -f.len && d <= 0) {
@@ -349,7 +500,8 @@ export class Track {
     let best = -1, bestD = Infinity;
     if (hint >= 0) {
       for (let j = -30; j <= 30; j++) {
-        const i = (hint + j + n) % n;
+        let i = hint + j;
+        if (this.open) { if (i < 0 || i >= n) continue; } else i = (i + n) % n;
         const dx = x - this.px[i], dz = z - this.pz[i];
         const d2 = dx * dx + dz * dz;
         if (d2 < bestD) { bestD = d2; best = i; }
@@ -377,7 +529,8 @@ export class Track {
       // refine around the coarse hit
       const c = best;
       for (let j = -4; j <= 4; j++) {
-        const i = (c + j + n) % n;
+        let i = c + j;
+        if (this.open) { if (i < 0 || i >= n) continue; } else i = (i + n) % n;
         const dx = x - this.px[i], dz = z - this.pz[i];
         const d2 = dx * dx + dz * dz;
         if (d2 < bestD) { bestD = d2; best = i; }
@@ -398,7 +551,8 @@ export class Track {
   sample(s, out = {}) {
     const n = this.count;
     const f = this.wrapS(s) / this.step;
-    const i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f);
+    let i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f);
+    if (this.open && f >= n - 1) { i = n - 2; j = n - 1; t = 1; }
     out.x = this.px[i] + (this.px[j] - this.px[i]) * t;
     out.z = this.pz[i] + (this.pz[j] - this.pz[i]) * t;
     out.y = this.py[i] + (this.py[j] - this.py[i]) * t;
@@ -418,6 +572,7 @@ export class Track {
     const cnt = Math.ceil(ahead / this.step);
     let m = 0;
     for (let k = 0; k <= cnt; k += 2) {
+      if (this.open && i0 + k >= n) break;
       const c = Math.abs(this.curv[(i0 + k) % n]);
       if (c > m) m = c;
     }

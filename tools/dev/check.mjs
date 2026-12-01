@@ -5,8 +5,9 @@
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
-//   laps       the autopilot's first lap on each race track takes exactly the reference time,
-//              i.e. nothing changed in the driving physics by accident
+//   laps       the autopilot's first lap on each race track, and its run of the stage (Vulture
+//              Pass), take exactly the reference time, i.e. nothing changed in the driving
+//              physics by accident; on the stage it then stops before the road ends
 //   obstacles  the truck gets over every Proving Ground obstacle at 8 / 16 / 26 / 36 m/s
 //              (flipping on the big whoops at the two higher speeds is the known, accepted outcome)
 //   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
@@ -36,7 +37,7 @@ import { stampBounds } from '../../js/stamps.js';
 
 const REF = {
   mesaHash: 'c17b563c39d8daddc7831c4e1e005689184aeb7d',
-  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957 },
+  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957, pass: 278.783333333162 },
 };
 const want = process.argv.slice(2);
 const on = (g) => !want.length || want.includes(g);
@@ -63,15 +64,21 @@ if (on('hash')) {
 
 if (on('laps')) {
   console.log('laps');
-  for (const id of ['mesa', 'ridge', 'wash']) {
+  for (const id of ['mesa', 'ridge', 'wash', 'pass']) {
     const { def, track, terrain } = await world(id);
     const v = new Vehicle(terrain), ap = new Autopilot(track, def.autopilot), race = new Race(track);
-    const s = {}; track.sample(track.length - 14, s); v.reset(s.x, s.z, Math.atan2(s.tx, s.tz));
+    const s = {}; track.sample(track.gridS, s); v.reset(s.x, s.z, Math.atan2(s.tx, s.tz));
     race.startCountdown();
     const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: true };
-    for (let i = 0; i < 200 * 240 && !race.lapTimes.length; i++) { const inp = ap.update(v); race.update(DT, v); v.step(DT, race.state === 'countdown' ? IDLE : inp); }
+    for (let i = 0; i < 400 * 240 && !race.lapTimes.length; i++) { const inp = ap.update(v); race.update(DT, v); v.step(DT, race.state === 'countdown' ? IDLE : inp); }
     const t = race.lapTimes[0];
-    report(t === REF.lap[id], `${id}: autopilot lap ${t} s${t === REF.lap[id] ? '' : ' (reference ' + REF.lap[id] + ')'}`);
+    report(t === REF.lap[id], `${id}: autopilot ${track.open ? 'run' : 'lap'} ${t} s${t === REF.lap[id] ? '' : ' (reference ' + REF.lap[id] + ')'}`);
+    if (track.open) {
+      // one run ends the race; the truck must then pull up before the end of the road
+      for (let i = 0; i < 30 * 240; i++) v.step(DT, ap.update(v));
+      const end = track.nearest(v.pos.x, v.pos.z).s;
+      report(race.state === 'finished' && Math.abs(v.speed) < 0.3 && end < track.length - 5, `${id}: finished after one run and stopped ${(track.length - end).toFixed(0)} m before the end of the road`);
+    }
   }
 }
 

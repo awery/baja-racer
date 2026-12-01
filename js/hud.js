@@ -1,8 +1,6 @@
 // DOM heads-up display, menus and the minimap.
-import { formatTime, TOTAL_LAPS } from './race.js';
-import { HALF } from './terrain.js';
+import { formatTime, lapsFor, checkpointsFor } from './race.js';
 import { stampBounds, stampSurface, stampLength } from './stamps.js';
-import { CHECKPOINTS } from './race.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
@@ -35,6 +33,9 @@ export class Hud {
   constructor(root, track, tracks = [], lights = [], def = {}) {
     this.root = root; this.track = track; this.tracks = tracks; this.lights = lights;
     const play = (this.play = !!def.playground);
+    const stage = (this.stage = track.open);            // one run from start to finish, no laps
+    const laps = (this.laps = lapsFor(track));
+    this.km = (track.raceLength / 1000).toFixed(1);
     this.stamps = (def.terrain && def.terrain.stamps) || [];
     root.innerHTML = '';
 
@@ -47,9 +48,14 @@ export class Hud {
     this.lapBox = el('div', 'panel tl', play ? `
       <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
       <div class="row big"><span class="val">FREE DRIVE</span></div>
-      <div class="row"><span class="lbl" data-k="freeNote">NO CLOCK · GO ANYWHERE</span></div>` : `
+      <div class="row"><span class="lbl" data-k="freeNote">NO CLOCK · GO ANYWHERE</span></div>` : stage ? `
       <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
-      <div class="row big"><span class="lbl">LAP</span><span class="val" data-k="lap">1/${TOTAL_LAPS}</span></div>
+      <div class="row big"><span class="lbl">KM</span><span class="val" data-k="lap">0.0/${this.km}</span></div>
+      <div class="row time"><span class="val" data-k="time">0:00.00</span></div>
+      <div class="row"><span class="lbl">SPLIT</span><span class="val" data-k="last">--:--.--</span></div>
+      <div class="row"><span class="lbl">BEST</span><span class="val" data-k="best">--:--.--</span></div>` : `
+      <div class="row trackname"><span class="lbl">${track.name.toUpperCase()}</span></div>
+      <div class="row big"><span class="lbl">LAP</span><span class="val" data-k="lap">1/${laps}</span></div>
       <div class="row time"><span class="val" data-k="time">0:00.00</span></div>
       <div class="row"><span class="lbl">LAST</span><span class="val" data-k="last">--:--.--</span></div>
       <div class="row"><span class="lbl">BEST</span><span class="val" data-k="best">--:--.--</span></div>`);
@@ -73,9 +79,9 @@ export class Hud {
     this.menu = el('div', 'overlay menu hidden', `
       <div class="card">
         <div class="title">BAJA <em>DUST</em></div>
-        <div class="tag">Desert time trial &nbsp;·&nbsp; ${TOTAL_LAPS} laps</div>
+        <div class="tag">Desert time trial &nbsp;·&nbsp; ${stage ? 'one run, start to finish' : laps + ' laps'}</div>
         <div class="tracks" data-k="tracks"></div>
-        <button class="go" data-act="start">${play ? 'FREE DRIVE' : 'START RACE'} <small>Enter</small></button>
+        <button class="go" data-act="start">${play ? 'FREE DRIVE' : stage ? 'START STAGE' : 'START RACE'} <small>Enter</small></button>
         <div class="records" data-k="records"></div>
         ${controlsHtml(play)}
       </div>`);
@@ -83,7 +89,7 @@ export class Hud {
       <div class="card small">
         <div class="h">PAUSED</div>
         <button class="go" data-act="resume">RESUME <small>P</small></button>
-        <button data-act="restart">${play ? 'BACK TO THE START POINT' : 'RESTART RACE'}</button>
+        <button data-act="restart">${play ? 'BACK TO THE START POINT' : stage ? 'RESTART STAGE' : 'RESTART RACE'}</button>
         <button data-act="menu">QUIT TO MENU</button>
         ${controlsHtml(play)}
       </div>`);
@@ -91,7 +97,7 @@ export class Hud {
       <div class="card small">
         <div class="h">FINISH</div>
         <div class="results" data-k="results"></div>
-        <button class="go" data-act="restart">RACE AGAIN <small>Enter</small></button>
+        <button class="go" data-act="restart">${stage ? 'RUN IT AGAIN' : 'RACE AGAIN'} <small>Enter</small></button>
         <button data-act="menu">MENU <small>Esc</small></button>
       </div>`);
     // the in-race HUD is hidden in the menu, so key toasts (M, H, F) show here instead
@@ -130,12 +136,27 @@ export class Hud {
         <i>${t.playground ? 'Free drive, no clock' : best != null ? 'Best ' + formatTime(best) : 'No time yet'}</i></button>`;
     }).join('') + `<div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
     if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
+    if (this.stage) {
+      this.recordsEl.innerHTML = race.bestLap != null
+        ? `<span>Best time <b>${formatTime(race.bestLap)}</b></span><a data-act="clear">clear</a>`
+        : '<span>No time set yet — your best run will race you as a ghost.</span>';
+      return;
+    }
     this.recordsEl.innerHTML = race.bestLap != null
       ? `<span>Best lap <b>${formatTime(race.bestLap)}</b></span>${race.bestRace != null ? `<span>Best race <b>${formatTime(race.bestRace)}</b></span>` : ''}<a data-act="clear">clear</a>`
       : '<span>No lap set yet — your best lap will race you as a ghost.</span>';
   }
 
   setResults(ev, race) {
+    if (this.stage) {
+      // one run: its time, how fast that was, and how it compares with the best so far
+      const kmh = (this.track.raceLength / ev.total) * 3.6;
+      const note = race.newBest ? (ev.delta != null ? `New best time: ${formatTime(ev.delta, true)} s.` : 'First time on the board.') : `${formatTime(ev.delta, true)} s off your best, ${formatTime(race.bestLap)}.`;
+      this.resultsEl.innerHTML = `<div class="r total"><span>Stage time</span><b>${formatTime(ev.total)}</b></div>
+        <div class="r"><span>Average over ${this.km} km</span><b>${kmh.toFixed(0)} km/h</b></div>
+        <div class="note">${note}</div>`;
+      return;
+    }
     const rows = ev.laps.map((t, i) => `<div class="r${t === race.bestLap ? ' best' : ''}"><span>Lap ${i + 1}</span><b>${formatTime(t)}</b></div>`).join('');
     this.resultsEl.innerHTML = `${rows}<div class="r total"><span>Total</span><b>${formatTime(ev.total)}</b></div>
       <div class="note">${race.newBest ? 'New best lap! ' : ''}${ev.recordRace ? 'New race record.' : `Race record ${formatTime(race.bestRace)}`}</div>`;
@@ -175,9 +196,16 @@ export class Hud {
   update(dt, v, race, ghostPose) {
     this.tickMessage(dt);
     if (!this.play) {
-      this._set('lap', `${Math.min(race.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`);
-      this._set('time', formatTime(race.state === 'racing' ? race.lapTime : 0));
-      this._set('last', formatTime(race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : null));
+      if (this.stage) {
+        const done = race.state === 'finished' ? this.track.raceLength : Math.min(this.track.raceLength, Math.max(0, race.s - this.track.startS));
+        this._set('lap', `${(done / 1000).toFixed(1)}/${this.km}`);
+        // time at the last checkpoint passed, which is what its on-screen delta compared
+        this._set('last', formatTime(race.splits.length ? race.splits[race.splits.length - 1] : null));
+      } else {
+        this._set('lap', `${Math.min(race.lap, this.laps)}/${this.laps}`);
+        this._set('last', formatTime(race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : null));
+      }
+      this._set('time', formatTime(race.state === 'racing' ? race.lapTime : race.state === 'finished' && this.stage ? race.lapTimes[0] : 0));
       this._set('best', formatTime(race.bestLap));
     }
     this._set('speed', String(Math.round(Math.abs(v.speed) * 3.6)));
@@ -200,14 +228,13 @@ export class Hud {
     for (let i = 0; i < tr.count; i++) { minX = Math.min(minX, tr.px[i]); maxX = Math.max(maxX, tr.px[i]); minZ = Math.min(minZ, tr.pz[i]); maxZ = Math.max(maxZ, tr.pz[i]); }
     this._mapCx = (minX + maxX) / 2; this._mapCz = (minZ + maxZ) / 2;
     this._mapScale = 176 / Math.max(maxX - minX, maxZ - minZ, 1);
-    void HALF;
     const c = (this._mapBg = document.createElement('canvas'));
     c.width = c.height = 200;
     const ctx = c.getContext('2d');
     const path = () => {
       ctx.beginPath();
       for (let i = 0; i < tr.count; i += 3) { const [x, y] = this._mapXY(tr.px[i], tr.pz[i]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-      ctx.closePath();
+      if (!tr.open) ctx.closePath();
     };
     ctx.lineJoin = 'round';
     // obstacles and soft ground lying in world space (those laid along the course are drawn on it, below)
@@ -233,17 +260,26 @@ export class Hud {
       for (let i = i0; i <= i1; i++) { const [x, y] = this._mapXY(tr.px[i % tr.count], tr.pz[i % tr.count]); if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
       ctx.stroke();
     }
-    // start line
-    const [sx, sy] = this._mapXY(tr.px[0], tr.pz[0]);
-    ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(tr.tz[0], tr.tx[0]));
+    // start line (and, on a stage, the finish line: chequered)
+    const smp = {};
+    tr.sample(tr.startS, smp);
+    const [sx, sy] = this._mapXY(smp.x, smp.z);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.atan2(smp.tz, smp.tx));
     ctx.fillStyle = '#ff7a1a'; ctx.fillRect(-2, -8, 4, 16); ctx.restore();
-    // checkpoints (the same places as race.cpS; the start line is the first). They are drawn
-    // every frame, because the one to reach next is picked out and the ones behind are dimmed.
+    if (tr.open) {
+      tr.sample(tr.finishS, smp);
+      const [fx, fy] = this._mapXY(smp.x, smp.z);
+      ctx.save(); ctx.translate(fx, fy); ctx.rotate(Math.atan2(smp.tz, smp.tx));
+      ctx.fillStyle = '#111'; ctx.fillRect(-4, -9, 8, 18);
+      ctx.fillStyle = '#fff'; for (let k = 0; k < 8; k++) ctx.fillRect(k % 2 ? 0 : -3, -8 + k * 2, 3, 2);
+      ctx.restore();
+    }
+    // checkpoints (the same places as race.cpS, whose first is the line that ends the lap). They
+    // are drawn every frame, because the one to reach next is picked out and the ones behind are dimmed.
     this._mapCps = [];
     if (!this.play) {
-      const smp = {};
-      for (let i = 1; i < CHECKPOINTS; i++) {
-        tr.sample((i * tr.length) / CHECKPOINTS, smp);
+      for (const s of checkpointsFor(tr).slice(1)) {
+        tr.sample(s, smp);
         const [x, y] = this._mapXY(smp.x, smp.z);
         this._mapCps.push({ x, y, a: Math.atan2(smp.tz, smp.tx) });
       }
