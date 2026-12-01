@@ -161,7 +161,10 @@ speed the truck skims over the holes, so it is the slow way that tells.
 `L2`, ...). Low range multiplies the gearing by 2.72: about 85 km/h at most, and off the throttle
 the engine holds the truck near its idle speed, creeping along at about 4 km/h on the flat and
 holding it back downhill (12 km/h down the 40 % slopes of the climbs, against 41 km/h in high
-range). Trophy trucks do not have one; rock-crawling racers do. It is not part of the setup and
+range). Reverse does the same backwards (`LR`): it creeps back at about 3 km/h and backs down
+that slope at 11 km/h, which is the way off a climb that did not work out. A truck rolling against
+its gear, forwards in reverse or backwards in a forward gear, is held to a crawl of about 5 km/h
+on that slope; on steeper ones it still gets away, and the brake is what stops it. Trophy trucks do not have one; rock-crawling racers do. It is not part of the setup and
 starts off each time the Proving Ground loads.
 
 Tyre pressure is a trade-off: aired down (stock is 22 psi), the tyres float over

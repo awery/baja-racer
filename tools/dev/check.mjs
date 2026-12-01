@@ -19,7 +19,8 @@
 //              away in sand and mud better than stock, stock better than pumped up, soak up the
 //              washboard better, and at 8 psi strike their rims on the big whoops; a shorter final
 //              drive launches harder and the shortest meets the rev limiter; a locked rear axle
-//              turns wider; low range creeps, holds the truck back downhill and tops out low; the
+//              turns wider; low range creeps, holds the truck back downhill (in reverse too, and
+//              to a crawl when it rolls against its gear) and tops out low; the
 //              rear-drive truck does not slide on the skid pad with the stability aid on, and
 //              with it off a driver who steers into the slide can hold it
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
@@ -269,6 +270,19 @@ if (on('setup')) {
   const hi = low(false), lo = low(true);
   const t = new Vehicle(terrain); t.setLowRange(true); t.reset(-240, -130, Math.PI / 2, 0);
   let lowTop = 0; for (let i = 0; i < 25 * 240 && t.pos.x < 230; i++) { t.step(DT, { throttle: 1, brake: 0, steer: along(t, -130), handbrake: false }); lowTop = Math.max(lowTop, t.speed * 3.6); }
+  // and in reverse: on the 40 % slope off the pedals, low range holds the truck backing down it, and
+  // holds it to a crawl when it rolls forwards against the gear; on the flat it creeps backwards
+  const rev = (heading, on) => {
+    const st = def.terrain.stamps.find((x) => x.label === 'CLIMB 40%');
+    const v = new Vehicle(terrain); v.setLowRange(on); v.reset(st.x0 + 7, st.z, heading, 0); v.gear = -1;
+    let peak = 0; for (let i = 0; i < 6 * 240 && Math.abs(v.pos.x - st.x0 - 7) < 9; i++) { v.step(DT, { throttle: 0, brake: 0, steer: 0, handbrake: false }); peak = Math.max(peak, Math.abs(v.speed) * 3.6); }
+    return peak;
+  };
+  const backHi = rev(Math.PI / 2, false), backLo = rev(Math.PI / 2, true), against = rev(-Math.PI / 2, true);
+  const rc = new Vehicle(terrain); rc.setLowRange(true); rc.reset(-200, -130, Math.PI / 2, 0); rc.gear = -1;
+  for (let i = 0; i < 8 * 240; i++) rc.step(DT, { throttle: 0, brake: 0, steer: 0, handbrake: false });
+  report(backLo < 15 && backHi > 20 && against < 9 && rc.speed * 3.6 < -1.5 && rc.speed * 3.6 > -6,
+    `low range in reverse: backing down a 40 % slope ${backLo.toFixed(0)} km/h (high range ${backHi.toFixed(0)}; expect < 15 and > 20), rolling forwards against the gear ${against.toFixed(0)} km/h (expect < 9), creep ${(rc.speed * 3.6).toFixed(1)} km/h (expect -6 to -1.5)`);
   report(lo.down < 18 && hi.down > 30 && lo.creep > 2 && lo.creep < 6 && lowTop > 75 && lowTop < 90,
     `low range: down a 40 % slope coasting ${lo.down.toFixed(0)} km/h (high range ${hi.down.toFixed(0)}; expect < 18 and > 30), creep ${lo.creep.toFixed(1)} km/h (expect 2-6), top ${lowTop.toFixed(0)} km/h (expect 75-90)`);
 }

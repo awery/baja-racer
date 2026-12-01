@@ -258,13 +258,21 @@ export class Vehicle {
       if (this.lowRange) {
         // off the throttle in low range the engine holds the wheels near its idle speed in this
         // gear: the torque converter creeps the truck along below it, and above it the engine
-        // brakes, which holds the truck back on a descent
+        // brakes, which holds the truck back on a descent. A truck rolling backwards against the
+        // gear drives the converter the wrong way, which resists harder the faster it rolls: it
+        // comes back down a slope it cannot climb at a crawl, not in free fall.
         const vIdle = (this.gearTop[this.gear] * S.idle) / S.redline;
-        drive += (1 - thr) * clamp(3000 * (vIdle - vf), -9000, 2500);
+        drive += (1 - thr) * clamp(3000 * (vIdle - vf), -9000, Math.min(9000, 2500 + 3000 * Math.max(0, -vf)));
       }
     } else {
       brakeIn = thr;
       drive = -brk * 9000 * Math.min(this.driveK, 2) * clamp(1 - (-vf) / (14 / this.driveK), 0, 1);
+      if (this.lowRange) {
+        // the same in reverse, mirrored: it creeps backwards at idle, the engine holds it to that
+        // when it backs down a slope, and rolling forwards against the gear is resisted
+        const vIdle = ((14 / this.driveK) * S.idle) / S.redline;
+        drive += (1 - brk) * clamp(3000 * (-vIdle - vf), -Math.min(9000, 2500 + 3000 * Math.max(0, vf)), 9000);
+      }
     }
     this.throttle = this.gear >= 1 ? thr : brk;
     this.brake = brakeIn;
