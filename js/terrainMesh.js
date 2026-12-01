@@ -7,6 +7,27 @@ import { N, LAT_RANGE, LN, SN, WATER_MAX, world } from './terrain.js';
 import { TRACK_HALF_WIDTH } from './track.js';
 import { addSkyAmbient, lightUniforms, detailNoise } from './lighting.js';
 
+// The far field: a static mesh of the landscape's formula (Terrain.farHeight) on a grid of FAR_CELL
+// metres out to FAR_HALF. farSurface() is that mesh's height anywhere, for things set on it.
+export const FAR_CELL = 96, FAR_HALF = 7200;
+const FN = Math.round((2 * FAR_HALF) / FAR_CELL) + 1;
+// the far grid's heights, worked out once per course
+function farGrid(terrain) {
+  if (terrain._farGrid) return terrain._farGrid;
+  const g = new Float32Array(FN * FN);
+  for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) g[j * FN + i] = terrain.farHeight(-FAR_HALF + i * FAR_CELL, -FAR_HALF + j * FAR_CELL);
+  return (terrain._farGrid = g);
+}
+export function farSurface(terrain) {
+  const g = farGrid(terrain), at = (i, j) => g[Math.min(FN - 1, Math.max(0, j)) * FN + Math.min(FN - 1, Math.max(0, i))];
+  return (x, z) => {
+    const fx = (x + FAR_HALF) / FAR_CELL, fz = (z + FAR_HALF) / FAR_CELL, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    // the two triangles of each cell, split as the mesh is (corners a = (i, j), b = (i+1, j), c = (i, j+1), d)
+    if (u + v <= 1) { const a = at(i, j); return a + (at(i + 1, j) - a) * u + (at(i, j + 1) - a) * v; }
+    const d = at(i + 1, j + 1); return d + (at(i, j + 1) - d) * (1 - u) + (at(i + 1, j) - d) * (1 - v);
+  };
+}
+
 const GRID = 128;      // cells per side in each clipmap level
 const LEVELS = 6;
 
@@ -273,13 +294,11 @@ export function createTerrainMesh(terrain, tex, renderer) {
   mesh.renderOrder = 2;          // after the opaque props, so they occlude it
 
   // ---- far field
-  const FAR_CELL = 96, FAR_HALF = 7200;
-  const FN = Math.round((2 * FAR_HALF) / FAR_CELL) + 1;
-  const fpos = new Float32Array(FN * FN * 3);
+  const fpos = new Float32Array(FN * FN * 3), grid = farGrid(terrain);
   const inner = HALF - 96;
   for (let j = 0; j < FN; j++) for (let i = 0; i < FN; i++) {
     const x = -FAR_HALF + i * FAR_CELL, z = -FAR_HALF + j * FAR_CELL;
-    let h = terrain.farHeight(x, z);
+    let h = grid[j * FN + i];
     const m = Math.max(Math.abs(x), Math.abs(z));
     if (m < HALF) h -= 3.5;
     const o = (j * FN + i) * 3;

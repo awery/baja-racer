@@ -227,6 +227,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
 | `js/helicopter.js`    | The film helicopter that follows the truck: model, flight, lights |
 | `js/wreckTruck.js`    | Procedural 1940s pickup wreck (dented, rusted) for the scenery's wreck sites |
+| `js/train.js`         | The freight trains on the railway out beyond the course: route, embankment, cars, lights |
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
@@ -280,6 +281,18 @@ scanned rusted rims, some with a flat tyre, some corners down where a wheel is g
 it lie loose rims, a tyre, a faded drum, jerrycans and an oil can. You can crash into the truck
 and the standing drums. The rims and cans are in `assets/props/wreck.glb`, built with
 `PROPS_ONLY=rim_a,rim_b,jerrycan_a,jerrycan_b,oiltin PROPS_GLB=wreck.glb` (see `tools/props/`).
+
+Out beyond the edge of the map a railway winds round the basin (`js/train.js`), and long mixed
+freights run on it: three locomotives in a made-up livery, then blocks of boxcars, covered hoppers,
+tank cars and double-stacked containers, about 1.2 km of train at 70-90 km/h, one after another in
+alternate directions. The route is worked out when a course loads: on a ring of points just
+outside the map, each scored by how many places round the course see it, the way through the
+best-seen ground that bends least and keeps most to the contours; then the 240-degree stretch of
+it seen best. The rails follow the ground, riding over small humps and cutting through crests
+(where the train goes out of sight for a moment), and dip into a cutting at both ends, where the
+trains come from and go. At night the lead locomotive's headlight and the red light on the last
+car glow on the horizon. It is seen best from Picacho Climb and Coyote Wash, least from Vulture
+Pass, whose map is twice as wide.
 
 ## The helicopter
 
@@ -344,5 +357,5 @@ The game is released under the MIT licence (see `LICENSE`). Third-party parts ke
   `searsia_burchellii`, `othonna_cerarioides`, `shrub_02`, `shrub_03`, `old_tyre`, `Barrel_01`,
   `concrete_road_barrier`, `covered_car`, `rusted_wheel_rim_01`, `rusted_wheel_rim_02`,
   `metal_jerrycan`, `metal_jerrycan_green`, `oil_tin`.
-- Everything else (truck, the wrecked pickups, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
+- Everything else (truck, the wrecked pickups, the freight trains, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
   names on the truck and banners are made up.

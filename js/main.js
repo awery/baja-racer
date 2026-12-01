@@ -23,6 +23,7 @@ import { Telemetry } from './telemetry.js';
 import { createWater } from './water.js';
 import { SetupPanel } from './setupPanel.js';
 import { createHelicopter } from './helicopter.js';
+import { createTrain } from './train.js';
 import { stampSurface } from './stamps.js';
 
 const params = new URLSearchParams(location.search);
@@ -146,6 +147,9 @@ scene.add(scenery.group);
 // the film helicopter that shadows the truck (not drawn when the camera is the one aboard it)
 const heli = createHelicopter(terrain, lightDef);
 scene.add(heli.group);
+// a freight train out beyond the course
+const train = createTrain(terrain, track, lightDef);
+scene.add(train.group);
 hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
@@ -543,7 +547,7 @@ function frame(now) {
   // the helicopter flies on in every mode; it is hidden in the menu and in the helicopter camera,
   // which are filmed from it
   const aboard = mode === 'menu' || chase.modeName === 'Helicopter';
-  if (mode !== 'paused' && !DEBUG.freeze) heli.update(dt * timeScale, vehicle);
+  if (mode !== 'paused' && !DEBUG.freeze) { heli.update(dt * timeScale, vehicle); train.update(dt * timeScale); }
   heli.group.visible = !aboard || DEBUG.cam.length >= 3;
   audio.update(vehicle, mode === 'race' || mode === 'finished', aboard ? 9 : heli.group.position.distanceTo(camera.position));
   // A change of resolution decided at the end of the last frame is applied here, before drawing:
@@ -588,6 +592,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, setupPanel, audio, heli, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, setupPanel, audio, heli, train, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);
