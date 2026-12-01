@@ -432,20 +432,22 @@ function currentInput(dt) {
 }
 
 function effects(dt) {
+  // the truck is heard only in a race, as its engine and tyres are (not driving itself behind the menu)
+  const heard = mode === 'race' || mode === 'finished';
   dust.emitFromVehicle(vehicle, dt);
   // landings and crashes
   if (vehicle.impact > 0.9 && prevImpact <= 0.9) {
-    audio.thump(vehicle.impact / 3);
+    if (heard) audio.thump(vehicle.impact / 3);
     if (wasAir > 0.2) for (const w of vehicle.wheels) if (w.contact) dust.burst(w.cx, w.cy, w.cz, Math.min(1.5, vehicle.impact / 2));
   }
   if (vehicle.hit > 2 && prevHit <= 2) {
-    audio.thump(vehicle.hit / 12);
+    if (heard) audio.thump(vehicle.hit / 12);
     dust.burst(vehicle.pos.x, vehicle.pos.y - 0.6, vehicle.pos.z, 1);
   }
   // aired-down tyres squashed to the rim (Proving Ground setups only): a clank, and now and then a word
   rimNote = Math.max(0, rimNote - dt);
   if (vehicle.rimHit > 0.08 && prevRim <= 0.08) {
-    audio.rim(vehicle.rimHit / 0.3);
+    if (heard) audio.rim(vehicle.rimHit / 0.3);
     if (vehicle.rimHit > 0.15 && rimNote === 0) { hud.message('RIM HIT', 'not enough air in the tyres for that', 1.4, 'small bad'); rimNote = 5; }
   }
   prevImpact = vehicle.impact; prevHit = vehicle.hit; prevRim = vehicle.rimHit;
@@ -455,7 +457,7 @@ function effects(dt) {
   // about 5 km of driving takes the paint from lightly dusted to caked
   if (vehicle.groundedWheels > 0 && dustLevel < 1) dustLevel = Math.min(1, dustLevel + (Math.abs(vehicle.speed) * dt) / 7000);
   if (splash) {
-    splash.emitSoft(vehicle, dt, softState, (s) => audio.splash(s));
+    splash.emitSoft(vehicle, dt, softState, (s) => { if (heard) audio.splash(s); });
     splash.update(dt);
     water.update(dt);
     let wet = 0, mud = 0, wx = 0, wz = 0, nw = 0;
