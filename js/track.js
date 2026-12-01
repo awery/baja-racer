@@ -223,6 +223,44 @@ export const TRACKS = [
     },
   },
   {
+    id: 'peak',
+    name: 'Picacho Climb',
+    blurb: 'Hill climb: 180 m up a mountain by hairpins and along its skyline',
+    open: true, start: 90, finish: 130, sectors: 4,
+    // from the flat south-west of the mountain: a traverse of its south face, a hairpin and a
+    // steep step onto its western shoulder, a second hairpin, then east along the skyline: over
+    // the west top, down into the saddle and up the wall to the summit
+    points: [
+      [-560, 500], [-450, 465], [-340, 440], [-240, 425], [-205, 362], [-148, 315], [-76, 294], [-6, 278], [58, 238],
+      [100, 174], [150, 170], [188, 138], [165, 100], [115, 112],
+      [60, 128], [0, 132], [-60, 120], [-120, 100], [-165, 75],
+      [-200, 50], [-205, 15], [-175, -8],
+      [-120, -30], [-60, -45], [0, -62], [40, -85],
+      [90, -100], [135, -115], [170, -130], [205, -144], [240, -158], [270, -178], [300, -190], [330, -195], [360, -200],
+    ],
+    features: [
+      { type: 'jump', s: 545, len: 14, h: 0.9 },
+      { type: 'whoops', s0: 1105, s1: 1175, amp: 0.3, wl: 9 },
+    ],
+    autopilot: { aLat: 8, vMax: 44 },
+    terrain: {
+      seed: 20301201,
+      hillAmp: 12, hillScale: 330, midAmp: 3, midScale: 90, badlands: 7,
+      profileWindow: 34, trackRough: 1.3,
+      // the mountain: a ridge with a lower west top, a saddle and the summit at its east end
+      ranges: [[-100, -60, 330, -175, 520, 200, 0.1]],
+      mesas: [
+        [-420, 180, 60, 80, 20, 40, 0.5], [-150, 620, 90, 60, -15, 44, 0.4], [250, 520, 80, 60, 10, 46, 0.5],
+        [560, 300, 70, 100, -20, 52, 0.4], [620, -150, 80, 110, 15, 56, 0.5], [-520, -200, 90, 120, 10, 58, 0.5],
+        [-300, -560, 120, 80, -25, 60, 0.4], [150, -620, 140, 70, 5, 62, 0.5], [520, -520, 100, 90, 30, 58, 0.4],
+        [-700, 300, 70, 100, -10, 60, 0.3], [-380, 700, 100, 70, 15, 56, 0.5], [650, 620, 110, 90, -20, 62, 0.4],
+        [-700, -560, 110, 100, 25, 64, 0.5], [0, 780, 150, 70, 0, 60, 0.5], [760, 100, 80, 120, 10, 64, 0.5],
+        [-780, 0, 80, 130, 5, 66, 0.4],
+      ],
+      playa: null,
+    },
+  },
+  {
     id: 'proving',
     name: 'Proving Ground',
     blurb: 'Bumps, jumps, climbs and a skid pad to test the suspension',

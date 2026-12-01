@@ -22,7 +22,8 @@ articulation`.
 - **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
 - **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop),
   93.00833333333091 s (Rattlesnake Ridge) and 76.15416666667957 s (Coyote Wash), and its run of
-  the Vulture Pass stage exactly 278.783333333162 s, after which it must stop before the road ends. Any accidental change to the driving physics moves
+  the Vulture Pass stage exactly 278.783333333162 s and of Picacho Climb exactly
+  75.96250000001308 s, after each of which it must stop before the road ends. Any accidental change to the driving physics moves
   these. New physics terms must be exact no-ops where they do not apply (multiply by a zero
   mask, or branch), not merely small.
 - **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed

@@ -5,7 +5,7 @@
 A Baja-style desert time-trial racer that runs in the browser. Realistic-looking trophy truck with
 working long-travel suspension, arcade handling, third-person chase camera.
 
-Three circuits, a long stage and a test area, one truck, one player:
+Three circuits, a long stage, a hill climb and a test area, one truck, one player:
 
 - **Mesa Loop** — 3.4 km, fast and flowing, out across a dry lake bed.
 - **Rattlesnake Ridge** — 2.1 km, hilly and rough: natural crests with grades up to 30%, three
@@ -15,6 +15,10 @@ Three circuits, a long stage and a test area, one truck, one player:
 - **Vulture Pass** — an 8.5 km point-to-point stage, one run from start to finish: flat out down
   a dry lake and through a pond at its far end, a winding canyon between mesas, hairpins up and
   over a 50 m pass, dunes with the wind at your back, a sandy wash and a last jump before the flag.
+- **Picacho Climb** — a hill climb: 1.7 km from the flat to the top of a mountain, 180 m higher.
+  A climbing traverse of its south face, a hairpin and a steep step onto the western shoulder, a
+  second hairpin, then the skyline: over the west top, down into a saddle and up a 28% wall to
+  the summit. A run takes about a minute and a quarter.
 - **Proving Ground** — no race, no clock: a flat lake bed to drive anywhere on, laid out with
   marked obstacles for trying the truck and its suspension (see below).
 
@@ -78,6 +82,9 @@ run you are. The HUD counts kilometres instead of laps, your best run is the gho
 you back on the road where you last were on it. Its map is twice as wide as the others' (3 km
 instead of 1.5 km) so that the route can go somewhere rather than fold back on itself; the ground
 there is modelled a little more coarsely in exchange.
+
+Picacho Climb is run the same way (one run, the ghost of your best), on the usual map, with its
+checkpoints cutting the climb into four parts; the finish screen also gives the height gained.
 
 Three lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows),
 **Midday** and **Night** (moonlight, stars, and the truck's headlights). Like the track, changing
@@ -213,7 +220,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=pass` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 

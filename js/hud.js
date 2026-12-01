@@ -150,10 +150,13 @@ export class Hud {
   setResults(ev, race) {
     if (this.stage) {
       // one run: its time, how fast that was, and how it compares with the best so far
-      const kmh = (this.track.raceLength / ev.total) * 3.6;
+      const kmh = (this.track.raceLength / ev.total) * 3.6, smp = {};
+      // a hill climb is measured in height too (a stage that ends about where it began is not)
+      const gain = this.track.sample(this.track.finishS, smp).y - this.track.sample(this.track.startS, smp).y;
       const note = race.newBest ? (ev.delta != null ? `New best time: ${formatTime(ev.delta, true)} s.` : 'First time on the board.') : `${formatTime(ev.delta, true)} s off your best, ${formatTime(race.bestLap)}.`;
       this.resultsEl.innerHTML = `<div class="r total"><span>Stage time</span><b>${formatTime(ev.total)}</b></div>
-        <div class="r"><span>Average over ${this.km} km</span><b>${kmh.toFixed(0)} km/h</b></div>
+        <div class="r"><span>Average over ${this.km} km</span><b>${kmh.toFixed(0)} km/h</b></div>${gain > 50 ? `
+        <div class="r"><span>Height gained</span><b>${gain.toFixed(0)} m</b></div>` : ''}
         <div class="note">${note}</div>`;
       return;
     }

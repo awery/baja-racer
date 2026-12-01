@@ -36,7 +36,7 @@ node tools/dev/shot.mjs "<url query>" <out.png> [waitMs] [width] [height] ["<js 
 
 | Flag | Effect |
 |---|---|
-| `track=mesa` / `ridge` / `wash` / `pass` / `proving` | course (otherwise the last one used); `pass` is the 8.5 km stage |
+| `track=mesa` / `ridge` / `wash` / `pass` / `peak` / `proving` | course (otherwise the last one used); `pass` is the 8.5 km stage, `peak` the hill climb |
 | `light=golden` / `midday` / `night` | time of day |
 | `nomenu` | skip the menu: race countdown, or free drive on the Proving Ground |
 | `auto` | autopilot drives (follows the course centreline only) |
