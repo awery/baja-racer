@@ -17,39 +17,70 @@ export const LENGTH = 4.85, WIDTH = 2.06, HEIGHT = 1.86;
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// a closed tube through rings of points (all the same length), with flat caps at both ends
-function loft(rings, caps = true) {
+// A tube through rings of points (all the same length). `caps` closes its ends ([start, end]);
+// `open(i, j)` leaves out the quad between rings i and i + 1 and points j and j + 1 (a window).
+// Its faces are turned to look outward, away from its middle: the material darkens the backs
+// of faces, so what is seen through an opening is the dark inside.
+function loft(rings, { caps = [true, true], open = null } = {}) {
   const M = rings[0].length, pos = [], idx = [];
   rings.forEach((r) => r.forEach((p) => pos.push(p[0], p[1], p[2])));
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < M; j++) {
+    if (open && open(i, j)) continue;
     const a = i * M + j, b = i * M + ((j + 1) % M);
     idx.push(a, b, a + M, b, b + M, a + M);
   }
-  if (caps) for (const [ring, flip] of [[rings[0], true], [rings[rings.length - 1], false]]) {
+  [[rings[0], true, caps[0]], [rings[rings.length - 1], false, caps[1]]].forEach(([ring, flip, on]) => {
+    if (!on) return;
     const base = pos.length / 3, c = [0, 0, 0];
     ring.forEach((p) => { pos.push(p[0], p[1], p[2]); for (let k = 0; k < 3; k++) c[k] += p[k] / M; });
     pos.push(c[0], c[1], c[2]);
     for (let j = 0; j < M; j++) { const a = base + j, b = base + ((j + 1) % M); if (flip) idx.push(base + M, b, a); else idx.push(base + M, a, b); }
-  }
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  return outward(g);
+}
+// turn a closed-ish shape's faces outward (they face away from its centroid, on the whole)
+function outward(g) {
+  g.computeVertexNormals();
+  const p = g.attributes.position, n = g.attributes.normal, c = [0, 0, 0];
+  for (let i = 0; i < p.count; i++) { c[0] += p.getX(i) / p.count; c[1] += p.getY(i) / p.count; c[2] += p.getZ(i) / p.count; }
+  let s = 0;
+  for (let i = 0; i < p.count; i++) s += (p.getX(i) - c[0]) * n.getX(i) + (p.getY(i) - c[1]) * n.getY(i) + (p.getZ(i) - c[2]) * n.getZ(i);
+  if (s < 0) {
+    const ix = g.index.array;
+    for (let t = 0; t < ix.length; t += 3) { const k = ix[t + 1]; ix[t + 1] = ix[t + 2]; ix[t + 2] = k; }
+    g.computeVertexNormals();
+  }
   return g;
 }
 
-// A section across the body at z: a superellipse, wider at its foot than at its top (hwBot, hwTop)
-// and rounder above than below (nTop, nBot).
-function section(z, { hwBot, hwTop, yBot, yTop, nTop = 3.5, nBot = 9 }, M = 32) {
-  const ring = [], ym = (yBot + yTop) / 2, hh = (yTop - yBot) / 2;
-  for (let j = 0; j < M; j++) {
-    const f = (j / M) * Math.PI * 2, c = Math.cos(f), s = Math.sin(f), n = s > 0 ? nTop : nBot;
-    const y = ym + hh * Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
-    const hw = lerp(hwBot, hwTop, (y - yBot) / (yTop - yBot));
-    ring.push([hw * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), y, z]);
+// A section across the body: a superellipse, wider at its foot than at its top (hwBot, hwTop) and
+// rounder above than below (nTop, nBot), through the points at angles `angles` (or M even ones).
+function point(f, { hwBot, hwTop, yBot, yTop, nTop = 3.5, nBot = 9 }, z) {
+  const ym = (yBot + yTop) / 2, hh = (yTop - yBot) / 2, c = Math.cos(f), s = Math.sin(f), n = s > 0 ? nTop : nBot;
+  const y = ym + hh * Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
+  const hw = lerp(hwBot, hwTop, (y - yBot) / (yTop - yBot));
+  return [hw * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), y, z];
+}
+const section = (z, P, M = 32) => Array.from({ length: M }, (_, j) => point((j / M) * Math.PI * 2, P, z));
+// the angle at which the right side of a section reaches height y
+function angleAt(y, { yBot, yTop, nTop = 3.5, nBot = 9 }) {
+  const t = Math.max(-1, Math.min(1, (y - (yBot + yTop) / 2) / ((yTop - yBot) / 2)));
+  return Math.asin(Math.sign(t) * Math.pow(Math.abs(t), (t > 0 ? nTop : nBot) / 2));
+}
+// x of a ring's right side at height y
+function ringX(ring, y) {
+  const r = ring.filter((p) => p[0] >= 0);
+  for (let k = 0; k < r.length - 1; k++) {
+    const p = r[k], q = r[k + 1];
+    if ((p[1] - y) * (q[1] - y) <= 0 && p[1] !== q[1]) return lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1]));
   }
-  return ring;
+  return 0;
 }
 
-// the cab's sections, back to front: z, half width at the sill and at the roof, roof height
+// The cab: its sections, back to front (z, half width at the sill and at the roof, roof height),
+// with sections where the windows begin and end so that their edges run along the loft.
 const CAB = [[-0.47, 0.74, 0.6, 1.66], [-0.44, 0.79, 0.67, 1.8], [-0.38, 0.81, 0.7, 1.85], [0.38, 0.81, 0.7, 1.86],
   [0.46, 0.81, 0.69, 1.82], [0.56, 0.81, 0.68, 1.7], [0.66, 0.81, 0.67, 1.57], [0.8, 0.81, 0.66, 1.42]];
 const cabAt = (z) => {
@@ -58,31 +89,27 @@ const cabAt = (z) => {
   const a = CAB[i], b = CAB[i + 1], t = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0])));
   return { hwBot: lerp(a[1], b[1], t), hwTop: lerp(a[2], b[2], t), yBot: 0.7, yTop: lerp(a[3], b[3], t) };
 };
-// where the cab's skin is: its side at height y, its top at lateral x (for laying the windows on it)
-function cabSide(z, y) {
-  const r = section(z, cabAt(z), 96).filter((p) => p[0] > 0);
-  for (let k = 0; k < r.length - 1; k++) {
-    const p = r[k], q = r[k + 1];
-    if ((p[1] - y) * (q[1] - y) <= 0 && p[1] !== q[1]) return lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1]));
-  }
-  return r[0][0];
-}
-function cabTop(z, x) {
-  const r = section(z, cabAt(z), 96).filter((p) => p[1] > 1.2);
-  for (let k = 0; k < r.length - 1; k++) {
-    const p = r[k], q = r[k + 1];
-    if ((p[0] - x) * (q[0] - x) <= 0 && p[0] !== q[0]) return lerp(p[1], q[1], (x - p[0]) / (q[0] - p[0]));
-  }
-  return cabAt(z).yTop;
-}
-// a panel on the cab's skin, a hair proud of it: corners from f(i, j) for i, j in 0..1
-function skinPanel(f, nu = 6, nv = 4) {
-  const pos = [], idx = [];
-  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pos.push(...f(i / nu, j / nv));
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; idx.push(a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  return g;
+const CAB_Z = [-0.47, -0.44, -0.38, -0.26, 0.33, 0.38, 0.46, 0.48, 0.56, 0.66, 0.76, 0.8];
+const DOOR = [-0.26, 0.33], SHIELD = [0.48, 0.76], SIDE_Y = [0.74, 0.9, 1.06, 1.2, 1.27, 1.42, 1.56, 1.7];   // door glass 1.27 to 1.7
+function cab() {
+  // the same angles round every section: up the right side through SIDE_Y, over the roof, down the left, across the floor
+  const P0 = cabAt(0), fR = SIDE_Y.map((y) => angleAt(y, P0));
+  const fTop = Array.from({ length: 12 }, (_, k) => lerp(fR[7], Math.PI - fR[7], (k + 1) / 13));
+  const fL = fR.map((f) => Math.PI - f).reverse();
+  const fBot = Array.from({ length: 6 }, (_, k) => lerp(Math.PI - fR[0], 2 * Math.PI + fR[0], (k + 1) / 7));
+  const angles = [...fR, ...fTop, ...fL, ...fBot];
+  const rings = CAB_Z.map((z) => angles.map((f) => point(f, cabAt(z), z)));
+  // the windscreen: the roof's quads within 0.58 m of the middle, on the sloping sections
+  const mid = rings[CAB_Z.indexOf(0.56)], shield = new Set();
+  for (let j = 8; j < 19; j++) if (Math.abs(mid[j][0]) <= 0.6 && Math.abs(mid[j + 1][0]) <= 0.6) shield.add(j);
+  const open = (i, j) => (CAB_Z[i] >= DOOR[0] && CAB_Z[i + 1] <= DOOR[1] && ((j >= 4 && j <= 6) || (j >= 20 && j <= 22)))
+    || (CAB_Z[i] >= SHIELD[0] && CAB_Z[i + 1] <= SHIELD[1] && shield.has(j));
+  const shell = loft(rings, { caps: [false, true], open });
+  // the back wall, with the rear window cut out of it
+  const shape = new THREE.Shape(rings[0].map((p) => new THREE.Vector2(p[0], p[1])));
+  shape.holes.push(new THREE.Path([new THREE.Vector2(-0.36, 1.3), new THREE.Vector2(0.36, 1.3), new THREE.Vector2(0.36, 1.58), new THREE.Vector2(-0.36, 1.58)]));
+  const back = new THREE.ShapeGeometry(shape).rotateY(Math.PI).translate(0, 0, CAB_Z[0]);
+  return [shell, back];
 }
 
 // A fender swept round a wheel: its cross-section is a bulging arch with short skirts, carried
@@ -151,17 +178,23 @@ function dent(g) {
 function buildGeometry() {
   const metal = [], dark = [];
   const sides = [1, -1];
-  // cab
-  const cabRings = [];
-  for (const row of CAB) cabRings.push(section(row[0], cabAt(row[0])));
-  metal.push(loft(cabRings));
-  // hood, narrowing and dropping a little towards the grille, its top well rounded
-  const HOOD = [[0.78, 0.46, 0.4, 1.4], [1.2, 0.45, 0.39, 1.38], [1.7, 0.44, 0.37, 1.34], [2.04, 0.42, 0.35, 1.3], [2.13, 0.4, 0.32, 1.27], [2.18, 0.36, 0.27, 1.22]];
-  metal.push(loft(HOOD.map(([z, hb, ht, yt]) => section(z, { hwBot: hb, hwTop: ht, yBot: 0.8, yTop: yt, nTop: 2.4, nBot: 9 }, 28))));
-  // grille: vertical bars proud of a dark backing; an apron below it down to the bumper
-  dark.push(box(0.6, 0.5, 0.03, 0, 0.95, 2.18));
-  for (let k = -4; k <= 4; k++) metal.push(box(0.025, 0.46, 0.035, k * 0.066, 0.95, 2.2));
-  metal.push(box(0.84, 0.34, 0.06, 0, 0.62, 2.1));
+  // cab, its windows open
+  metal.push(...cab());
+  // hood: narrowing towards the front and coming down there to make the nose, open at the front
+  const HOOD = [[0.78, 0.46, 0.4, 0.8, 1.4], [1.2, 0.45, 0.39, 0.78, 1.38], [1.6, 0.44, 0.37, 0.7, 1.35],
+    [1.9, 0.42, 0.35, 0.62, 1.31], [2.08, 0.4, 0.33, 0.57, 1.28], [2.16, 0.38, 0.3, 0.56, 1.25]];
+  const hood = HOOD.map(([z, hb, ht, yb, yt]) => section(z, { hwBot: hb, hwTop: ht, yBot: yb, yTop: yt, nTop: 2.4, nBot: 9 }, 28));
+  metal.push(loft(hood, { caps: [true, false] }));
+  // the grille fills the nose: horizontal bars cut to its outline and a strip down the middle,
+  // over a dark backing of the same shape
+  const [gz, ghb, ght, gyb, gyt] = HOOD[HOOD.length - 1];
+  const nose = section(gz, { hwBot: ghb, hwTop: ght, yBot: gyb, yTop: gyt, nTop: 2.4, nBot: 9 }, 64);
+  dark.push(new THREE.ShapeGeometry(new THREE.Shape(nose.map((p) => new THREE.Vector2(p[0] * 0.98, lerp(0.9, p[1], 0.98))))).translate(0, 0, gz - 0.05));
+  for (let y = gyb + 0.07; y < gyt - 0.06; y += 0.058) {
+    const hw = ringX(nose, y) - 0.025;
+    if (hw > 0.05) metal.push(box(2 * hw, 0.024, 0.03, 0, y, gz - 0.015));
+  }
+  metal.push(box(0.035, gyt - gyb - 0.08, 0.035, 0, (gyb + gyt) / 2, gz - 0.01));
   // front bumper, a little bent
   metal.push(box(1.78, 0.14, 0.08, 0, 0.47, 2.4, 0, 0.05));
   // chassis rails under everything
@@ -180,17 +213,8 @@ function buildGeometry() {
   for (const s of sides) metal.push(box(0.035, 0.52, 1.73, s * 0.645, 1.08, -1.415));
   metal.push(box(1.32, 0.5, 0.035, 0, 1.08, -0.55));
   metal.push(new THREE.BoxGeometry(1.29, 0.48, 0.035).translate(0, 0.24, 0).rotateX(-1.85).translate(0, 0.82, -2.28));
-  // windows: the glass long gone, the cab dark inside: panels laid on the skin
-  const proud = 0.012;
-  for (const s of sides) {
-    dark.push(skinPanel((u, v) => { const z = lerp(-0.26, 0.33, u), y = lerp(1.27, 1.7, v); return [s * (cabSide(z, y) + proud), y, z]; }));
-  }
-  dark.push(skinPanel((u, v) => {
-    const x = lerp(-0.58, 0.58, u), z = lerp(0.76, 0.48, v);
-    return [x, cabTop(z, Math.abs(x)) + proud, z + proud * 0.6];
-  }, 8, 4));
-  metal.push(box(0.04, 0.04, 0.4, 0, 1.63, 0.62, 0.84));                                // the windshield's centre bar
-  dark.push(box(0.72, 0.3, 0.01, 0, 1.44, -0.478));                                     // rear window
+  // the windscreen's centre bar (the cab is empty: whatever was in it is long gone)
+  metal.push(box(0.035, 0.035, 0.44, 0, 1.635, 0.62, 0.88));
   const all = mergeGeometries([mergeGeometries(metal.map((g) => finish(g))), mergeGeometries(dark.map((g) => finish(g)))], true);
   dent(all);
   return all;
@@ -233,6 +257,18 @@ function rustTexture(paint, coverage, seed) {
   return tex;
 }
 
+// The inside of the shell (the backs of its faces, all turned outward) in shadow: seen through the
+// windows and the grille, not lit as if it were outside.
+function darkInside(m) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+  m.onBeforeCompile = (shader, renderer) => {
+    if (prev) prev(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb *= 0.4;');
+  };
+  m.customProgramCacheKey = () => key + '|inside';
+  return m;
+}
+
 // The pickup: one geometry, and a pair of materials per finish (`lambert` makes the scenery's
 // materials). Finishes: rusted all over, and faded paint gone to rust in patches.
 export function createWreckTruck(lambert) {
@@ -241,6 +277,6 @@ export function createWreckTruck(lambert) {
   const finishes = [
     { paint: [88, 70, 58], coverage: 0.9, seed: 1941 },
     { paint: [92, 98, 80], coverage: 0.5, seed: 1946 },
-  ].map((f) => [lambert({ map: rustTexture(f.paint, f.coverage, f.seed), vertexColors: true, side: THREE.DoubleSide }, { detail: true }), darkMat]);
+  ].map((f) => [darkInside(lambert({ map: rustTexture(f.paint, f.coverage, f.seed), vertexColors: true, side: THREE.DoubleSide }, { detail: true })), darkMat]);
   return { geometry, finishes };
 }
