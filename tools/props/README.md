@@ -40,3 +40,14 @@ Then copy `props.glb`, the `baked/*.jpg`, the `tex/*_diff.jpg` of the non-rock p
 
 Triangle budgets are the numbers in the `ITEMS` table of `convert.py`; boulders also get a
 `_lo` mesh that the game shows beyond 100 m.
+
+The wreck sites' rims and cans were added later, into a file of their own so that `props.glb`
+stayed as it was. `PROPS_ONLY` builds a subset and `PROPS_GLB` names the output (its sizes go to
+`<name>_meta.json`, to merge into `props.json` like the others):
+
+```sh
+python3 $T/dl.py $W/src 1k rusted_wheel_rim_01 rusted_wheel_rim_02 metal_jerrycan metal_jerrycan_green oil_tin
+export PROPS_ONLY=rim_a,rim_b,jerrycan_a,jerrycan_b,oiltin PROPS_GLB=wreck.glb
+blender -b --factory-startup --python $T/convert.py -- $W/src $W/out      # wreck.glb, wreck_meta.json
+python3 $T/textures.py $W/src $W/out/tex
+```

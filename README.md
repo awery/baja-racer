@@ -226,8 +226,9 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
 | `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
 | `js/helicopter.js`    | The film helicopter that follows the truck: model, flight, lights |
-| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind |
-| `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
+| `js/wreckTruck.js`    | Procedural 1940s pickup wreck (dented, rusted) for the scenery's wreck sites |
+| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites |
+| `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
 | `js/sky.js`, `js/lighting.js` | Painted sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading, shared detail noise |
@@ -269,6 +270,16 @@ triangles instead of 100,000, with its colour and surface detail re-baked into a
 normal map. Shrubs are too leafy to draw 7,500 times as geometry, so each scanned plant was
 rendered side-on into one atlas texture and is drawn as two crossed cut-out quads. Saguaros and
 the course furniture are still generated in code. `tools/props/` has the conversion scripts.
+
+Out in the scrub, a few old pickups have been left to rust: two or three per course (eight along
+Vulture Pass), each 35 to 100 m off the road where it can be seen from it, none on the Proving
+Ground. No CC0 scan of one exists, so the 1940s step-side pickup is built in code
+(`js/wreckTruck.js`): lofted cab and hood, fenders swept round the wheels, dents, and a canvas
+rust texture in two finishes (rust all over, or faded green gone to rust in patches). It sits on
+scanned rusted rims, some with a flat tyre, some corners down where a wheel is gone, and around
+it lie loose rims, a tyre, a faded drum, jerrycans and an oil can. You can crash into the truck
+and the standing drums. The rims and cans are in `assets/props/wreck.glb`, built with
+`PROPS_ONLY=rim_a,rim_b,jerrycan_a,jerrycan_b,oiltin PROPS_GLB=wreck.glb` (see `tools/props/`).
 
 ## The helicopter
 
@@ -331,6 +342,7 @@ The game is released under the MIT licence (see `LICENSE`). Third-party parts ke
   for the game: `namaqualand_boulder_02`–`06`, `namaqualand_boulders_01`, `namaqualand_rocks_01`,
   `quiver_tree_01`, `quiver_tree_02`, `dead_quiver_trunk`, `wild_rooibos_bush`,
   `searsia_burchellii`, `othonna_cerarioides`, `shrub_02`, `shrub_03`, `old_tyre`, `Barrel_01`,
-  `concrete_road_barrier`, `covered_car`.
-- Everything else (truck, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
+  `concrete_road_barrier`, `covered_car`, `rusted_wheel_rim_01`, `rusted_wheel_rim_02`,
+  `metal_jerrycan`, `metal_jerrycan_green`, `oil_tin`.
+- Everything else (truck, the wrecked pickups, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
   names on the truck and banners are made up.

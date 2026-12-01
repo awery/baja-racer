@@ -6,10 +6,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { world } from './terrain.js';
-import { Noise2D, mulberry32, smoothstep } from './noise.js';
+import { Noise2D, mulberry32, smoothstep, lerp } from './noise.js';
 import { ColliderGrid } from './vehicle.js';
 import { addSkyAmbient } from './lighting.js';
 import { stampBounds } from './stamps.js';
+import { createWreckTruck, WHEELS, AXLE_Y } from './wreckTruck.js';
 
 const lambert = (o, ambientOpts) => addSkyAmbient(new THREE.MeshLambertMaterial(o), ambientOpts);
 // Retroreflection of the signs, and of the stakes and their tape: how many times brighter than
@@ -1201,6 +1202,113 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       windsock(P.x, P.z);
     }
     boardFaces.forEach((faces, i) => { const m = new THREE.Mesh(mergeGeometries(faces), sponsorMat); m.castShadow = i === 0; group.add(m); });
+  }
+
+  // ---- wrecks: old pickups left to rust well off the course, each with what fell off it or was
+  // dumped beside it (rims, a tyre, a drum, cans). Not on the Proving Ground. Their own random
+  // sequence, so nothing else moves.
+  if (!freeRoam) {
+    const wr = mulberry32(1941);
+    const pickup = createWreckTruck(lambert), M = props.models;
+    // the scans stand upright with their axle along z: centred on that axle here
+    const centred = (k) => props.geo[k].clone().translate(0, -M[k].height / 2, 0);
+    const rimSets = ['rim_a', 'rim_b'].map((k) => new TiledInstances(group, centred(k), scan(k), { far: 400 }));
+    const tyreSet = new TiledInstances(group, centred('tyre'), scan('tyre'), { far: 400 });
+    // (the paddock's drum, faded and dusty out here)
+    const drumSet = new TiledInstances(group, props.geo.barrel, scan('barrel', { color: 0x7a706a }), { far: 400 });
+    const canSets = ['jerrycan_a', 'jerrycan_b', 'oiltin'].map((k) => new TiledInstances(group, props.geo[k], scan(k), { castShadow: false, far: 300 }));
+    const start = track.sample(track.startS, {}), finish = track.open ? track.sample(track.finishS, {}) : null;
+    const nW = { x: 0, y: 1, z: 0 }, sW = {}, qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), eW = new THREE.Euler();
+    const body = new THREE.Object3D(), part = new THREE.Object3D();
+    const want = Math.min(8, Math.round(3 * AREA)), sites = [];
+    const firm = (x, z) => {
+      terrain.normalAt(x, z, nW); terrain.surfaceAt(x, z, sW);
+      return nW.y > 0.96 && sW.water < 0.01 && sW.mud < 0.15 && sW.sand < 0.15;
+    };
+    const clear = (x, z, r) => !(colliders.query(x, z) || []).some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r);
+    // a prop on the ground near the wreck, at (x, z) in the wreck's frame, turned `yaw` on the
+    // ground and then by `lie` (to lay it on its side), raised by `lift`
+    const place = (set, site, lx, lz, yaw, lie, lift, sc = 1) => {
+      const c = Math.cos(site.yaw), s = Math.sin(site.yaw), x = site.x + lx * c + lz * s, z = site.z - lx * s + lz * c;
+      groundQuat(x, z, 1, qa).multiply(qb.setFromAxisAngle(up, yaw)).multiply(new THREE.Quaternion().setFromEuler(eW.set(lie[0], 0, lie[1])));
+      set.add(x, terrain.heightAt(x, z) + lift * sc - 0.02, z, qa, sc, sc, sc);
+    };
+    for (let tries = 0; tries < 6000 && sites.length < want; tries++) {
+      const x = (wr() * 2 - 1) * (HALF - 80), z = (wr() * 2 - 1) * (HALF - 80);
+      const d = terrain.trackDistance(x, z);
+      if (d < 35 || d > 100) continue;                    // out in the scrub, but where it is seen from the course:
+      if (Math.hypot(x - start.x, z - start.z) < 200 || (finish && Math.hypot(x - finish.x, z - finish.z) < 160)) continue;
+      if (sites.some((o) => Math.hypot(o.x - x, o.z - z) < 280)) continue;
+      if (![[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([ox, oz]) => firm(x + ox, z + oz))) continue;
+      if (![[0, 0], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5]].every(([ox, oz]) => clear(x + ox, z + oz, 3))) continue;
+      // (no rise between it and the nearest point of the road, from a driver's eye to its roof)
+      const n = track.nearest(x, z), rp = track.sample(n.s, {}), y0 = terrain.heightAt(rp.x, rp.z) + 2.2, y1 = terrain.heightAt(x, z) + 1.4;
+      let seen = true;
+      for (let k = 1; k < 24 && seen; k++) { const f = k / 24; seen = terrain.heightAt(lerp(rp.x, x, f), lerp(rp.z, z, f)) < lerp(y0, y1, f) - 0.2; }
+      if (!seen) continue;
+      sites.push({ x, z, yaw: wr() * Math.PI * 2 });
+    }
+    for (const site of sites) {
+      // each wheel: a rotten tyre gone flat on its rim, the bare rim sunk in the sand, or gone
+      // altogether (that corner down on its brake drum); the body leans to suit
+      const kinds = WHEELS.map(() => { const r = wr(); return r < 0.3 ? 'tyre' : r < 0.85 ? 'rim' : 'gone'; });
+      const hub = kinds.map((k) => (k === 'tyre' ? 0.27 : k === 'rim' ? 0.17 : 0.05));
+      const pitch = Math.atan2((hub[0] + hub[1] - hub[2] - hub[3]) / 2, WHEELS[0][1] - WHEELS[2][1]);
+      const roll = Math.atan2((hub[0] + hub[2] - hub[1] - hub[3]) / 2, 2 * WHEELS[0][0]);
+      const lift = (hub[0] + hub[1] + hub[2] + hub[3]) / 4 - AXLE_Y;
+      groundQuat(site.x, site.z, 0.8, body.quaternion).multiply(qb.setFromAxisAngle(up, site.yaw)).multiply(new THREE.Quaternion().setFromEuler(eW.set(-pitch, 0, roll)));
+      body.position.set(site.x, terrain.heightAt(site.x, site.z) + lift - 0.03, site.z);
+      body.updateMatrixWorld(true);
+      const finishK = wr() < 0.6 ? 0 : 1;
+      const mesh = new THREE.Mesh(pickup.geometry, pickup.finishes[finishK]);
+      mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+      // wheels on the axles: the scans turned so the axle runs across the truck
+      const rimK = wr() < 0.5 ? 0 : 1;
+      WHEELS.forEach(([wx, wz], i) => {
+        if (kinds[i] === 'gone') return;
+        part.position.set(wx, AXLE_Y, wz).applyMatrix4(body.matrixWorld);
+        qa.copy(body.quaternion).multiply(qb.setFromAxisAngle(up, wx > 0 ? Math.PI / 2 : -Math.PI / 2));
+        rimSets[rimK].add(part.position.x, part.position.y, part.position.z, qa, 1, 1, 1);
+        if (kinds[i] === 'tyre') tyreSet.add(part.position.x, part.position.y - 0.02, part.position.z, qa, 1, 0.82, 1);
+      });
+      // collision: three posts along the truck
+      for (const lz of [1.6, 0, -1.65]) {
+        part.position.set(0, 0, lz).applyMatrix4(body.matrixWorld);
+        colliders.add({ x: part.position.x, z: part.position.z, r: 1.05, top: body.position.y + 1.9 });
+      }
+      casters.push({ x: site.x, z: site.z, h: 1.7, w: 1.0, pole: false, contact: 2.9 });
+      landmarks.push({ x: site.x, z: site.z, kind: 'wreck' });
+      // what lies around it, off to its sides and behind (lx across, lz along, in its frame)
+      // (somewhere off its sides or behind it, and not on top of another piece)
+      const taken = [];
+      const spot = () => {
+        let p;
+        for (let k = 0; k < 8; k++) {
+          const side = wr() < 0.5 ? -1 : 1;
+          p = wr() < 0.7 ? [side * (1.8 + wr() * 3.5), (wr() - 0.5) * 5] : [(wr() - 0.5) * 3, -3.2 - wr() * 3];
+          if (!taken.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < 1.1)) break;
+        }
+        taken.push(p);
+        return p;
+      };
+      for (let k = 0, n = 1 + Math.floor(wr() * 3); k < n; k++) { const [lx, lz] = spot(); place(rimSets[wr() < 0.5 ? 0 : 1], site, lx, lz, wr() * 6.3, [Math.PI / 2, 0], 0.075); }
+      if (wr() < 0.6) { const [lx, lz] = spot(); place(tyreSet, site, lx, lz, wr() * 6.3, [Math.PI / 2, 0], 0.082); }
+      if (wr() < 0.7) {
+        const [lx, lz] = spot(), standing = wr() < 0.45;
+        place(drumSet, site, lx, lz, wr() * 6.3, standing ? [0, 0] : [0, Math.PI / 2], standing ? 0 : 0.28);
+        if (standing) {
+          const c = Math.cos(site.yaw), s = Math.sin(site.yaw);
+          colliders.add({ x: site.x + lx * c + lz * s, z: site.z - lx * s + lz * c, r: 0.3, top: terrain.heightAt(site.x, site.z) + 0.9 });
+        }
+      }
+      for (let k = 0, n = 1 + Math.floor(wr() * 3); k < n; k++) {
+        const [lx, lz] = spot(), which = Math.floor(wr() * 3), upright = wr() < 0.5;
+        place(canSets[which], site, lx, lz, wr() * 6.3, upright ? [0, 0] : [Math.PI / 2, 0], upright ? 0 : 0.09, which === 2 ? 1.75 : 1);
+      }
+    }
+    for (const set of [...rimSets, tyreSet, drumSet, ...canSets]) set.build();
   }
 
   if (sky) {

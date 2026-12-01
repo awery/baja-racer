@@ -44,7 +44,9 @@ about 110, trees 2,400-2,800, clutter 400-4,500. Colour maps 1024 for boulders, 
 
 ## After exporting
 
-1. Copy `props.glb` and the textures into `assets/props/`; merge sizes into `props.json`.
+1. Copy `props.glb` and the textures into `assets/props/`; merge sizes into `props.json`. New
+   props need not rebuild `props.glb`: `PROPS_ONLY` / `PROPS_GLB` build a subset into a file of its
+   own (the wreck sites' `wreck.glb`), which `js/props.js` loads beside it.
 2. List new texture names in `js/props.js`; place the meshes in `js/scenery.js` with their own
    random generator (see the extend-game skill, invariant 2).
 3. Add the source models to the credits in `README.md` (all current ones are CC0).

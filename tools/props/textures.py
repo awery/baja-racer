@@ -23,8 +23,16 @@ T = [
   ('quiver_a_leaf', 'quiver_tree_01', 'quiver_tree_01_leaf', 512, 0, 1, 0.7),
   ('quiver_b', 'quiver_tree_02', 'quiver_tree_02', 1024, 0, 1, 0.7),
   ('trunk', 'dead_quiver_trunk', 'dead_quiver_trunk', 512, 0, 1, 0.7),
+  ('rim_a', 'rusted_wheel_rim_01', 'rusted_wheel_rim_01', 512, 0, 1, 0.7),
+  ('rim_b', 'rusted_wheel_rim_02', 'rusted_wheel_rim_02', 512, 0, 1, 0.7),
+  ('jerrycan_a', 'metal_jerrycan', 'metal_jerrycan', 256, 0, 1, 0.7),
+  ('jerrycan_b', 'metal_jerrycan_green', 'metal_jerrycan_green', 256, 0, 1, 0.7),
+  ('oiltin', 'oil_tin', 'oil_tin', 256, 0, 1, 0.7),
 ]
+# PROPS_ONLY: only these (comma-separated names)
+ONLY = set(filter(None, os.environ.get('PROPS_ONLY', '').split(',')))
 for name, d, stem, ds, ns, sat, aos in T:
+    if ONLY and name not in ONLY: continue
     baked = name.startswith(('boulder', 'rocks_s'))
     if baked != PRE: continue
     tdir = os.path.join(SRC, d, 'textures')

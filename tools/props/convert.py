@@ -25,7 +25,16 @@ ITEMS = [
   ('quiver_a', 'quiver_tree_01', None, 2800, 'real'),
   ('quiver_b', 'quiver_tree_02', None, 2400, 'real'),
   ('trunk', 'dead_quiver_trunk', None, 600, 'real'),
+  # wreck sites (built on their own into wreck.glb: PROPS_ONLY=rim_a,... PROPS_GLB=wreck.glb)
+  ('rim_a', 'rusted_wheel_rim_01', None, 1200, 'real'),
+  ('rim_b', 'rusted_wheel_rim_02', None, 1200, 'real'),
+  ('jerrycan_a', 'metal_jerrycan', None, 500, 'real'),
+  ('jerrycan_b', 'metal_jerrycan_green', None, 500, 'real'),
+  ('oiltin', 'oil_tin', None, 300, 'real'),
 ]
+# PROPS_ONLY: build only these items (comma-separated names), into PROPS_GLB (props.glb by default)
+ONLY = set(filter(None, os.environ.get('PROPS_ONLY', '').split(',')))
+GLB = os.environ.get('PROPS_GLB', 'props.glb')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -41,6 +50,7 @@ def activate(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 for name, src, names, target, mode, *rest in ITEMS:
+    if ONLY and name not in ONLY: continue
     before = set(scene.objects)
     f = glob.glob(os.path.join(SRC, src, '*.gltf'))[0]
     bpy.ops.import_scene.gltf(filepath=f, merge_vertices=True)
@@ -52,6 +62,7 @@ for name, src, names, target, mode, *rest in ITEMS:
     if len(use) > 1: bpy.ops.object.join()
     o = bpy.context.view_layer.objects.active
     bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
+    if o.data.shape_keys: o.shape_key_clear()          # (a rest pose is all a prop needs; decimation refuses shape keys)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     me = o.data
     t0 = tri_count(me)
@@ -149,11 +160,11 @@ for name, src, names, target, mode, *rest in ITEMS:
 
 os.makedirs(OUT, exist_ok=True)
 activate(keep)
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'props.glb'), export_format='GLB', use_selection=True,
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, GLB), export_format='GLB', use_selection=True,
                           export_materials='NONE', export_apply=True, export_yup=True, export_tangents=False,
                           export_normals=True, export_texcoords=True, export_animations=False, export_cameras=False, export_lights=False)
-json.dump(meta, open(os.path.join(OUT, 'props_meta.json'), 'w'), indent=1)
-print('GLB', os.path.getsize(os.path.join(OUT, 'props.glb')))
+json.dump(meta, open(os.path.join(OUT, GLB.replace('.glb', '_meta.json')), 'w'), indent=1)
+print('GLB', os.path.getsize(os.path.join(OUT, GLB)))
 
 if PREVIEW:
     x = 0

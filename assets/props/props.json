@@ -239,6 +239,56 @@
    "seat": 0,
    "tris": 600,
    "source": "dead_quiver_trunk"
+  },
+  "rim_a": {
+   "half": [
+    0.202,
+    0.075
+   ],
+   "height": 0.405,
+   "seat": 0,
+   "tris": 1200,
+   "source": "rusted_wheel_rim_01"
+  },
+  "rim_b": {
+   "half": [
+    0.169,
+    0.059
+   ],
+   "height": 0.338,
+   "seat": 0,
+   "tris": 1200,
+   "source": "rusted_wheel_rim_02"
+  },
+  "jerrycan_a": {
+   "half": [
+    0.175,
+    0.086
+   ],
+   "height": 0.455,
+   "seat": 0,
+   "tris": 499,
+   "source": "metal_jerrycan"
+  },
+  "jerrycan_b": {
+   "half": [
+    0.18,
+    0.085
+   ],
+   "height": 0.5,
+   "seat": 0,
+   "tris": 500,
+   "source": "metal_jerrycan_green"
+  },
+  "oiltin": {
+   "half": [
+    0.057,
+    0.077
+   ],
+   "height": 0.205,
+   "seat": 0,
+   "tris": 300,
+   "source": "oil_tin"
   }
  },
  "scrub": [
