@@ -151,7 +151,7 @@ export const TRACKS = [
   {
     id: 'pass',
     name: 'Vulture Pass',
-    blurb: 'Point to point: lake bed, canyon, the pass, dunes and a wash',
+    blurb: 'Point to point: a lake bed, a pass and dunes',
     open: true, start: 90, finish: 170,
     // south-west to north-east in three long legs: east along the dry lake, back west through the
     // canyon between the mesas, then up over the pass and east again with the wind over the dunes
@@ -225,7 +225,7 @@ export const TRACKS = [
   {
     id: 'peak',
     name: 'Picacho Climb',
-    blurb: 'Hill climb: 180 m up a mountain by hairpins and along its skyline',
+    blurb: 'Hill climb: 180 m up to a summit ridge',
     open: true, start: 90, finish: 130, sectors: 4,
     // from the flat south-west of the mountain: a traverse of its south face, a hairpin and a
     // steep step onto its western shoulder, a second hairpin, then east along the skyline: over
@@ -263,7 +263,7 @@ export const TRACKS = [
   {
     id: 'proving',
     name: 'Proving Ground',
-    blurb: 'Bumps, jumps, climbs and a skid pad to test the suspension',
+    blurb: 'Obstacles to test the truck and its setup',
     playground: true,
     spawn: [-205, 30, 90],
     // a perimeter road round the lake (the autopilot laps it in the menu); the obstacles are inside

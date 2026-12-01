@@ -87,13 +87,16 @@ button.go { background: var(--accent); border-color: var(--accent); color: var(-
 button.go:hover { background: #ff9340; }
 button small { float: right; font-style: normal; font-weight: 600; font-size: 0.6em; opacity: 0.7; margin-top: 0.35em; }
 .menu button.go { max-width: 380px; }
-/* three to a row: six courses make two rows of cards wide enough for their text */
-.tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
-button.trk { position: relative; width: auto; margin: 0; padding: 9px 12px 10px; font-size: 14px; font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1.25;
+/* three to a row: six courses make two rows of cards wide enough for their text. Every row is as
+   tall as the tallest card; in a card the name sits at the top and the length and time at the bottom,
+   so they line up from card to card whatever the length of the description between them */
+.tracks { margin: 0 0 12px; }
+.trkgrid { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 8px; }
+button.trk { position: relative; display: flex; flex-direction: column; align-items: stretch; width: auto; margin: 0; padding: 9px 12px 10px; font-size: 14px; font-style: normal; font-weight: 400; letter-spacing: 0; line-height: 1.25;
   background: rgba(14, 15, 18, 0.55); border: 2px solid rgba(255, 255, 255, 0.18); }
 button.trk b { display: block; font-size: 20px; font-style: italic; font-weight: 800; margin-bottom: 2px; }
 button.trk span { display: block; opacity: 0.8; min-height: 2.5em; margin-right: 68px; }
-button.trk i { display: block; font-style: normal; font-weight: 700; color: var(--accent); margin-top: 4px; margin-right: 68px; }
+button.trk i { display: block; font-style: normal; font-weight: 700; color: var(--accent); margin-top: auto; padding-top: 4px; margin-right: 68px; }
 /* the course's outline, bottom right of its card: the name above it keeps the card's full width */
 .trk .prev { position: absolute; right: 9px; bottom: 8px; width: 60px; height: 60px; overflow: visible; }
 .prev .ln { fill: none; stroke: rgba(244, 242, 236, 0.92); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
@@ -102,7 +105,7 @@ button.trk i { display: block; font-style: normal; font-weight: 700; color: var(
 .prev .ob { fill: rgba(255, 122, 26, 0.75); } .prev .ob.field { fill: rgba(240, 190, 110, 0.35); }
 .prev .ob.ring { fill: none; stroke: rgba(255, 122, 26, 0.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.16); cursor: default; }
-.trkhint { grid-column: 1 / -1; font-size: 14px; color: rgba(244, 242, 236, 0.7); }
+.trkhint { margin-top: 8px; font-size: 14px; color: rgba(244, 242, 236, 0.7); }
 .trkhint a { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .trkhint a.sel { color: var(--accent); font-weight: 700; text-decoration: none; cursor: default; }
 .records { font-size: 16px; margin: 10px 0 12px; display: flex; gap: 22px; flex-wrap: wrap; opacity: 0.92; }

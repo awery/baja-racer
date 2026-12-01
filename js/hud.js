@@ -154,12 +154,13 @@ export class Hud {
   showHud(on) { this.hud.classList.toggle('hidden', !on); }
 
   setRecords(race) {
-    this.tracksEl.innerHTML = this.tracks.map((t) => {
+    // (the cards in a grid of their own: its rows are all one height, which the hint line below is not part of)
+    this.tracksEl.innerHTML = '<div class="trkgrid">' + this.tracks.map((t) => {
       const best = t.id === this.track.id ? race.bestLap : t.best;
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
         ${t.preview}<b>${t.name}</b><span>${t.blurb}</span>
         <i>${t.playground ? 'Free drive, no clock' : (t.length / 1000).toFixed(1) + ' km · ' + (best != null ? 'Best ' + formatTime(best) : 'No time yet')}</i></button>`;
-    }).join('') + `<div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
+    }).join('') + `</div><div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
     if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
     if (this.stage) {
       this.recordsEl.innerHTML = race.bestLap != null
