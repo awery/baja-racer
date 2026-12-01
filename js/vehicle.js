@@ -648,7 +648,8 @@ export class Vehicle {
       rpm = Math.min(rpm, S.redline + 150);
       this.rpm += (rpm - this.rpm) * Math.min(1, 14 * dt);
     } else {
-      const rpm = Math.max(S.idle + this.throttle * 1500, (S.redline * wheelV) / 15);
+      // (reverse is geared like the forward gears: low range or a shorter final drive rev it higher)
+      const rpm = Math.max(S.idle + this.throttle * 1500, (S.redline * wheelV) / (15 / this.driveK));
       this.rpm += (Math.min(rpm, S.redline) - this.rpm) * Math.min(1, 14 * dt);
     }
 
