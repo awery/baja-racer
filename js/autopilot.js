@@ -43,8 +43,9 @@ export class Autopilot {
       // a stage ends: slow for the end of the road and stop there
       const left = tr.length - 35 - near.s;
       this.done = left <= 0;
-      // (the handbrake holds it: the foot brake at a standstill would select reverse)
-      if (this.done) { this.input.throttle = 0; this.input.brake = v > 1 ? 1 : 0; this.input.steer = 0; this.input.handbrake = true; return this.input; }
+      // (on the handbrake alone: the foot brake below walking pace selects reverse, and the game
+      // reads the driver once a frame for several physics steps, so it would always get there)
+      if (this.done) { this.input.throttle = 0; this.input.brake = 0; this.input.steer = 0; this.input.handbrake = true; return this.input; }
       vT = Math.min(vT, Math.sqrt(2 * 5 * left) + 2);
     }
     if (v < vT - 1) { this.input.throttle = 1; this.input.brake = 0; }
