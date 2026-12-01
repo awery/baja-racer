@@ -853,9 +853,12 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
             float gust = 0.55 + 0.25 * sin(tt * 0.63 + 1.3) * sin(tt * 0.29) + 0.2 * sin(tt * 1.7 + 0.4);
             ${banner ? `
             float u = clamp(position.x / 1.2, 0.0, 1.0);                     // 0 at the pole, 1 at the free edge
-            float ph = 5.5 * u - tt * (4.0 + 3.0 * gust) + position.y * 0.7;
-            transformed.z += (0.07 + 0.15 * gust) * pow(u, 1.2) * sin(ph);
-            vFold = cos(ph) * pow(u, 0.7) * (0.4 + 0.6 * gust);
+            // two ripples at fixed speeds, a lazy one and the quicker one of a gust, mixed by the gust.
+            // (Not one ripple whose speed follows the gust: time times a changing speed is a phase
+            // that runs faster the longer the game has run, and flags buzzed after a few minutes.)
+            float k = 5.5 * u + position.y * 0.7, p1 = k - tt * 4.5, p2 = 1.3 * k - tt * 7.0, g2 = gust * gust;
+            transformed.z += (0.07 + 0.15 * gust) * pow(u, 1.2) * mix(sin(p1), sin(p2), g2);
+            vFold = mix(cos(p1), cos(p2), g2) * pow(u, 0.7) * (0.4 + 0.6 * gust);
             // round the pole towards downwind: by the sine of the angle between the banner and the
             // wind (so not at all when it already points downwind, or straight into the wind), and
             // not far, so that it still faces the drivers
