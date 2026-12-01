@@ -38,7 +38,8 @@ export async function createEngine(ctx, dest) {
 // one most North American freights carry (D#, F#, G#, B and D# an octave up); each blast starts a
 // little flat and settles. Air takes the top off a sound with distance, so the far horn is mellow;
 // `echo` (a node, or null) is where the basin's walls send it back from. Blasts are [seconds on,
-// seconds off] from `t0`, which already includes the sound's travel time. Returns the end time.
+// seconds off] from `t0`, which already includes the sound's travel time. Returns the end time
+// and the call's output node (disconnect it to silence the call).
 export function hornCall(ctx, dest, echo, t0, { dist, pan = 0, doppler = 1, blasts }) {
   const env = ctx.createGain(), lp = ctx.createBiquadFilter(), out = ctx.createGain();
   env.gain.value = 0;
@@ -66,7 +67,7 @@ export function hornCall(ctx, dest, echo, t0, { dist, pan = 0, doppler = 1, blas
     for (const [on, off] of blasts) { o.frequency.setValueAtTime(ff * 0.96, tb); o.frequency.exponentialRampToValueAtTime(ff, tb + 0.16); tb += on + off; }
     o.connect(g).connect(env); o.start(t0); o.stop(end);
   }
-  return end;
+  return { end, out: node };
 }
 
 // The wind out in the desert, apart from the rush of driving through the air: two decorrelated
@@ -157,8 +158,11 @@ export class GameAudio {
     {
       const d = ctx.createDelay(3), lp = ctx.createBiquadFilter(), fb = ctx.createGain(), out = ctx.createGain();
       d.delayTime.value = 1.35; lp.type = 'lowpass'; lp.frequency.value = 900; fb.gain.value = 0.3; out.gain.value = 0.35;
-      d.connect(lp); lp.connect(out).connect(this.master); lp.connect(fb).connect(d);
+      // far sounds (horns and their echo) go through `far`, which is shut when the game is not heard
+      this.far = ctx.createGain(); this.far.connect(this.master);
+      d.connect(lp); lp.connect(out).connect(this.far); lp.connect(fb).connect(d);
       this.echo = d;
+      this.horns = [];                                 // calls not over yet: { end, out }
     }
     this.nbuf = nbuf;
     this.ready = true;
@@ -200,12 +204,17 @@ export class GameAudio {
     this.water.f.frequency.setTargetAtTime(700 + speed * 45, t, 0.1);
     this.mud.g.gain.setTargetAtTime(on * Math.min(0.3, mud * (0.03 + speed * 0.012)), t, 0.08);
     this.breeze.set(on, gust, wind, t);
+    // a horn still blowing, or still on its way, is cut off by a pause or the menu (it does not
+    // pick up again afterwards); the echo's tail is faded out with it
+    this.far.gain.setTargetAtTime(on, t, 0.05);
+    if (!on) for (const h of this.horns) h.out.disconnect();
+    this.horns = on ? this.horns.filter((h) => h.end > t) : [];
   }
 
   // a train's horn `dist` metres away; see hornCall. Sound takes dist / 343 s to get here.
   horn(dist, pan, doppler, blasts) {
     if (!this.ready || this.muted) return;
-    hornCall(this.ctx, this.master, this.echo, this.ctx.currentTime + dist / 343, { dist, pan, doppler, blasts });
+    this.horns.push(hornCall(this.ctx, this.far, this.echo, this.ctx.currentTime + dist / 343, { dist, pan, doppler, blasts }));
   }
 
   thump(strength) {
