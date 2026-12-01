@@ -16,10 +16,13 @@ Pick the checks by what you touched. All commands run from the repo root.
 
 ## Physics and terrain: `node tools/dev/check.mjs`
 
-About two minutes, no browser. Groups can be named: `hash laps obstacles soft climb dunes setup
-articulation`.
+About two minutes, no browser. Groups can be named: `hash ground laps obstacles soft climb dunes
+setup articulation`.
 
 - **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
+- **ground**: within 40 m of each course's road no two neighbouring height cells differ by more
+  than twice their width. A seam in the carve (two stretches of road pulling the same hillside to
+  different heights) shows up here; Picacho Climb's hairpins are the steepest place (1.2 m).
 - **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop),
   93.00833333333091 s (Rattlesnake Ridge) and 76.15416666667957 s (Coyote Wash), and its run of
   the Vulture Pass stage exactly 278.783333333162 s and of Picacho Climb exactly

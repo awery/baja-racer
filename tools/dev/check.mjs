@@ -1,10 +1,13 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb, dunes, setup, articulation
+//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, obstacles, soft, climb, dunes, setup, articulation
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
+//   ground     no course has a cliff near its road: within 40 m of it, no two neighbouring height
+//              cells differ by more than twice their width (a 200% slope; where two legs of the road
+//              pull on the same hillside, a seam between them shows up as one)
 //   laps       the autopilot's first lap on each race track, and its run of the stage (Vulture
 //              Pass) and of the hill climb (Picacho Climb), take exactly the reference time, i.e. nothing changed in the driving
 //              physics by accident; on the stage it then stops before the road ends
@@ -39,7 +42,7 @@ import { Race } from '../../js/race.js';
 import { stampBounds } from '../../js/stamps.js';
 
 const REF = {
-  mesaHash: 'c17b563c39d8daddc7831c4e1e005689184aeb7d',
+  mesaHash: '2a79cd5808e8c8b8435bf4b92069c3e0955a8342',
   lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957, pass: 278.783333333162, peak: 75.96250000001308 },
 };
 const want = process.argv.slice(2);
@@ -63,6 +66,22 @@ if (on('hash')) {
   h.update(Buffer.from(terrain.height.buffer)); h.update(Buffer.from(terrain.info.buffer)); h.update(Buffer.from(track.py.buffer));
   const got = h.digest('hex');
   report(got === REF.mesaHash, `Mesa Loop terrain ${got === REF.mesaHash ? 'unchanged' : 'CHANGED: ' + got}`);
+}
+
+if (on('ground')) {
+  console.log('ground');
+  for (const id of ['mesa', 'ridge', 'wash', 'pass', 'peak']) {
+    const { terrain } = await world(id);
+    const H = terrain.height, C = terrain.cell, NN = Math.round(Math.sqrt(H.length));
+    let worst = 0, wx = 0, wz = 0;
+    for (let iz = 0; iz < NN - 1; iz++) for (let ix = 0; ix < NN - 1; ix++) {
+      const x = -terrain.half + ix * C, z = -terrain.half + iz * C;
+      if (terrain.trackDistance(x, z) > 40) continue;
+      const o = iz * NN + ix, d = Math.max(Math.abs(H[o + 1] - H[o]), Math.abs(H[o + NN] - H[o]));
+      if (d > worst) { worst = d; wx = x; wz = z; }
+    }
+    report(worst <= 2 * C, `${id}: steepest step near the road ${worst.toFixed(2)} m between cells ${C} m apart, at (${wx.toFixed(0)}, ${wz.toFixed(0)})`);
+  }
 }
 
 if (on('laps')) {

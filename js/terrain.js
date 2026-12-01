@@ -279,6 +279,34 @@ export class Terrain {
     const halfW = track.halfWidth;
     const info = this.info;
     const lat = new Float32Array(N * N).fill(LAT_RANGE);
+    // Off the road the ground is graded towards a blend of every stretch of road in reach, not
+    // only towards the nearest point. Where the two legs of a hairpin, or both sides of a tight
+    // bend, pull on the same hillside, the nearest point jumps from one to the other halfway
+    // between them, and on a climb the ground would jump with it (cliffs of several metres).
+    // The blend weighs road samples by w(d) / d², which shares the ground between two legs about
+    // in proportion to how close each is; the road and its edge keep the nearest point's height,
+    // and the features (jumps, whoops: short, and kept off tight bends) the nearest point's shape.
+    // Samples (every SSTEP-th) are listed per block of SB x SB cells, all those in reach of it.
+    const REACH = halfW + 30, REACH2 = REACH * REACH, SB = 16, SBN = N / SB, SSTEP = 4;
+    const sbSize = SB * CELL, sbR = REACH + sbSize * 0.75;      // (0.75 > half the block's diagonal)
+    const sbStart = new Int32Array(SBN * SBN + 1);
+    let sbList = null;
+    for (let fill = 0; fill < 2; fill++) {
+      const at = fill ? sbStart.slice() : sbStart;
+      if (fill) sbList = new Int32Array(sbStart[SBN * SBN]);
+      // (an open road's last sample too, so that its end is where it is)
+      for (let i = 0; i < cnt; i = i < cnt - 1 && i + SSTEP >= cnt && open ? cnt - 1 : i + SSTEP) {
+        const px = track.px[i], pz = track.pz[i];
+        const bx0 = Math.max(0, Math.floor((px - sbR + HALF) / sbSize)), bx1 = Math.min(SBN - 1, Math.floor((px + sbR + HALF) / sbSize));
+        const bz0 = Math.max(0, Math.floor((pz - sbR + HALF) / sbSize)), bz1 = Math.min(SBN - 1, Math.floor((pz + sbR + HALF) / sbSize));
+        for (let bz = bz0; bz <= bz1; bz++) for (let bx = bx0; bx <= bx1; bx++) {
+          const cx = -HALF + (bx * SB + (SB - 1) / 2) * CELL - px, cz = -HALF + (bz * SB + (SB - 1) / 2) * CELL - pz;
+          if (cx * cx + cz * cz >= sbR * sbR) continue;
+          if (fill) sbList[at[bz * SBN + bx]++] = i; else at[bz * SBN + bx + 1]++;
+        }
+      }
+      if (!fill) for (let b = 0; b < SBN * SBN; b++) sbStart[b + 1] += sbStart[b];
+    }
     let nextYield = 0;
     for (let iz = 0; iz < N; iz++) {
       const z = -HALF + iz * CELL;
@@ -313,12 +341,24 @@ export class Terrain {
           // exact nearest point on the centreline polyline
           const cidx = dfI[(Math.round(fz) < DF_N ? Math.round(fz) : DF_N - 1) * DF_N + (Math.round(fx) < DF_N ? Math.round(fx) : DF_N - 1)];
           let best = cidx, bd = 1e18;
-          for (let j = -10; j <= 10; j++) {
-            let i = cidx + j;
-            if (open) { if (i < 0 || i >= cnt) continue; } else i = (i + cnt) % cnt;
-            const ddx = x - track.px[i], ddz = z - track.pz[i];
-            const d2 = ddx * ddx + ddz * ddz;
-            if (d2 < bd) { bd = d2; best = i; }
+          for (let q = -1; q < 4; q++) {
+            // around the nearest grid point's sample; and, where the corners of the distance
+            // field's cell name another stretch of road (near the line halfway between two legs,
+            // where the nearest corner can belong to the farther one), around theirs too
+            let c0 = cidx;
+            if (q >= 0) {
+              c0 = dfI[dk + (q & 1) + (q >> 1) * DF_N];
+              let gap = Math.abs(c0 - cidx);
+              if (!open) gap = Math.min(gap, cnt - gap);
+              if (c0 < 0 || gap <= 20) continue;
+            }
+            for (let j = -10; j <= 10; j++) {
+              let i = c0 + j;
+              if (open) { if (i < 0 || i >= cnt) continue; } else i = (i + cnt) % cnt;
+              const ddx = x - track.px[i], ddz = z - track.pz[i];
+              const d2 = ddx * ddx + ddz * ddz;
+              if (d2 < bd) { bd = d2; best = i; }
+            }
           }
           const ddx = x - track.px[best], ddz = z - track.pz[best];
           const along = ddx * track.tx[best] + ddz * track.tz[best];
@@ -344,9 +384,25 @@ export class Terrain {
           // pushed-out berm at the edges
           const berm = 0.26 * Math.exp(-((d - halfW - 1.6) * (d - halfW - 1.6)) / 2.6) * (0.6 + 0.5 * nB.get(x / 9, z / 9));
           const featW = 1 - smoothstep(halfW + 2.5, halfW + 13, d);
-          const target = py - bank + rough + rut + feat * featW;
           const w = 1 - smoothstep(halfW + 1, halfW + 30, d);
-          h = lerp(h, target, w) + berm + feat * featW * (1 - w);
+          let road = py - bank;
+          const fh = feat * featW;
+          if (d > halfW + 1 && w > 0) {
+            // the blend of the road in reach (see above), taking over within 6 m of the edge
+            let sk = 0, sRoad = 0;
+            const sb = ((iz / SB) | 0) * SBN + ((ix / SB) | 0);
+            for (let c = sbStart[sb], ce = sbStart[sb + 1]; c < ce; c++) {
+              const i = sbList[c], ex = x - track.px[i], ez = z - track.pz[i], e2 = ex * ex + ez * ez;
+              if (e2 >= REACH2) continue;
+              const k = (1 - smoothstep(halfW + 1, REACH, Math.sqrt(e2))) / e2;
+              const sd = ex * track.tz[i] - ez * track.tx[i];
+              sRoad += k * (profile[i] - clamp(track.curv[i] * 6.5, -0.11, 0.11) * clamp(sd, -halfW - 3, halfW + 3));
+              sk += k;
+            }
+            if (sk > 0) road = lerp(road, sRoad / sk, smoothstep(halfW + 1, halfW + 7, d));
+          }
+          const target = road + rough + rut + fh;
+          h = lerp(h, target, w) + berm + fh * (1 - w);
         }
         H[o] = h;
       }
