@@ -18,66 +18,137 @@ const TILE = 256;
 // ---------------------------------------------------------------------------------------
 // geometry builders
 // ---------------------------------------------------------------------------------------
-// ribbed column with a rounded top, built along +Y from the origin
-function cactusColumn(height, radius, ribs = 9, taper = 0.85) {
-  const prof = [];
-  const N = 4;
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    prof.push([radius * (1 - (1 - taper) * t) * (t < 0.06 ? 0.86 + t * 2.3 : 1), t * (height - radius)]);
-  }
-  for (let i = 1; i <= 4; i++) {
-    const a = (i / 4) * (Math.PI / 2);
-    prof.push([radius * taper * Math.cos(a), height - radius + radius * taper * Math.sin(a) * 0.9]);
-  }
-  const seg = ribs * 2;
-  const P = [], C = [], I = [];
-  for (let i = 0; i < prof.length; i++) {
-    for (let j = 0; j <= seg; j++) {
-      const a = (j / seg) * Math.PI * 2;
-      const rib = j % 2 === 0 ? 1 : 0.86;
-      const r = prof[i][0] * rib;
-      P.push(Math.cos(a) * r, prof[i][1], Math.sin(a) * r);
-      const shade = j % 2 === 0 ? 1 : 0.62;
-      C.push(shade, shade, shade);
+// ---- saguaros ------------------------------------------------------------------------
+// A saguaro is a pleated column: 12 to 18 ribs with pale lines of spines along their crests,
+// swelling a little above the base and tapering to a rounded top where the ribs meet. Its arms
+// leave the trunk sideways and turn upwards in a curve. Here each limb is a tube with a
+// star-shaped section swept along a path, coloured by a small tiling texture (one rib wide)
+// and by vertex colours (shade in the valleys, a corky brown base, paler new growth on top).
+
+// One limb. path: [{ p: Vector3, r: radius }], from its foot to where the dome begins.
+// ribs: how many; per: vertices per rib round the section (2 = crest and valley only).
+function ribbedLimb(path, ribs, per, trunk) {
+  const segs = ribs * per, W = segs + 1, DEPTH = 0.17, DOME = per > 2 ? 4 : 2;
+  const P = [], C = [], U = [], I = [];
+  const t = new THREE.Vector3(), nrm = new THREE.Vector3(), bin = new THREE.Vector3(), prev = new THREE.Vector3(), v = new THREE.Vector3();
+  // the dome: the path carries on along its last direction while the radius closes
+  const last = path[path.length - 1], dir = last.p.clone().sub(path[path.length - 2].p).normalize();
+  const rings = path.map((q) => ({ p: q.p, r: q.r, tip: 0 }));
+  for (let k = 1; k <= DOME; k++) { const a = (k / DOME) * (Math.PI / 2); rings.push({ p: last.p.clone().addScaledVector(dir, last.r * 0.95 * Math.sin(a)), r: Math.max(0.015, last.r * Math.cos(a)), tip: k / DOME }); }
+  let len = 0;
+  for (let i = 0; i < rings.length; i++) {
+    const a = rings[Math.max(0, i - 1)].p, b = rings[Math.min(rings.length - 1, i + 1)].p;
+    t.copy(b).sub(a).normalize();
+    // carry the frame along the path without twisting it, so the ribs run straight up the limb
+    if (i === 0) { nrm.set(1, 0, 0); if (Math.abs(t.x) > 0.9) nrm.set(0, 0, 1); }
+    else nrm.copy(prev);
+    nrm.addScaledVector(t, -nrm.dot(t)).normalize(); bin.crossVectors(t, nrm); prev.copy(nrm);
+    if (i) len += rings[i].p.distanceTo(rings[i - 1].p);
+    const R = rings[i].r, y = rings[i].p.y;
+    for (let j = 0; j <= segs; j++) {
+      const ang = (j / segs) * Math.PI * 2, crest = 0.5 + 0.5 * Math.cos((j / per) * Math.PI * 2);
+      // broad rounded crests, narrow valleys; the pleats flatten out on the dome
+      const rr = R * (1 - DEPTH * (1 - rings[i].tip * 0.7) * Math.pow(1 - crest, 1.5));
+      v.copy(rings[i].p).addScaledVector(nrm, Math.cos(ang) * rr).addScaledVector(bin, Math.sin(ang) * rr);
+      P.push(v.x, v.y, v.z);
+      U.push(j / per + 0.5, len / 0.6);
+      let shade = 0.74 + 0.26 * crest, cr = 1, cg = 1, cb = 1;
+      if (trunk) { const base = 1 - smoothstep(0.0, 0.9, y); cr = 1 + 0.16 * base; cg = 1 - 0.1 * base; cb = 1 - 0.3 * base; shade *= 1 - 0.14 * base; }
+      const young = rings[i].tip + 0.5 * smoothstep(0.6, 0.0, (rings.length - 1 - i) / 6);
+      cr += 0.07 * young; cg += 0.08 * young; cb -= 0.04 * young;
+      C.push(shade * cr, shade * cg, shade * cb);
     }
   }
-  const W = seg + 1;
-  for (let i = 0; i < prof.length - 1; i++) for (let j = 0; j < seg; j++) {
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < segs; j++) {
     const a = i * W + j, b = a + 1, c = a + W, d = c + 1;
     I.push(a, c, b, b, c, d);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   g.setIndex(I);
   g.computeVertexNormals();
+  // the first and last vertex of a ring are the same point: give them one normal (no seam)
+  const N = g.attributes.normal;
+  for (let i = 0; i < rings.length; i++) {
+    const a = i * W, b = a + segs;
+    v.set(N.getX(a) + N.getX(b), N.getY(a) + N.getY(b), N.getZ(a) + N.getZ(b)).normalize();
+    N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z);
+  }
   return g;
 }
 
-function saguaroGeometry(seed) {
+// A whole cactus, seen close (`hi`: rounded ribs) and from afar (`lo`: eight sides, the ribs left
+// to the texture). arms: how many; young: a short spear without arms.
+function saguaroGeometry(seed, arms, young) {
   const rnd = mulberry32(seed);
-  const h = 4.2 + rnd() * 3.2, r = 0.24 + rnd() * 0.08;
-  const parts = [cactusColumn(h, r)];
-  const arms = seed % 4 === 0 ? 0 : 1 + ((rnd() * 2.6) | 0);
+  const h = young ? 2.3 + rnd() * 1.2 : 4.4 + rnd() * 3.0, r = young ? 0.17 + rnd() * 0.04 : 0.22 + rnd() * 0.09;
+  const ribs = Math.round(11 + r * 22);
+  const leanA = rnd() * Math.PI * 2, lean = (0.01 + rnd() * 0.035) * h, sway = (rnd() - 0.5) * 0.05 * h, swayP = rnd() * 6;
+  // the trunk's axis: nearly straight, with a slight lean and a slighter S
+  const axis = (y) => { const k = y / h, o = lean * k * k + sway * Math.sin(k * 4.2 + swayP) * k; return new THREE.Vector3(Math.cos(leanA) * o, y, Math.sin(leanA) * o); };
+  const girth = (k) => 0.86 + 0.19 * Math.sin(Math.PI * Math.pow(k, 0.72));         // narrower at the foot and under the top
+  const limbs = [];
+  const top = h - r;
+  { const path = []; for (let i = 0; i <= 9; i++) { const y = -0.3 + (top + 0.3) * (i / 9); path.push({ p: axis(y), r: r * girth(Math.max(0, y) / top) }); } limbs.push({ path, ribs, trunk: true }); }
+  let at = rnd() * Math.PI * 2;
   for (let i = 0; i < arms; i++) {
-    const ang = rnd() * Math.PI * 2, y0 = h * (0.3 + rnd() * 0.25), reach = 0.55 + rnd() * 0.35, up = 1.1 + rnd() * 2.0, ar = r * 0.7;
-    // elbow: short horizontal stub + vertical column
-    const stub = cactusColumn(reach + ar, ar, 6, 1);
-    stub.rotateZ(-Math.PI / 2);
-    stub.translate(0, y0, 0);
-    const col = cactusColumn(up, ar, 6, 0.88);
-    col.translate(reach, y0 - ar * 0.5, 0);
-    const ball = new THREE.SphereGeometry(ar * 1.02, 8, 6);
-    ball.translate(reach, y0, 0);
-    const bc = new Float32Array(ball.attributes.position.count * 3).fill(0.85);
-    ball.setAttribute('color', new THREE.BufferAttribute(bc, 3));
-    ball.deleteAttribute('uv');
-    for (const g of [stub, col, ball]) { g.rotateY(ang); parts.push(g); }
+    at += Math.PI * (0.55 + rnd() * 0.9);                       // round the trunk, never two arms on one side
+    const dx = Math.cos(at), dz = Math.sin(at), ar = r * (0.6 + rnd() * 0.16);
+    const y0 = h * (0.3 + rnd() * 0.24), bend = 0.4 + rnd() * 0.3, rise = Math.min(h * (0.9 + rnd() * 0.12) - y0 - bend, 1.0 + rnd() * 2.6);
+    if (rise < 0.5) continue;
+    const root = axis(y0), out = r * girth(y0 / top), tilt = (rnd() - 0.4) * 0.16, path = [];
+    const add = (o, y, k) => path.push({ p: new THREE.Vector3(root.x + dx * o, y, root.z + dz * o), r: ar * k });
+    add(out * 0.3, y0, 0.82); add(out + 0.1, y0, 0.84);
+    // a quarter turn from sideways to upwards
+    for (let a = 1; a <= 5; a++) { const q = (a / 5) * (Math.PI / 2); add(out + 0.1 + Math.sin(q) * bend, y0 + (1 - Math.cos(q)) * bend, 0.86 + 0.14 * (a / 5)); }
+    for (let a = 1; a <= 4; a++) { const k = a / 4; add(out + 0.1 + bend + tilt * rise * k, y0 + bend + (rise - ar) * k, 1 + 0.06 * Math.sin(Math.PI * k) - 0.08 * k); }
+    limbs.push({ path, ribs: Math.max(9, Math.round(ribs * (ar / r) + 1)), trunk: false });
   }
-  const g = mergeGeometries(parts);
-  g.userData = { height: h, radius: r };
-  return g;
+  const hi = mergeGeometries(limbs.map((l) => ribbedLimb(l.path, l.ribs, 3, l.trunk)));
+  // far version: every other ring, four "ribs" of two sides each; the texture still repeats per real rib
+  const lo = mergeGeometries(limbs.map((l) => {
+    const g = ribbedLimb(l.path.filter((_, i) => i % 2 === 0 || i === l.path.length - 1), 4, 2, l.trunk);
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) - 0.5) * (l.ribs / 4) + 0.5);
+    return g;
+  }));
+  return { hi, lo, height: h, radius: r };
+}
+
+// The saguaro's skin, one rib wide (crest in the middle) and 0.6 m tall, tiling both ways:
+// grey-green, darker towards the valleys, with an areole of pale spines every few centimetres
+// along the crest. From a distance the spines average out to the pale lines a saguaro shows.
+function cactusTexture() {
+  const W = 64, H = 256, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(W, H), rnd = mulberry32(7117);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const crest = Math.pow(0.5 + 0.5 * Math.cos(((x + 0.5) / W - 0.5) * Math.PI * 2), 1.2);
+    // (the blotches use sines of whole periods, so the picture tiles)
+    const mott = 0.5 + 0.25 * Math.sin((y / H) * Math.PI * 2 * 3 + 2 * Math.sin((x / W) * Math.PI * 2)) + 0.25 * Math.sin((y / H) * Math.PI * 2 * 7 + 1.3 + 1.5 * Math.cos((x / W) * Math.PI * 2));
+    const g = 0.92 + 0.16 * mott + (rnd() - 0.5) * 0.07, o = (y * W + x) * 4;
+    img.data[o] = (98 + 46 * crest) * g; img.data[o + 1] = (108 + 44 * crest) * g; img.data[o + 2] = (78 + 34 * crest) * g; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 16; k++) {
+    const cx = W / 2 + (rnd() - 0.5) * 2, cy = (k + 0.5) * (H / 16);
+    for (const wrap of [-H, 0, H]) {
+      // spines: a few long ones fanning sideways and down, short ones all round
+      for (let sp = 0; sp < 11; sp++) {
+        const a = (sp / 11) * Math.PI * 2 + rnd(), long = sp % 3 === 0, l = (long ? 9 + rnd() * 6 : 4 + rnd() * 3);
+        ctx.strokeStyle = `rgba(${long ? '226,216,190' : '205,198,172'},${long ? 0.75 : 0.5})`; ctx.lineWidth = long ? 1 : 0.8;
+        ctx.beginPath(); ctx.moveTo(cx, cy + wrap); ctx.lineTo(cx + Math.cos(a) * l, cy + wrap + Math.sin(a) * l * 0.8 + (long ? 2 : 0)); ctx.stroke();
+      }
+      const grad = ctx.createRadialGradient(cx, cy + wrap, 0, cx, cy + wrap, 3.4);
+      grad.addColorStop(0, 'rgba(236,228,204,0.95)'); grad.addColorStop(0.5, 'rgba(214,204,176,0.7)'); grad.addColorStop(1, 'rgba(200,190,160,0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy + wrap, 3.4, 0, 7); ctx.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
 }
 
 // Turn a transparent canvas into an opaque colour map + a separate alpha map, so mipmaps do not
@@ -499,9 +570,10 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   [...bigRocks, ...smallRocks].forEach((r) => r.set.build());
 
   // ---- saguaros
-  const cactusMat = lambert({ color: 0x6f8a4a, vertexColors: true });
-  const sagGeos = [0, 1, 2, 3, 5, 6].map((s) => saguaroGeometry(300 + s));
-  const sags = sagGeos.map((g) => new TiledInstances(group, g, cactusMat, { far: 1300 }));
+  const cactusMat = lambert({ map: cactusTexture(), vertexColors: true });
+  // eight plants: [arms, a young spear?]. Close up their ribs are modelled; beyond 100 m a light version is drawn
+  const sagGeos = [[0, true], [1], [2], [2], [3], [1], [4], [0]].map(([arms, young], i) => saguaroGeometry(300 + i, arms, !!young));
+  const sags = sagGeos.map((g) => new TiledInstances(group, g.hi, cactusMat, { far: 1300, lod: { geometry: g.lo, list: lods } }));
   placed = 0;
   for (let i = 0; i < 9000 * AREA && placed < 300 * AREA; i++) {
     const x = (rnd() * 2 - 1) * (HALF - 20), z = (rnd() * 2 - 1) * (HALF - 20);
@@ -517,9 +589,10 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const k = (rnd() * sags.length) | 0, sc = 0.8 + rnd() * 0.45;
     const y = terrain.heightAt(x, z) - 0.1;
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * Math.PI * 2);
-    sags[k].add(x, y, z, q, sc, sc, sc, new THREE.Color().setHSL(0.23 + rnd() * 0.05, 0.3 + rnd() * 0.12, 0.42 + rnd() * 0.1).getHex());
-    colliders.add({ x, z, r: sagGeos[k].userData.radius * sc + 0.1, top: y + sagGeos[k].userData.height * sc });
-    casters.push({ x, z, h: sagGeos[k].userData.height * sc, w: 0.36 * sc, pole: true });
+    // (a slight tint from plant to plant, yellower or greener, lighter or darker: the skin's colour is in its texture)
+    sags[k].add(x, y, z, q, sc, sc, sc, new THREE.Color().setHSL(0.16 + rnd() * 0.12, 0.1 + rnd() * 0.14, 0.78 + rnd() * 0.2).getHex());
+    colliders.add({ x, z, r: sagGeos[k].radius * sc + 0.1, top: y + sagGeos[k].height * sc });
+    casters.push({ x, z, h: sagGeos[k].height * sc, w: 0.36 * sc, pole: true });
     placed++;
   }
   sags.forEach((s) => s.build());
