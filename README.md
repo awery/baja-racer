@@ -232,6 +232,8 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/helicopter.js`    | The film helicopter that follows the truck: model, flight, lights |
 | `js/wreckTruck.js`    | Procedural 1940s pickup wreck (dented, rusted) for the scenery's wreck sites |
 | `js/train.js`         | The freight trains on the railway out beyond the course: route, embankment, cars, lights |
+| `js/dustDevils.js`    | Dust devils wandering across the flats by day |
+| `js/vultures.js`      | Vultures circling in thermals by day |
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
@@ -297,6 +299,15 @@ it seen best. The rails follow the ground, riding over small humps and cutting t
 trains come from and go. At night the lead locomotive's headlight and the red light on the last
 car glow on the horizon. It is seen best from Picacho Climb and Coyote Wash, least from Vulture
 Pass, whose map is twice as wide.
+
+On a hot day there are dust devils: whirlwinds of dust a few hundred metres off, two or three at
+a time at midday and fewer at golden hour, born on the flat (a dry lake if there is one), each
+drifting downwind for a minute or so before it breaks up, sooner on rough ground. Each is one
+open cylinder shaped into a column in its vertex shader (a skirt of dust at the foot, flaring and
+leaning downwind above), with spinning, rising dust drawn in its fragment shader
+(`js/dustDevils.js`). Turkey vultures circle in thermals near the course, a few to a group, banked
+into the turn and rocking on their wings, with more of them over Vulture Pass (`js/vultures.js`).
+Neither comes out at night.
 
 ## The helicopter
 
@@ -373,5 +384,5 @@ The game is released under the MIT licence (see `LICENSE`). Third-party parts ke
   `searsia_burchellii`, `othonna_cerarioides`, `shrub_02`, `shrub_03`, `old_tyre`, `Barrel_01`,
   `concrete_road_barrier`, `covered_car`, `rusted_wheel_rim_01`, `rusted_wheel_rim_02`,
   `metal_jerrycan`, `metal_jerrycan_green`, `oil_tin`.
-- Everything else (truck, the wrecked pickups, the freight trains, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
+- Everything else (truck, the wrecked pickups, the freight trains, the dust devils and vultures, terrain, sky, cacti, course furniture, sounds) is generated in code. Sponsor
   names on the truck and banners are made up.

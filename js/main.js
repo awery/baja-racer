@@ -24,6 +24,8 @@ import { createWater } from './water.js';
 import { SetupPanel } from './setupPanel.js';
 import { createHelicopter } from './helicopter.js';
 import { createTrain } from './train.js';
+import { createDustDevils } from './dustDevils.js';
+import { createVultures } from './vultures.js';
 import { stampSurface } from './stamps.js';
 
 const params = new URLSearchParams(location.search);
@@ -150,6 +152,10 @@ scene.add(heli.group);
 // a freight train out beyond the course
 const train = createTrain(terrain, track, lightDef);
 scene.add(train.group);
+const devils = createDustDevils(terrain, lightDef);
+scene.add(devils.group);
+const vultures = createVultures(terrain, track, lightDef);
+scene.add(vultures.group);
 hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
@@ -550,6 +556,8 @@ function frame(now) {
   // which are filmed from it
   const aboard = mode === 'menu' || chase.modeName === 'Helicopter';
   if (mode !== 'paused' && !DEBUG.freeze) { heli.update(dt * timeScale, vehicle); train.update(dt * timeScale); }
+  devils.update(mode === 'paused' ? 0 : dt * timeScale, camera);
+  if (mode !== 'paused') vultures.update(dt * timeScale);
   heli.group.visible = !aboard || DEBUG.cam.length >= 3;
   const hearing = mode === 'race' || mode === 'finished';
   audio.update(vehicle, hearing, aboard ? 9 : heli.group.position.distanceTo(camera.position),
@@ -606,6 +614,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, setupPanel, audio, heli, train, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, setupPanel, audio, heli, train, devils, vultures, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);
