@@ -57,8 +57,10 @@ function previewSvg(t) {
   for (const st of t.stamps) {
     if (st.s0 !== undefined) continue;
     if (st.type === 'ring') { extra += `<circle cx="${f(st.cx)}" cy="${f(st.cz)}" r="${f(st.r)}" class="ob ring"/>`; continue; }
-    const b = stampBounds(st), hw = Math.max((st.w || 10) / 2, 1.2 * u);
-    extra += `<rect x="${f(b.x0)}" y="${f(st.z - hw)}" width="${f(b.x1 - b.x0)}" height="${f(2 * hw)}" class="ob${hw > 30 ? ' field' : ''}"/>`;
+    const b = stampBounds(st), hw = Math.max((st.w || 10) / 2, 1.2 * u), kind = stampSurface(st);
+    // soft ground in the colours the routes use for it; a whole field (the dunes) as a pale wash
+    const cls = hw > 30 ? ' field' : kind === 'sand' ? ' k3' : kind === 'mud' ? ' k4' : kind === 'water' ? ' k5' : '';
+    extra += `<rect x="${f(b.x0)}" y="${f(st.z - hw)}" width="${f(b.x1 - b.x0)}" height="${f(2 * hw)}" class="ob${cls}"/>`;
   }
   const [sx, sz, tx, tz] = t.start;
   // the start line: a bar across the course
@@ -289,8 +291,9 @@ export class Hud {
       if (st.s0 !== undefined) continue;
       ctx.fillStyle = 'rgba(255,122,26,0.55)'; ctx.strokeStyle = 'rgba(255,122,26,0.8)'; ctx.lineWidth = 1.5;
       if (st.type === 'ring') { const [x, y] = this._mapXY(st.cx, st.cz); ctx.beginPath(); ctx.arc(x, y, st.r * this._mapScale, 0, 7); ctx.stroke(); continue; }
-      const b = stampBounds(st), hw = (st.w || 10) / 2;
+      const b = stampBounds(st), hw = (st.w || 10) / 2, kind = stampSurface(st);
       if (hw > 30) ctx.fillStyle = 'rgba(240,190,110,0.3)';          // a whole field (the dunes): a pale wash
+      else if (kind) ctx.fillStyle = kind === 'water' ? '#3d9bff' : kind === 'mud' ? '#a0693c' : '#e9b64f';   // as along a course
       const [x0, y0] = this._mapXY(b.x0, st.z - hw), [x1, y1] = this._mapXY(b.x1, st.z + hw);
       ctx.fillRect(x0, y0, x1 - x0, Math.max(2, y1 - y0));
     }

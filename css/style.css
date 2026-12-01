@@ -113,6 +113,7 @@ button.trk i { display: block; font-style: normal; font-weight: 700; color: var(
 .prev .st { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .prev .fin { fill: #111214; stroke: rgba(244, 242, 236, 0.95); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .prev .ob { fill: rgba(255, 122, 26, 0.75); } .prev .ob.field { fill: rgba(240, 190, 110, 0.35); }
+.prev .ob.k3 { fill: #e9b64f; } .prev .ob.k4 { fill: #a0693c; } .prev .ob.k5 { fill: #3d9bff; }
 .prev .ob.ring { fill: none; stroke: rgba(255, 122, 26, 0.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.16); cursor: default; }
 .trkhint { margin-top: 8px; font-size: 14px; color: rgba(244, 242, 236, 0.7); }
