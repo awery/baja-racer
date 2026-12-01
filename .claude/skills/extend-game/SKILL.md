@@ -61,9 +61,12 @@ stage's ghost is the whole run: about 140 kB for Vulture Pass),
 
 ## Shader hooks (three.js r187)
 
-- `addSkyAmbient(material, { upNormal, noLightMap, detail })` in `js/lighting.js` adds the
+- `addSkyAmbient(material, { upNormal, noLightMap, detail, retro })` in `js/lighting.js` adds the
   hemisphere ambient, the baked terrain shadow / occlusion map and, optionally, close-up grain.
-  Use it (via `lambert(...)` in `scenery.js`) for anything standing in the world.
+  Use it (via `lambert(...)` in `scenery.js`) for anything standing in the world. `retro` makes a
+  surface retroreflective (signs, reflector posts: the local lights come back towards the lamp);
+  give such an object a glint too (`buildGlints` in `scenery.js`), or it hardly shows: the sign
+  itself cannot get brighter than its colour.
 - Local lights (headlights, floodlight) are separated from the sun in the light loop by
   `lightLoops()`: baked shadows only dim the sun or moon, and local lights are wrapped a little
   onto grazed surfaces. The marker it splits on is `NUM_SUN_LIGHTS` (new in recent three.js),

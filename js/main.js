@@ -174,6 +174,7 @@ if (lightDef.headlights) {
   beam.position.set(0, 1.2, 0.9);
   truck.group.add(beam, beam.target);
   setHeadlights(headlightLevel);
+  scenery.setLamp(beam);
 }
 
 // At night the tail lamps throw a red pool on the ground behind the truck, stronger under braking.

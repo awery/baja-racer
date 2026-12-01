@@ -60,19 +60,30 @@ function lightLoops(wrap) {
   if (i < 0) return null;                              // unknown three.js layout: leave the shader alone
   let local = src.slice(0, i);
   if (wrap) local = local.replaceAll('RE_Direct( directLight, geometryPosition, geometryNormal,', `RE_Direct( directLight, geometryPosition, normalize( geometryNormal + directLight.direction * ${wrap.toFixed(2)} ),`);
+  // Retroreflective sheeting (RETRO defined) sends a local light's light back towards the light:
+  // it is seen where the eye is close to the line from the surface to the lamp, which from
+  // behind the truck it is for everything its headlights reach. The lobe is wide (full within
+  // about 8 degrees, gone by 20) because the camera rides several metres behind the lamps.
+  local = local.replace(/RE_Direct\( directLight,[^;]*;/g, (call) => `${call}
+    #ifdef RETRO
+      retroLight += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ) * smoothstep( 0.94, 0.9994, dot( geometryViewDir, directLight.direction ) );
+    #endif`);
   return local + '\nlocalDiffuse = reflectedLight.directDiffuse; localSpecular = reflectedLight.directSpecular;\n' + src.slice(i);
 }
 const LOOPS_WRAPPED = lightLoops(0.6), LOOPS_PLAIN = lightLoops(0);
+const LOCAL_DECL = 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 ), retroLight = vec3( 0.0 );\n';
 const splitLights = (fs, loops) => (loops
-  ? fs.replace('#include <lights_fragment_begin>', 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 );\n' + loops)
-  : fs.replace('#include <lights_fragment_begin>', 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 );\n#include <lights_fragment_begin>'));
+  ? fs.replace('#include <lights_fragment_begin>', LOCAL_DECL + loops)
+  : fs.replace('#include <lights_fragment_begin>', LOCAL_DECL + '#include <lights_fragment_begin>'));
 
 // opts.detail     fine world-space grain on top of the colour map (scanned boulders seen close up)
 // opts.upNormal   light as if facing the sky (foliage cards)
 // opts.noLightMap skip the baked light map (geometry outside the height map)
+// opts.retro      retroreflective (signs, reflector bands): how much more of the headlights it sends
+//                 back towards them than a matt surface of its colour would scatter that way
 export function addSkyAmbient(material, opts = {}) {
   const prev = material.onBeforeCompile;
-  const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sky' + (opts.upNormal ? 'U' : '') + (opts.noLightMap ? 'N' : '') + (opts.detail ? 'D' : '');
+  const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sky' + (opts.upNormal ? 'U' : '') + (opts.noLightMap ? 'N' : '') + (opts.detail ? 'D' : '') + (opts.retro ? 'R' + opts.retro : '');
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
     Object.assign(shader.uniforms, lightUniforms);
@@ -92,7 +103,8 @@ export function addSkyAmbient(material, opts = {}) {
           }
           #include <project_vertex>`);
     }
-    let fs = shader.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
+    let fs = shader.fragmentShader.replace('#include <common>', /* glsl */`#include <common>${opts.retro ? `
+      #define RETRO ${(opts.retro / Math.PI).toFixed(3)}` : ''}
       uniform vec3 uSkyAmb; uniform vec3 uGroundAmb; uniform sampler2D uLightTex;
       varying vec2 vLightUv; varying vec3 vDetailPos; uniform sampler2D uDetailTex;`);
     if (opts.detail) {
@@ -112,6 +124,13 @@ export function addSkyAmbient(material, opts = {}) {
         reflectedLight.directDiffuse = localDiffuse + ( reflectedLight.directDiffuse - localDiffuse ) * baked.r;
         float hemi = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
         reflectedLight.indirectDiffuse += mix(uGroundAmb, uSkyAmb, hemi) * baked.g * BRDF_Lambert(diffuseColor.rgb);
+        #ifdef RETRO
+          // The light crosses the sheeting's coloured layer twice, in and out, so it comes back in
+          // the colour squared: deeper, and it keeps its hue through the tone mapping, which
+          // bleaches bright orange to yellow. It saturates at 1.6 times that: sheeting looks as
+          // bright near as far, until the beam runs out.
+          reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * 1.6 * ( 1.0 - exp( - retroLight * ( RETRO / 1.6 ) ) );
+        #endif
       }`);
     shader.fragmentShader = splitLights(fs, LOOPS_WRAPPED);
   };

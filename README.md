@@ -94,7 +94,8 @@ Picacho Climb is run the same way (one run, the ghost of your best), on the usua
 checkpoints cutting the climb into four parts; the finish screen also gives the height gained.
 
 Three lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows),
-**Midday** and **Night** (moonlight, stars, and the truck's headlights). Like the track, changing
+**Midday** and **Night** (moonlight, stars, and the truck's headlights; the corner boards and the
+stakes along the course are reflective and flare up in your beam). Like the track, changing
 it reloads the page.
 
 The FPS overlay shows the frame rate, average / 1%-low / worst frame times, the current render
@@ -297,7 +298,12 @@ At night the moon takes the sun's place in all three, dim and blue. The truck ca
 spot light (its light bar), a floodlight hangs over the start line, and the course markers,
 corner boards and banners glow faintly so the track can be read beyond the beam. Those local
 lights ignore the baked moon shadows, and are bent slightly towards surfaces they only graze so
-that flat ground far ahead still catches the beam.
+that flat ground far ahead still catches the beam. The corner boards, the stakes and their tape,
+and the Proving Ground's name boards are retroreflective: they send the beam back towards the
+truck, so from behind it they shine in their own colour (the sheeting's colour squared, which
+keeps its hue through the tone mapping), and an additive glint (one instanced draw call, worked
+out in the vertex shader from the beam, and empty where the beam does not reach) gives them the
+glow a reflector seems to have.
 
 ## Small things that help
 

@@ -12,6 +12,9 @@ import { addSkyAmbient } from './lighting.js';
 import { stampBounds } from './stamps.js';
 
 const lambert = (o, ambientOpts) => addSkyAmbient(new THREE.MeshLambertMaterial(o), ambientOpts);
+// Retroreflection of the signs, and of the stakes and their tape: how many times brighter than
+// matt paint of the same colour they look when the headlights are behind the eye (see addSkyAmbient)
+const RETRO_SIGN = 12, RETRO_TAPE = 20;
 
 const TILE = 256;
 
@@ -340,6 +343,71 @@ function sponsorTexture() {
 }
 
 // ---------------------------------------------------------------------------------------
+// Glints: the soft glow a reflector seems to have around it when headlights catch it, which the
+// tone-mapped sign itself cannot show (it is already as bright as its colour goes). One additive
+// camera-facing quad per reflector, all in one draw call; each works out in its vertex shader how
+// much of the truck's beam it sends back to the eye, the way the sheeting's shading does (see
+// addSkyAmbient's `retro`), and collapses to nothing when that is nothing (beam off, out of the
+// cone, out of range, or seen from far off the beam's line): unlit glints cost no pixels.
+// list: { x, y, z, nx, ny, nz (facing; 0, 0, 0 for a round post), color: [r, g, b] (display), w, h }
+function buildGlints(list) {
+  const n = list.length, geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const at = (size) => new THREE.InstancedBufferAttribute(new Float32Array(n * size), size);
+  const aPos = at(3), aNrm = at(3), aCol = at(3), aSize = at(2);
+  list.forEach((g, i) => {
+    aPos.setXYZ(i, g.x, g.y, g.z); aNrm.setXYZ(i, g.nx, g.ny, g.nz);
+    aCol.setXYZ(i, g.color[0], g.color[1], g.color[2]); aSize.setXY(i, g.w / 2, g.h / 2);
+  });
+  Object.entries({ aPos, aNrm, aCol, aSize }).forEach(([k, a]) => geo.setAttribute(k, a));
+  geo.instanceCount = n;
+  const uniforms = {
+    uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, 0, 1) },
+    uLampCos: { value: 1 }, uLampPen: { value: 1 }, uLampI: { value: 0 }, uLampRange: { value: 1 }, uLampDecay: { value: 1 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: /* glsl */`
+      attribute vec3 aPos, aNrm, aCol; attribute vec2 aSize;
+      uniform vec3 uLampPos, uLampDir; uniform float uLampCos, uLampPen, uLampI, uLampRange, uLampDecay;
+      varying vec2 vUv; varying vec3 vCol;
+      void main() {
+        vec3 L = uLampPos - aPos; float d = length(L); L /= d;
+        // the light arriving (three.js's spot cone and distance falloff), times the return lobe
+        float spot = smoothstep(uLampCos, uLampPen, dot(-L, uLampDir));
+        float fall = pow(d, -uLampDecay) * pow(clamp(1.0 - pow(d / uLampRange, 4.0), 0.0, 1.0), 2.0);
+        float facing = dot(aNrm, aNrm) > 0.5 ? abs(dot(aNrm, L)) : 1.0;
+        float lobe = smoothstep(0.94, 0.9994, dot(normalize(cameraPosition - aPos), L));
+        float glow = 1.0 - exp(-uLampI * spot * fall * facing * lobe * 2.5);
+        vCol = aCol * glow; vUv = position.xy;
+        vec4 mv = viewMatrix * vec4(aPos, 1.0);
+        mv.xyz += normalize(-mv.xyz) * 0.5;                     // in front of the sign it stands for
+        mv.xy += position.xy * aSize * step(0.01, glow);        // (a dark glint is a point: no pixels)
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec2 vUv; varying vec3 vCol;
+      void main() {
+        float r2 = dot(vUv, vUv);
+        gl_FragColor = vec4(vCol * max(0.0, 0.75 * exp(-9.0 * r2) + 0.25 * exp(-3.0 * r2) - 0.05), 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 10; mesh.name = 'glints';
+  const p = new THREE.Vector3(), t = new THREE.Vector3();
+  // follow the truck's beam (a SpotLight); its intensity is 0 with the headlights off
+  mesh.follow = (beam) => {
+    beam.updateWorldMatrix(true, false); beam.target.updateWorldMatrix(true, false);
+    beam.getWorldPosition(p); beam.target.getWorldPosition(t);
+    uniforms.uLampPos.value.copy(p); uniforms.uLampDir.value.subVectors(t, p).normalize();
+    uniforms.uLampCos.value = Math.cos(beam.angle); uniforms.uLampPen.value = Math.cos(beam.angle * (1 - beam.penumbra));
+    uniforms.uLampI.value = beam.intensity; uniforms.uLampRange.value = beam.distance || 1e9; uniforms.uLampDecay.value = beam.decay;
+  };
+  return mesh;
+}
+
+// ---------------------------------------------------------------------------------------
 // ---------------------------------------------------------------------------------------
 // Stand-in shadows. Real shadow mapping only covers the area around the truck; beyond it every
 // cactus, boulder and bush gets a soft dark strip laid on the ground along the sun direction.
@@ -467,8 +535,9 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     return out.setFromUnitVectors(upAxis, nv);
   };
   const scan = (name, o = {}) => lambert({ map: props.tex[name], ...o });
-  // At night the course furniture shows a little of its own light (reflective tape, lit banners),
-  // so the course can be read beyond the headlights. No-ops by day.
+  // At night the course furniture shows a little of its own light (lit banners; and the signs and
+  // stakes, which are reflective and light up in the headlights, a faint glow), so the course can
+  // be read beyond the headlights. No-ops by day.
   const night = !!(sky && sky.preset.night);
   const lit = (k, map) => (night ? { emissive: new THREE.Color(k, k, k), ...(map ? { emissiveMap: map } : {}) } : {});
   const group = new THREE.Group();
@@ -707,14 +776,20 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   };
   const headingQuat = (out) => out.setFromAxisAngle(up, Math.atan2(smp.tx, smp.tz));
 
+  // reflectors that glint in the headlights at night (see buildGlints)
+  const glints = night ? [] : null;
+  const TAPE_GLINT = [[1.0, 0.42, 0.12], [0.3, 0.52, 1.0]], BOARD_GLINT = [0.9, 0.36, 0.08];
+
   // stakes along both edges
   const stakeGeo = mergeGeometries([
     new THREE.CylinderGeometry(0.03, 0.035, 1.25, 6).translate(0, 0.62, 0),
   ]);
-  const stakeMat = lambert({ color: 0xffffff, ...lit(0.22) });
+  // white reflector posts: they glow only a little of their own, and light up in the headlights
+  const stakeMat = lambert({ color: 0xffffff, ...lit(0.08) }, { retro: RETRO_TAPE });
   const stakes = new TiledInstances(group, stakeGeo, stakeMat, { castShadow: true, far: 500 });
   const ribbonGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6).translate(0, 1.1, 0);
-  const ribbons = new TiledInstances(group, ribbonGeo, lambert({ color: 0xffffff }), { castShadow: false, far: 400 });
+  // the coloured band on each stake is reflective tape: a line of reflectors in the headlights
+  const ribbons = new TiledInstances(group, ribbonGeo, lambert({ color: 0xffffff }, { retro: RETRO_TAPE }), { castShadow: false, far: 400 });
   const P = new THREE.Vector3();
   for (let s = 12; s < track.length - 6; s += 24) {
     for (const side of [1, -1]) {
@@ -722,6 +797,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       q.setFromEuler(e.set((rnd() - 0.5) * 0.12, rnd() * 6, (rnd() - 0.5) * 0.12));
       stakes.add(P.x, P.y - 0.1, P.z, q, 1, 1, 1);
       ribbons.add(P.x, P.y - 0.1, P.z, q, 1, 1, 1, side > 0 ? 0xff5a14 : 0x1d6fe0);
+      if (glints) glints.push({ x: P.x, y: P.y + 1.0, z: P.z, nx: 0, ny: 0, nz: 0, color: TAPE_GLINT[side > 0 ? 0 : 1], w: 0.7, h: 0.7 });
     }
   }
   stakes.build(); ribbons.build();
@@ -731,7 +807,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const boardGeoL = new THREE.PlaneGeometry(2.2, 0.55).translate(0, 1.25, 0);
   const boardGeoR = boardGeoL.clone();
   { const uv = boardGeoR.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); }
-  const boardMat = lambert({ map: chevTex, side: THREE.DoubleSide, ...lit(0.3, chevTex) });
+  // (reflective sheeting: the orange shines back in the headlights, the black arrows do not)
+  const boardMat = lambert({ map: chevTex, side: THREE.DoubleSide, ...lit(0.1, chevTex) }, { retro: RETRO_SIGN });
   const boardsL = new TiledInstances(group, boardGeoL, boardMat), boardsR = new TiledInstances(group, boardGeoR, boardMat);
   const postGeo = mergeGeometries([new THREE.BoxGeometry(0.06, 1.5, 0.06).translate(-0.9, 0.75, -0.04), new THREE.BoxGeometry(0.06, 1.5, 0.06).translate(0.9, 0.75, -0.04)]);
   const posts = new TiledInstances(group, postGeo, lambert({ color: 0x6b5a45 }));
@@ -749,6 +826,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     // seen from the driver, a board whose local +x points to the driver's left needs flipped art for a left turn
     (left ? boardsR : boardsL).add(P.x, P.y - 0.05, P.z, q, 1, 1, 1);
     posts.add(P.x, P.y - 0.05, P.z, q, 1, 1, 1);
+    if (glints) glints.push({ x: P.x, y: P.y + 1.2, z: P.z, nx: Math.sin(yaw), ny: 0, nz: Math.cos(yaw), color: BOARD_GLINT, w: 3.4, h: 1.4 });
     colliders.add({ x: P.x, z: P.z, r: 0.5, top: P.y + 1.5 });
   }
   boardsL.build(); boardsR.build(); posts.build();
@@ -787,7 +865,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       ctx.fillText(st.label, W / 2, i * ROW + ROW / 2 + 3, W - 36);
     });
     const tex2 = new THREE.CanvasTexture(c); tex2.colorSpace = THREE.SRGBColorSpace; tex2.anisotropy = 8;
-    const signMat = lambert({ map: tex2, ...lit(0.35, tex2) });
+    const signMat = lambert({ map: tex2, ...lit(0.12, tex2) }, { retro: RETRO_SIGN });
     const postMat = lambert({ color: 0x6b5a45 });
     const BW = 3.6, BH = BW * (ROW / W), postGeo2 = new THREE.BoxGeometry(0.07, 2.1, 0.07);
     stamps.forEach((st, i) => {
@@ -1070,6 +1148,9 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     else group.add(buildFakeShadows(casters, terrain, sky));
   }
   const culled = farTiles.slice();
+  const glintMesh = glints && glints.length ? buildGlints(glints) : null;
+  if (glintMesh) group.add(glintMesh);
+  let lamp = null;
 
   // far tiles show the low-detail boulders
   const LOD_NEAR = 100;
@@ -1080,7 +1161,10 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       t.hi.visible = near && shown; t.lo.visible = !near && shown;
     }
     for (const t of culled) t.mesh.visible = t.box.distanceToPoint(camPos) < t.far;
+    if (glintMesh && lamp) glintMesh.follow(lamp);
   };
+  // the truck's headlight beam, which the reflectors' glints answer to
+  const setLamp = (beam) => { lamp = beam; };
 
-  return { group, colliders, update, landmarks };
+  return { group, colliders, update, landmarks, setLamp };
 }
