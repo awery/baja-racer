@@ -30,12 +30,29 @@ const controlsHtml = (play) => `
 // A course drawn small for its menu card, the same way up as the minimap: the centreline, the
 // start line in orange, the finish of a point-to-point course as a ring, and a free-drive
 // course's obstacles. Lines keep their width whatever the course's size.
+// The line also says what the road is like (t.shade, one value per stretch between two points):
+// white where it is gentle, salmon where it is steep, red where it is very steep, and the
+// minimap's yellow, brown and blue through sand, mud and water. Whoops break it into dashes and
+// each jump is a bead on it. Two loops of the same shape then look as different as they drive.
 function previewSvg(t) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const [x, z] of t.outline) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const size = Math.max(x1 - x0, z1 - z0) * 1.16, u = size / 60;          // u: one pixel of the drawing
   const f = (v) => v.toFixed(0);
   const d = 'M' + t.outline.map(([x, z]) => f(x) + ' ' + f(z)).join('L') + (t.open ? '' : 'Z');
+  const P = t.outline, at = (j) => P[j % P.length];
+  let marks = '';
+  for (const kind of [1, 2, 3, 4, 5]) {
+    // one path per kind: a run of stretches of that kind is one stroke
+    let run = '';
+    (t.shade || []).forEach((s, j) => {
+      if (s !== kind || (t.open && j + 1 >= P.length)) return;
+      run += (t.shade[j - 1] === kind ? '' : 'M' + f(P[j][0]) + ' ' + f(P[j][1])) + 'L' + f(at(j + 1)[0]) + ' ' + f(at(j + 1)[1]);
+    });
+    if (run) marks += `<path d="${run}" class="ln k${kind}"/>`;
+  }
+  for (const w of t.whoops || []) marks += `<path d="M${w.map(([x, z]) => f(x) + ' ' + f(z)).join('L')}" class="wh"/>`;
+  const beads = (t.jumps || []).map(([x, z]) => `<circle cx="${f(x)}" cy="${f(z)}" r="${(1.7 * u).toFixed(1)}" class="jp"/>`).join('');
   let extra = '';
   for (const st of t.stamps) {
     if (st.s0 !== undefined) continue;
@@ -47,7 +64,7 @@ function previewSvg(t) {
   // the start line: a bar across the course
   const bar = `<line x1="${f(sx + tz * 4.5 * u)}" y1="${f(sz - tx * 4.5 * u)}" x2="${f(sx - tz * 4.5 * u)}" y2="${f(sz + tx * 4.5 * u)}" class="st"/>`;
   const fin = t.open ? `<circle cx="${f(t.finish[0])}" cy="${f(t.finish[1])}" r="${(3.2 * u).toFixed(1)}" class="fin"/>` : '';
-  return `<svg class="prev" viewBox="${f((x0 + x1 - size) / 2)} ${f((z0 + z1 - size) / 2)} ${f(size)} ${f(size)}" aria-hidden="true">${extra}<path d="${d}" class="ln"/>${bar}${fin}</svg>`;
+  return `<svg class="prev" viewBox="${f((x0 + x1 - size) / 2)} ${f((z0 + z1 - size) / 2)} ${f(size)} ${f(size)}" aria-hidden="true">${extra}<path d="${d}" class="ln"/>${marks}${bar}${beads}${fin}</svg>`;
 }
 
 export class Hud {
@@ -160,7 +177,8 @@ export class Hud {
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
         ${t.preview}<b>${t.name}</b><span>${t.blurb}</span>
         <i>${t.playground ? 'Free drive, no clock' : (t.length / 1000).toFixed(1) + ' km · ' + (best != null ? 'Best ' + formatTime(best) : 'No time yet')}</i></button>`;
-    }).join('') + `</div><div class="trkhint"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</div>`;
+    }).join('') + `</div><div class="trkhint"><span><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</span>
+      <span class="lgd"><i class="k1"></i>steep <i class="k2"></i>very steep <b></b>jump <i class="k3"></i>sand <i class="k4"></i>mud <i class="k5"></i>water</span></div>`;
     if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
     if (this.stage) {
       this.recordsEl.innerHTML = race.bestLap != null

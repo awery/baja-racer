@@ -33,7 +33,6 @@ export class Terrain {
     this.scale = this.cell / CELL;               // map size relative to the usual one
     this.lcell = (N * this.cell) / LN;
     this.dfN = Math.ceil((2 * this.half) / DF_CELL) + 1;
-    world.cell = this.cell; world.half = this.half;
     // per-mesa rotation and bounding radius, precomputed
     this.mesas = P.mesas.map((m) => {
       const a = (m[4] * Math.PI) / 180;
@@ -44,14 +43,45 @@ export class Terrain {
     this.nA = new Noise2D(seed);
     this.nB = new Noise2D(seed + 101);
     this.nC = new Noise2D(seed + 202);
-    this.height = new Float32Array(N * N);
-    this.info = new Uint8Array(N * N * 4);
-    this.light = new Uint8Array(LN * LN * 2).fill(255);     // r = sun visibility, g = ambient occlusion
+    // The maps themselves are made by generate(): a Terrain that is only asked for roadProfile()
+    // (the menu's previews of the courses not being played) costs next to nothing.
+    this.height = null; this.info = null; this.light = null; this.surf = null;
     this.minH = 0; this.maxH = 0;
     this.playaLevel = 0;
-    // r = soft sand, g = mud, b = water depth (0..WATER_MAX); only for courses that have such ground
-    this.surf = (P.stamps || []).some((st) => stampSurface(st)) ? new Uint8Array(SN * SN * 4) : null;
     this.waters = [];                    // pools: { x0, x1, z0, z1, level }
+  }
+
+  // The lake bed's level: the average height of the hills it replaces, a little lower
+  _lakeLevel() {
+    const PLAYA = this.playa;
+    let pl = 0, pc = 0;
+    for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) {
+      pl += this._hills(PLAYA[0] + a * PLAYA[2] * 0.6, PLAYA[1] + b * PLAYA[3] * 0.6); pc++;
+    }
+    return pl / pc - 1.5;
+  }
+
+  // The road's height at every sample of the centreline, without building the height map: the
+  // landscape's formula along the route, smoothed and with the authored jumps, whoops, crests and
+  // dips added, the way generate() grades the road (less the fine detail and what stamps do).
+  // Good to a metre or so: enough to say where a course is steep.
+  roadProfile() {
+    const tr = this.track, n = tr.count, W = this.p.profileWindow;
+    const level = this.playa ? this._lakeLevel() : 0;
+    const raw = new Float32Array(n), tmp = new Float32Array(n), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = tr.px[i], z = tr.pz[i];
+      raw[i] = lerp(this._hills(x, z) + this._rim(x, z), level, this._playaMask(x, z));
+    }
+    const at = tr.open ? (i) => (i < 0 ? 0 : i >= n ? n - 1 : i) : (i) => (((i % n) + n) % n);
+    const pass = (src, dst) => {
+      let acc = 0;
+      for (let j = -W; j <= W; j++) acc += src[at(j)];
+      for (let i = 0; i < n; i++) { dst[i] = acc / (2 * W + 1); acc += src[at(i + W + 1)] - src[at(i - W)]; }
+    };
+    pass(raw, tmp); pass(tmp, out);
+    for (let i = 0; i < n; i++) out[i] += tr.feat[i];
+    return out;
   }
 
   // ---- large-scale analytic shape (no track influence) -----------------------------
@@ -137,6 +167,12 @@ export class Terrain {
   async generate(onProgress = async () => {}) {
     const track = this.track, open = track.open;
     const CELL = this.cell, HALF = this.half, DF_N = this.dfN;
+    world.cell = this.cell; world.half = this.half;         // this is now the map being played
+    this.height = new Float32Array(N * N);
+    this.info = new Uint8Array(N * N * 4);
+    this.light = new Uint8Array(LN * LN * 2).fill(255);     // r = sun visibility, g = ambient occlusion
+    // r = soft sand, g = mud, b = water depth (0..WATER_MAX); only for courses that have such ground
+    this.surf = (this.p.stamps || []).some((st) => stampSurface(st)) ? new Uint8Array(SN * SN * 4) : null;
     await onProgress(0.02, 'Surveying the course');
 
     // 1. coarse distance field to the centreline (distance + nearest sample index)
@@ -174,13 +210,7 @@ export class Terrain {
     const coarse = new Float32Array(CN * CN);
     // playa level: average hills height over the lake bed
     const PLAYA = this.playa, P = this.p;
-    if (PLAYA) {
-      let pl = 0, pc = 0;
-      for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) {
-        pl += this._hills(PLAYA[0] + a * PLAYA[2] * 0.6, PLAYA[1] + b * PLAYA[3] * 0.6); pc++;
-      }
-      this.playaLevel = pl / pc - 1.5;
-    }
+    if (PLAYA) this.playaLevel = this._lakeLevel();
     const cPlaya = new Float32Array(CN * CN), cDune = new Float32Array(CN * CN);
     for (let j = 0; j < CN; j++) {
       const z = -HALF + (j - 1) * cstep;

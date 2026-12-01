@@ -100,6 +100,16 @@ button.trk i { display: block; font-style: normal; font-weight: 700; color: var(
 /* the course's outline, bottom right of its card: the name above it keeps the card's full width */
 .trk .prev { position: absolute; right: 9px; bottom: 8px; width: 60px; height: 60px; overflow: visible; }
 .prev .ln { fill: none; stroke: rgba(244, 242, 236, 0.92); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* what the road is like: steep, very steep, sand, mud, water (the last three as on the minimap) */
+.prev .k1 { stroke: #ff9f8a; } .prev .k2 { stroke: #ff3b30; } .prev .k3 { stroke: #e9b64f; } .prev .k4 { stroke: #a0693c; } .prev .k5 { stroke: #3d9bff; }
+.prev .wh { fill: none; stroke: #16171a; stroke-width: 2.6; stroke-dasharray: 1.2 1.7; vector-effect: non-scaling-stroke; }
+.prev .jp { fill: #f4f2ec; stroke: #111214; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trkhint { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+/* (the legend sits over the live scene, beyond the menu's dark side: it gets a backing of its own) */
+.lgd { font-size: 12.5px; white-space: nowrap; background: rgba(14, 15, 18, 0.6); border-radius: 4px; padding: 2px 9px 3px 0; }
+.lgd i { display: inline-block; width: 13px; height: 3px; border-radius: 2px; margin: 0 4px 3px 9px; vertical-align: middle; }
+.lgd b { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin: 0 4px 2px 9px; vertical-align: middle; background: #f4f2ec; box-shadow: 0 0 0 1px #111214; }
+.lgd .k1 { background: #ff9f8a; } .lgd .k2 { background: #ff3b30; } .lgd .k3 { background: #e9b64f; } .lgd .k4 { background: #a0693c; } .lgd .k5 { background: #3d9bff; }
 .prev .st { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .prev .fin { fill: #111214; stroke: rgba(244, 242, 236, 0.95); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .prev .ob { fill: rgba(255, 122, 26, 0.75); } .prev .ob.field { fill: rgba(240, 190, 110, 0.35); }

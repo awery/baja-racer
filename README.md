@@ -23,7 +23,11 @@ Three circuits, a long stage, a hill climb and a test area, one truck, one playe
   marked obstacles for trying the truck and its suspension (see below).
 
 Pick the track in the menu (click a card, or press `T`); each card shows the course's outline,
-with its start line in orange and, on the stage and the hill climb, a ring at the finish. Switching reloads the page, because the
+with its start line in orange and, on the stage and the hill climb, a ring at the finish. The
+outline also says what the road is like, which its shape alone does not (Mesa Loop and
+Rattlesnake Ridge are much the same shape): white where it is gentle, salmon where it is steeper
+than 8%, red above 15%, yellow, brown and blue through sand, mud and water, broken into dashes
+over whoops, with a bead at each jump. Switching reloads the page, because the
 whole landscape is regenerated for each course.
 
 ## Run it

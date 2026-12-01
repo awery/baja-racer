@@ -23,6 +23,7 @@ import { Telemetry } from './telemetry.js';
 import { createWater } from './water.js';
 import { SetupPanel } from './setupPanel.js';
 import { createHelicopter } from './helicopter.js';
+import { stampSurface } from './stamps.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = { auto: params.has('auto'), nomenu: params.has('nomenu'), cam: (params.get('cam') || '').split(',').filter(Boolean).map(Number), ff: Number(params.get('ff') || 0), s: params.get('s'), freeze: params.has('freeze'), nohud: params.has('nohud') };
@@ -66,15 +67,39 @@ const trackDef = trackById(params.get('track') || stored('bajadust.track') || TR
 const track = new Track(trackDef);
 const PLAY = !!trackDef.playground;         // proving ground: free drive, no race
 const trackList = TRACKS.map((def) => {
-  const t = def === trackDef ? track : new Track(def), a = {}, b = {};
-  // the course's shape for its menu card: about 160 points of the centreline, and its two lines
-  const outline = [];
-  for (let i = 0, n = Math.ceil(t.count / 160); i < t.count; i += n) outline.push([t.px[i], t.pz[i]]);
-  if (t.open) outline.push([t.px[t.count - 1], t.pz[t.count - 1]]);
+  const t = def === trackDef ? track : new Track(def), a = {}, b = {}, play = !!def.playground;
+  // The course's shape for its menu card: about 160 points of the centreline and its two lines,
+  // and what the road is like between each point and the next (`shade`), which is what tells two
+  // courses of the same shape apart: 0 gentle, 1 steep (over 8%), 2 very steep (over 15%),
+  // 3 sand, 4 mud, 5 water. The grades come from the landscape's formula along the route (a few
+  // milliseconds a course), not from a generated terrain.
+  const n = t.count, every = Math.ceil(n / 160), outline = [], shade = [];
+  const h = play ? null : new Terrain(t).roadProfile();
+  const at = t.open ? (i) => Math.max(0, Math.min(n - 1, i)) : (i) => ((i % n) + n) % n;
+  const soft = (i) => {
+    for (const st of def.terrain.stamps || []) {
+      const kind = stampSurface(st);
+      if (!kind) continue;
+      const inside = st.s0 !== undefined ? i * t.step >= st.s0 && i * t.step <= st.s0 + st.len
+        : t.px[i] > st.x0 && t.px[i] < st.x1 && Math.abs(t.pz[i] - st.z) < st.w / 2;
+      if (inside) return kind === 'sand' ? 3 : kind === 'mud' ? 4 : 5;
+    }
+    return 0;
+  };
+  for (let i = 0; i < n; i += every) {
+    outline.push([t.px[i], t.pz[i]]);
+    if (play) { shade.push(0); continue; }
+    let g = 0, c = 0, ground = 0;
+    for (let k = i; k < Math.min(i + every, n); k++) { g += Math.abs(h[at(k + 10)] - h[at(k - 10)]) / (20 * t.step); c++; ground = ground || soft(k); }
+    shade.push(ground || (g / c > 0.15 ? 2 : g / c > 0.08 ? 1 : 0));
+  }
+  if (t.open) outline.push([t.px[n - 1], t.pz[n - 1]]);
   t.sample(t.startS, a); t.sample(t.finishS, b);
+  const jumps = def.features.filter((f) => f.type === 'jump').map((f) => { const p = t.sample(f.s, {}); return [p.x, p.z]; });
+  const whoops = def.features.filter((f) => f.type === 'whoops').map((f) => { const run = []; for (let s = f.s0; s <= f.s1; s += 6) { const p = t.sample(s, {}); run.push([p.x, p.z]); } return run; });
   return {
-    id: def.id, name: def.name, blurb: def.blurb, playground: !!def.playground, length: t.raceLength, best: bestLapFor(def.id),
-    outline, open: t.open, start: [a.x, a.z, a.tx, a.tz], finish: [b.x, b.z], stamps: def.playground ? def.terrain.stamps : [],
+    id: def.id, name: def.name, blurb: def.blurb, playground: play, length: t.raceLength, best: bestLapFor(def.id),
+    outline, shade, jumps, whoops, open: t.open, start: [a.x, a.z, a.tx, a.tz], finish: [b.x, b.z], stamps: play ? def.terrain.stamps : [],
   };
 });
 // time of day: ?light=<id> wins, otherwise the one used last time
