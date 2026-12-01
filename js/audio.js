@@ -4,12 +4,17 @@
 // through what the pipes and the ear add. The resonances are fixed frequencies (a pipe does not
 // change length with the revs), then mild saturation and a low-pass that opens with the throttle.
 // Returns { set(rpm, throttle, active, time) }. Also used with an OfflineAudioContext by the tests.
+//
+// The engine sounds at ENGINE_PITCH times the revs the gearbox and the HUD work with. Those run
+// to 7200 rpm, where eight cylinders fire 480 times a second: the note of a small, busy engine.
+// A big V8 is heard lower than that (about 385 Hz at the top here, 70 Hz at idle).
+export const ENGINE_PITCH = 0.8;
 export async function createEngine(ctx, dest) {
   await ctx.audioWorklet.addModule(new URL('./engineWorklet.js', import.meta.url));
   const node = new AudioWorkletNode(ctx, 'v8-exhaust', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
   const rpm = node.parameters.get('rpm'), load = node.parameters.get('load');
   const peak = (f, q, db) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = db; return b; };
-  const boom = peak(105, 1.1, 7), body = peak(330, 1.4, 5), bark = peak(900, 1.8, 2);
+  const boom = peak(85, 0.9, 6), body = peak(230, 1.2, 4), bark = peak(750, 1.6, 1);
   const shaper = ctx.createWaveShaper();
   const curve = new Float32Array(1024);
   for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(1.7 * x) / Math.tanh(1.7); }
@@ -20,10 +25,10 @@ export async function createEngine(ctx, dest) {
   node.connect(boom).connect(body).connect(bark).connect(pre).connect(shaper).connect(tone).connect(gain).connect(dest);
   return {
     set(r, thr, active, t) {
-      rpm.setTargetAtTime(Math.max(500, r), t, 0.03);
+      rpm.setTargetAtTime(Math.max(500, r * ENGINE_PITCH), t, 0.03);
       load.setTargetAtTime(thr, t, 0.04);
-      bark.gain.setTargetAtTime(2 + 6 * thr, t, 0.05);
-      tone.frequency.setTargetAtTime(900 + r * 0.45 + thr * 3200, t, 0.05);
+      bark.gain.setTargetAtTime(1 + 5 * thr, t, 0.05);
+      tone.frequency.setTargetAtTime(800 + r * 0.33 + thr * 2600, t, 0.05);
       gain.gain.setTargetAtTime(active ? 0.7 + 0.32 * thr + 0.14 * (r / 7200) : 0, t, 0.08);
     },
   };

@@ -223,7 +223,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/telemetry.js`     | Suspension gauges, air time and jump read-out |
 | `js/setupPanel.js`    | Truck setup sliders and presets (Proving Ground) |
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
-| `js/audio.js`, `js/engineWorklet.js` | Synthesised sound; the engine is a per-sample V8 exhaust model (firing order, two banks, pipe resonances) |
+| `js/audio.js`, `js/engineWorklet.js` | Synthesised sound; the engine is a per-sample cross-plane V8 exhaust model (firing order, two banks that fill, saturate and arrive differently, pipe resonances) |
 | `js/chaseCamera.js`, `js/input.js`, `js/hud.js`, `js/main.js` | Camera, input, HUD/menus, game loop |
 
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js

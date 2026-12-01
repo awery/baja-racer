@@ -64,8 +64,14 @@ hide things in the evaluated script (`object.visible = false`) and measure again
 
 ## Engine sound: `node tools/dev/audio-check.mjs [prefix]`
 
-Renders 11 s offline and checks that the strongest tone is the firing frequency (rpm / 15) at
-idle, under load, at the redline, on the overrun and cruising, with no clipping. With a prefix
+Renders 13 s offline and checks that the strongest tone is the firing frequency (sounded rpm /
+15; the engine sounds at `ENGINE_PITCH` = 0.8 of the game's revs) or one of its rumble tones, at
+idle, under load, at the redline, on the overrun and cruising, with no clipping. It also prints
+what gives the sound its weight: the share of energy per band, the centre of the spectrum, and
+the level of the cross-plane rumble (3/8, 1/2 and 5/8 of the firing frequency) in the two
+channels added together. Reference for a big V8: over three quarters of the energy below 300 Hz
+at mid revs under load, rumble about 8 to 10 dB under the firing tone. The rumble has to be
+measured in mono: a rumble that only exists as a left/right difference cancels on speakers. With a prefix
 it also writes a WAV the user can listen to and a spectrogram you can read. You cannot hear it:
 say so, and ask the user how it sounds.
 
