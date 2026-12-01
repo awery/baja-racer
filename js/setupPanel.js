@@ -18,6 +18,7 @@ const PARAMS = [
   ['frontDrive', 'Drive to front', 0, 1, 0.05, (v) => (v === 0 ? 'rear only' : v === 1 ? 'front only' : pct(v)), 'Share of the drive sent to the front wheels. 0% is rear-wheel drive: slides and spins its wheels. The stock truck sends 30% forward.'],
   ['frontDiff', 'Front diff', null, DIFFS, DIFF_TIP],
   ['rearDiff', 'Rear diff', null, DIFFS, DIFF_TIP],
+  ['aids', 'Stability aid', null, [[1, 'On'], [0, 'Off']], 'On (stock): the truck straightens itself as soon as it starts to slide, and spinning wheels keep their side grip. Off: it slides as far as you drive it to, and wheelspin breaks the driven wheels loose, so it can power-slide and drift (and spin). Only a slide past about 30 degrees is still reined in.'],
   ['grip', 'Tyre grip', 0.7, 1.3, 0.05, pct, 'How much the tyres hold, on every surface.'],
   ['pressure', 'Tyre pressure', 8, 40, 1, (v) => `${v} psi · ${(v * 0.0689).toFixed(1)} bar`, 'Aired down, the tyres float over sand and mud and pull away where hard tyres dig in, but they steer lazily and roll harder on hard ground, and big hits squash them to the rim. Pumped up, they are sharp on the lake bed and bog down in soft ground. Stock is 22 psi.'],
 ];
@@ -28,7 +29,7 @@ const PRESETS = [
   ['Stiff', { springs: 1.6, damping: 1.4, antiRoll: 1.6, rideHeight: -0.04 }],
   ['Crawler', { springs: 0.85, damping: 1.1, antiRoll: 0.3, rideHeight: 0.1, power: 0.8, frontDrive: 0.5, grip: 1.15, pressure: 12, finalDrive: 5.38, frontDiff: DIFF_LOCKED, rearDiff: DIFF_LOCKED }],
   ['Sand', { springs: 0.85, rideHeight: 0.04, power: 1.15, frontDrive: 0.4, pressure: 12, finalDrive: 4.11 }],
-  ['Rear-drive', { frontDrive: 0, power: 1.2, antiRoll: 1.3, rearDiff: DIFF_LOCKED }],
+  ['Rear-drive', { frontDrive: 0, power: 1.2, antiRoll: 1.3, rearDiff: DIFF_LOCKED, aids: 0 }],
 ];
 const KEY = 'bajadust.setup';
 

@@ -132,8 +132,15 @@ in `js/stamps.js`.
 
 `V` opens a panel that changes the truck as you drive: spring stiffness, dampers, ride height,
 anti-roll bars, engine power, final drive, the share of drive sent to the front wheels, the front
-and rear differentials, tyre grip and tyre pressure, plus a few presets (Stock, Soft, Stiff,
-Crawler, Sand, Rear-drive). Hover a setting for what it does.
+and rear differentials, the stability aid, tyre grip and tyre pressure, plus a few presets (Stock,
+Soft, Stiff, Crawler, Sand, Rear-drive). Hover a setting for what it does.
+
+The stock truck carries a stability aid: it straightens itself as soon as it starts to slide, and
+wheels spun by the engine keep their side grip, so it puts its power down instead of going
+sideways. Switched off (the Rear-drive preset does), wheelspin breaks the driven wheels loose and
+the truck slides as far as you drive it to: flat out on full lock it spins, and steering into the
+slide holds it, which is how to drift round the skid pad. A slide past about 30° is still reined
+in a little, so it can be caught on a keyboard.
 
 A shorter final drive (stock is 3.73 : 1) pulls harder at low speed and climbs better, but the
 automatic shifts sooner and the shortest gearing runs out of revs at about 155 km/h; the stock

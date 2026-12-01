@@ -38,11 +38,13 @@ export const DIFF_OPEN = 0, DIFF_LSD = 1, DIFF_LOCKED = 2;
 
 // What the setup panel can change, as multipliers of SPEC (rideHeight in metres, frontDrive as
 // the share of drive sent to the front axle, pressure in psi, finalDrive as the axle ratio, the
-// diffs as DIFF_*). At these stock values applySetup() changes nothing.
+// diffs as DIFF_*, aids 1 or 0). At these stock values applySetup() changes nothing.
 export const STOCK_SETUP = {
   springs: 1, damping: 1, rideHeight: 0, antiRoll: 1, power: 1, frontDrive: SPEC.frontDrive, grip: 1, pressure: SPEC.tyrePressure,
-  finalDrive: SPEC.finalDrive, frontDiff: DIFF_LSD, rearDiff: DIFF_LSD,
+  finalDrive: SPEC.finalDrive, frontDiff: DIFF_LSD, rearDiff: DIFF_LSD, aids: 1,
 };
+
+const SLIDE_LOSS = 0.6;                  // share of its side grip a fully spun-up tyre loses (aid off)
 
 // Points on the body that can touch the ground (body frame)
 const BODY_POINTS = [
@@ -165,6 +167,10 @@ export class Vehicle {
     this.gearK = u.finalDrive / SPEC.finalDrive;
     this._gearing();
     this.frontDiff = u.frontDiff; this.rearDiff = u.rearDiff;
+    // The stability aid (stock: on) is two things: the yaw correction in step(), and spinning
+    // wheels keeping their side grip. Off, the truck slides as far as it is driven to and
+    // wheelspin breaks the driven axle loose, which is what a power slide or a drift needs.
+    this.aids = u.aids !== 0;
     this.rimF = this.tyreC > 0 ? SPEC.tyreSquash[1] / this.tyreC : this.tyreC < 0 ? SPEC.tyreSquash[0] / this.tyreC : Infinity;
   }
 
@@ -452,8 +458,16 @@ export class Vehicle {
             else want += Math.sign(want) * Math.max(0, Math.abs(want) - other);
           }
           w.avail = avail;
-          if (Math.abs(want) > avail) { w.spinning = true; fx += Math.sign(want) * avail; }
-          else fx += want;
+          if (Math.abs(want) > avail) {
+            w.spinning = true;
+            if (this.aids) fx += Math.sign(want) * avail;
+            else {
+              // no aid: a tyre spun up by more drive than it can take grips along its spin, not
+              // across it. The more it is over-driven, the less side force is left.
+              fy *= 1 - SLIDE_LOSS * Math.min(1, (Math.abs(want) - avail) / Math.max(1, maxF));
+              fx += Math.sign(want) * Math.min(Math.abs(want), Math.sqrt(Math.max(0, maxF * maxF - fy * fy)));
+            }
+          } else fx += want;
         }
         // a locked axle turns both wheels at one speed: in a turn its tyres scrub, the inner one
         // pushed and the outer one held back, which resists the turn
@@ -560,13 +574,16 @@ export class Vehicle {
         const vlatB = vel.x * bxx + vel.y * bxy + vel.z * bxz;
         const sp = Math.abs(vf);
         const fade = smoothstep(3, 12, sp) * (grounded / 4);
-        const asst = hand ? 0.25 : 1;
+        // (the handbrake, or the aid switched off in the setup, leaves the truck to slide: only a
+        // slide past about 30 degrees is still reined in, which keeps it catchable on a keyboard)
+        const loose = hand || !this.aids;
+        const asst = loose ? 0.25 : 1;
         let rDes = (vf * Math.tan(this.steer)) / (S.wheelbase * (1 + (sp * sp) / 900));
         const rMax = (1.05 * G) / Math.max(sp, 6);
         rDes = clamp(rDes, -rMax, rMax);
         tby += I[1] * 3.2 * (rDes - wy) * fade * asst;
         const beta = Math.atan2(vlatB, sp + 2);
-        const dead = hand ? 0.5 : 0.09;
+        const dead = loose ? 0.5 : 0.09;
         if (Math.abs(beta) > dead) tby += I[1] * 7.0 * (beta - Math.sign(beta) * dead) * fade;
       }
     }

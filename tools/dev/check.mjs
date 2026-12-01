@@ -19,7 +19,9 @@
 //              away in sand and mud better than stock, stock better than pumped up, soak up the
 //              washboard better, and at 8 psi strike their rims on the big whoops; a shorter final
 //              drive launches harder and the shortest meets the rev limiter; a locked rear axle
-//              turns wider; low range creeps, holds the truck back downhill and tops out low
+//              turns wider; low range creeps, holds the truck back downhill and tops out low; the
+//              rear-drive truck does not slide on the skid pad with the stability aid on, and
+//              with it off a driver who steers into the slide can hold it
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
 //   articulation  crawling the articulation lane at walking pace: open differentials are stuck even
@@ -241,6 +243,20 @@ if (on('setup')) {
   };
   const rad = [{}, { rearDiff: 2 }].map(radius);
   report(rad[1] > rad[0] * 1.1, `turning circle at 15 m/s, half lock, LSD / locked rear: ${rad.map((r) => r.toFixed(1)).join(' / ')} m (expect locked > 10% wider)`);
+  // stability aid: on, wheelspin does not turn into a slide; off, a slide can be caught and held
+  const slide = (aids) => {
+    const v = new Vehicle(terrain); v.applySetup({ ...STOCK_SETUP, frontDrive: 0, power: 1.2, antiRoll: 1.3, rearDiff: 2, aids }); v.reset(165, -25, Math.PI / 2, 10);
+    let max = 0, held = 0;
+    for (let t = 0; t < 14; t += DT) {
+      // the nose's angle to the direction of travel; the driver turns in, then steers to hold 25 degrees of it
+      const b = Math.atan2(v.vel.x * v.R[0] + v.vel.y * v.R[3] + v.vel.z * v.R[6], Math.abs(v.speed) + 0.5) * 57.3;
+      v.step(DT, { throttle: Math.abs(b) > 40 ? 0.3 : 1, brake: 0, steer: t < 1.2 ? 1 : Math.max(-1, Math.min(1, (-25 - b) * -0.06 + 0.25)), handbrake: false });
+      if (t > 2) { max = Math.max(max, Math.abs(b)); if (Math.abs(b) > 15 && Math.abs(b) < 60) held += DT; }
+    }
+    return { max, held, moving: v.speed > 2 };
+  };
+  const sOn = slide(1), sOff = slide(0);
+  report(sOn.max < 8 && sOff.held > 9 && sOff.moving, `rear-drive on the skid pad, steering into the slide: aid on, at most ${sOn.max.toFixed(0)} degrees of slide (expect < 8); aid off, 15-60 degrees held for ${sOff.held.toFixed(1)} s of 12 (expect > 9) and ${sOff.moving ? 'still moving' : 'SPUN TO A STOP'}`);
   // low range: creeps on the flat, holds the truck back down a 40 % slope, tops out near 85 km/h
   const low = (on) => {
     const st = def.terrain.stamps.find((x) => x.label === 'CLIMB 40%'), b = stampBounds(st);

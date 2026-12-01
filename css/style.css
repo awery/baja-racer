@@ -168,7 +168,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .setup .hd b { font-size: 15px; letter-spacing: 0.08em; color: var(--accent); }
 .setup .hd span { font-size: 12px; opacity: 0.7; }
 /* one line per setting: name, control, value */
-.setup .row { display: grid; grid-template-columns: 94px 1fr 96px; gap: 0 8px; align-items: center; min-height: 22px; font-size: 13px; }
+.setup .row { display: grid; grid-template-columns: 94px 1fr 96px; gap: 0 8px; align-items: center; min-height: 20px; font-size: 13px; }
 .setup .row > span { opacity: 0.8; font-weight: 600; white-space: nowrap; }
 .setup .row i { font-style: normal; font-weight: 700; text-align: right; white-space: nowrap; }
 .setup .row i.changed { color: var(--accent); }
