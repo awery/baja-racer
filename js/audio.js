@@ -42,8 +42,10 @@ export async function createEngine(ctx, dest) {
 export function hornCall(ctx, dest, echo, t0, { dist, pan = 0, doppler = 1, blasts }) {
   const env = ctx.createGain(), lp = ctx.createBiquadFilter(), out = ctx.createGain();
   env.gain.value = 0;
-  lp.type = 'lowpass'; lp.Q.value = 0.4; lp.frequency.value = Math.min(2800, Math.max(700, 2800 * 500 / dist));
-  out.gain.value = 0.5 * Math.min(1, 450 / dist);
+  // (louder than a horn a kilometre off would really be over a race engine, and brighter: its
+  // harmonics above 1 kHz, where the engine is quiet, are what lets it be heard over it)
+  lp.type = 'lowpass'; lp.Q.value = 0.4; lp.frequency.value = Math.min(3500, Math.max(1200, 3500 * 700 / dist));
+  out.gain.value = 1.2 * Math.min(1, 450 / dist);
   let node = out;
   if (ctx.createStereoPanner) { node = ctx.createStereoPanner(); node.pan.value = pan; out.connect(node); }
   env.connect(lp).connect(out);

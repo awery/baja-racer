@@ -328,7 +328,7 @@ All of it is synthesised as you play; there are no recordings. Besides the engin
 water and the helicopter, the desert has its own wind: it swells, rises in pitch and moves from
 ear to ear with the same gusts that run across the course and swing the checkpoint flags, and
 in the strongest ones it whistles through the scrub; in a dust storm it roars. The railway has grade crossings for dirt
-roads (one every two kilometres or so, not drawn), and the trains blow their five-chime horns for
+roads (one every 1.2 kilometres or so, not drawn), and the trains blow their five-chime horns for
 each: long, long, short, and a long one held until the crossing. You hear it as from where the
 locomotive is, a kilometre or more away: late, by the seconds the sound takes to arrive, mellowed
 by the distance, a little higher or lower as the train comes or goes, and answered by an echo off

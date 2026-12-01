@@ -5,7 +5,7 @@
 // locomotives and some sixty cars, rolling along at 70-90 km/h. Trains come one after another in
 // alternate directions, a different one each time; one is already on its way when a course loads.
 // At night the lead locomotive's headlight and ditch lights glow, and a red light marks the end.
-// The line has a grade crossing every two kilometres or so (dirt roads out in the desert, not
+// The line has a grade crossing every 1.2 kilometres or so (dirt roads out in the desert, not
 // drawn), and a train blows its horn for each one; `horns` queues the calls for the sound.
 //
 // Everything is far away: plain boxes and cylinders, a few instanced draw calls. Car frame:
@@ -288,9 +288,10 @@ export function createTrain(terrain, track, lightDef) {
     }
   };
 
-  // grade crossings, evenly spread along the line. A train blows for each from about 13 s out:
+  // grade crossings, one every 1.2 km or so along the line (so a horn about once a minute while a
+  // train is out). A train blows for each from about 13 s out:
   // long, long, short, and a last long one held until it reaches the crossing
-  const nX = Math.max(1, Math.round(LINE / 2200)), crossings = [];
+  const nX = Math.max(2, Math.round(LINE / 1200)), crossings = [];
   for (let i = 0; i < nX; i++) crossings.push(s0 + LINE * (i + 0.5) / nX);
   const LEAD_TIME = 13, horns = [];
   const blow = () => {
@@ -311,8 +312,8 @@ export function createTrain(terrain, track, lightDef) {
         if ((before - p) * (run.head - p) <= 0 && before !== p && p > s0 && p < s0 + LINE) blow();
       }
       const tail = run.head - run.dir * run.length;
-      // gone: the next one comes the other way, a minute or two later
-      if ((run.dir > 0 && tail > s0 + LINE + 60) || (run.dir < 0 && tail < s0 - 60)) { nextDir = -run.dir; run = null; wait = 40 + rnd() * 80; }
+      // gone: the next one comes the other way, half a minute to a minute later
+      if ((run.dir > 0 && tail > s0 + LINE + 60) || (run.dir < 0 && tail < s0 - 60)) { nextDir = -run.dir; run = null; wait = 20 + rnd() * 40; }
     } else if ((wait -= dt) <= 0) newRun(nextDir);
     place();
   };
