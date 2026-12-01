@@ -26,6 +26,7 @@ import { createHelicopter } from './helicopter.js';
 import { createTrain } from './train.js';
 import { createDustDevils } from './dustDevils.js';
 import { createVultures } from './vultures.js';
+import { createBlowingDust } from './blowingDust.js';
 import { stampSurface } from './stamps.js';
 
 const params = new URLSearchParams(location.search);
@@ -156,6 +157,8 @@ const devils = createDustDevils(terrain, lightDef);
 scene.add(devils.group);
 const vultures = createVultures(terrain, track, lightDef);
 scene.add(vultures.group);
+const blowing = createBlowingDust(lightDef);
+scene.add(blowing.group);
 hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
@@ -233,6 +236,7 @@ dust.material.uniforms.uColor.value.fromArray(lightDef.dustLit);
 if (lightDef.dustPale) dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustPale);
 else dust.material.uniforms.uColorPale.value.fromArray(lightDef.dustLit).lerp(new THREE.Color(0.9, 0.86, 0.78), 0.55);
 dust.material.uniforms.uColorShade.value.fromArray(lightDef.dustShade);
+dust.windK = lightDef.dustDrift ?? 1;
 const tyreTracks = new TyreTracks(scene, terrain);
 if (lightDef.trackMarks) tyreTracks.material.uniforms.uColor.value.fromArray(lightDef.trackMarks);
 const chase = new ChaseCamera(camera, terrain);
@@ -558,10 +562,13 @@ function frame(now) {
   if (mode !== 'paused' && !DEBUG.freeze) { heli.update(dt * timeScale, vehicle); train.update(dt * timeScale); }
   devils.update(mode === 'paused' ? 0 : dt * timeScale, camera);
   if (mode !== 'paused') vultures.update(dt * timeScale);
+  blowing.update(mode === 'paused' ? 0 : dt * timeScale, camera);
   heli.group.visible = !aboard || DEBUG.cam.length >= 3;
   const hearing = mode === 'race' || mode === 'finished';
-  audio.update(vehicle, hearing, aboard ? 9 : heli.group.position.distanceTo(camera.position),
-    scenery.gustAt(camera.position.x, camera.position.z), lightDef.wind ?? 1);
+  const gust = scenery.gustAt(camera.position.x, camera.position.z);
+  audio.update(vehicle, hearing, aboard ? 9 : heli.group.position.distanceTo(camera.position), gust, (lightDef.wind ?? 1) * (lightDef.windVolume ?? 1));
+  // in a dust storm the gusts thicken the air and the lulls let the view open out
+  if (lightDef.fogGust && scene.fog) scene.fog.density = lightDef.fogDensity * (1 + lightDef.fogGust * (gust - 0.85));
   // the train's horn: from where the locomotive is, pitched by its speed towards or away from us
   while (train.horns.length) {
     const h = train.horns.shift();
@@ -614,6 +621,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, setupPanel, audio, heli, train, devils, vultures, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

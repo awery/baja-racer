@@ -63,7 +63,7 @@ const FRAG = /* glsl */`
 export function createDustDevils(terrain, lightDef) {
   const group = new THREE.Group();
   const want = lightDef.dustDevils ?? 0;
-  if (!want) return { group, update() {} };
+  if (!want) return { group, update() {}, list: [] };
 
   const geo = new THREE.CylinderGeometry(1, 1, 1, 28, 22, true).translate(0, 0.5, 0);
   const shared = {

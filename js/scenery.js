@@ -770,6 +770,10 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const up = new THREE.Vector3(0, 1, 0);
   // the wind (x, z): one direction everywhere, as the dust drifts and the dunes lie; and its clock
   const WIND = new THREE.Vector2(0.5, 0.2).normalize(), windTime = { value: 0 };
+  // how windy the day is (1 ordinary; a dust storm blows harder and never quite lets up). A
+  // stronger wind lifts every gust; the shaders get the line only when it is needed.
+  const WIND_K = (sky && sky.preset.wind) || 1;
+  const stormGust = (v) => (WIND_K > 1 ? `${v} = min(1.15, ${v} * ${WIND_K.toFixed(3)} + ${((WIND_K - 1) * 0.25).toFixed(3)});` : '');
   const smp = {};
   const sidePoint = (s, lateral, out) => {
     track.sample(s, smp);
@@ -852,6 +856,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
             vec3 foot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             float tt = uWindTime - dot(foot.xz, uWind) * 0.08;               // gusts travel at 12 m/s
             float gust = 0.55 + 0.25 * sin(tt * 0.63 + 1.3) * sin(tt * 0.29) + 0.2 * sin(tt * 1.7 + 0.4);
+            ${stormGust('gust')}
             ${banner ? `
             float u = clamp(position.x / 1.2, 0.0, 1.0);                     // 0 at the pole, 1 at the free edge
             // two ripples at fixed speeds, a lazy one and the quicker one of a gust, mixed by the gust.
@@ -974,6 +979,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
             {
               float t = clamp(position.x / ${LEN.toFixed(1)}, 0.0, 1.0);
               float full = 0.78 + 0.22 * sin(uWindTime * 0.6) * sin(uWindTime * 0.23 + 1.0);     // gusts
+              ${WIND_K > 1 ? `full = min(1.0, full * ${WIND_K.toFixed(3)});` : ''}
               transformed.y += -(1.0 - full) * 1.9 * t * t - 0.12 * t * t + sin(t * 7.0 - uWindTime * 8.0) * 0.07 * t;
               transformed.z += cos(t * 5.5 - uWindTime * 6.3) * 0.06 * t;
             }`);
@@ -1333,10 +1339,12 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   };
   // the truck's headlight beam, which the reflectors' glints answer to
   const setLamp = (beam) => { lamp = beam; };
-  // how strong the gust is at (x, z) just now (0.1 to 1): the flags' formula, for the wind heard there
+  // how strong the gust is at (x, z) just now (0.1 to 1, more in a storm): the flags' formula,
+  // for the wind heard there
   const gustAt = (x, z) => {
     const tt = windTime.value - (x * WIND.x + z * WIND.y) * 0.08;
-    return 0.55 + 0.25 * Math.sin(tt * 0.63 + 1.3) * Math.sin(tt * 0.29) + 0.2 * Math.sin(tt * 1.7 + 0.4);
+    const g = 0.55 + 0.25 * Math.sin(tt * 0.63 + 1.3) * Math.sin(tt * 0.29) + 0.2 * Math.sin(tt * 1.7 + 0.4);
+    return WIND_K > 1 ? Math.min(1.15, g * WIND_K + (WIND_K - 1) * 0.25) : g;
   };
 
   return { group, colliders, update, landmarks, setLamp, gustAt };

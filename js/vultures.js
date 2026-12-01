@@ -61,7 +61,7 @@ function birdGeometry() {
 
 export function createVultures(terrain, track, lightDef) {
   const group = new THREE.Group();
-  if (!(lightDef.birds ?? !lightDef.night)) return { group, update() {} };
+  if (!(lightDef.birds ?? !lightDef.night)) return { group, update() {}, birds: [] };
   const rnd = mulberry32(0x7a1f);
   const L = track.length, pass = track.def && track.def.id === 'pass';
   const nK = Math.max(2, Math.min(8, Math.round(L / 1200)));

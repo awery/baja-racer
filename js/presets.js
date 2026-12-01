@@ -94,6 +94,40 @@ export const LIGHTING = {
     },
     floodlight: { color: [1.0, 0.92, 0.78], intensity: 32, distance: 85, decay: 1.4 },
   },
+  // Dust storm: a gale off the desert lifting the ground into the air. The sun is a pale disk in
+  // a brown sky, the light is dim, orange and nearly shadowless, and the dust closes the view to a
+  // few hundred metres, more in the lulls and less in the gusts (`fogGust`). `wind` scales the
+  // gusts (flags, windsocks, the sound of the wind), `windVolume` how loud the wind is heard (the
+  // engine has to stay audible over it), `dustDrift` how fast dust is carried off
+  // downwind, `blowing` the sheets of dust streaming past. The truck feels none of it: the
+  // physics is the same as on any other day, so lap times stay comparable.
+  storm: {
+    id: 'storm',
+    name: 'Dust storm',
+    sky: {
+      zenith: [0.3, 0.22, 0.15], falloff: 0.7, ground: [0.42, 0.32, 0.22],
+      glow: [1.0, 0.74, 0.46], glowAmt: 0.55, disk: [3.2, 2.7, 2.0], diskSize: 0.017,
+      cloudLit: [0.78, 0.6, 0.43], cloudShade: [0.42, 0.32, 0.23], cover: 0.7, edge: 0.3, cirrus: 0.1, cloudScale: 1.3, seed: 21.4,
+    },
+    sunDir: [0.47, 0.62, 0.63],
+    sunColor: [1.0, 0.84, 0.66],
+    sunIntensity: 1.4,
+    envIntensity: 0.6,
+    ambientSky: [0.74, 0.64, 0.52],
+    ambientGround: [0.52, 0.44, 0.35],
+    fogColor: [0.62, 0.47, 0.32],
+    fogDensity: 0.0042,
+    fogGust: 0.7,
+    exposure: 1.12,
+    shadowRange: 46,
+    fakeShadow: 0.14,
+    dustLit: [0.74, 0.56, 0.39], dustShade: [0.46, 0.37, 0.28],
+    wind: 1.7, windVolume: 0.55, dustDrift: 22,
+    blowing: { count: 64, alpha: 0.42 },
+    birds: false,
+    glare: { color: [1.0, 0.8, 0.55], size: 0.7, strength: 0.3 },
+    grade: { saturation: 0.78, contrast: 0.06, shadows: [1.0, 0.98, 0.96], highlights: [1.03, 1.0, 0.94] },
+  },
 };
 
 export function lightingById(id) {

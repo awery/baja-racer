@@ -120,7 +120,7 @@ button.trk i { display: block; font-style: normal; font-weight: 700; color: var(
 .prev .ob.ring { fill: none; stroke: rgba(255, 122, 26, 0.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.16); cursor: default; }
 .trkhint { margin-top: 8px; font-size: 14px; color: rgba(244, 242, 236, 0.7); }
-.trkhint a { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.trkhint a { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .trkhint a.sel { color: var(--accent); font-weight: 700; text-decoration: none; cursor: default; }
 .records { font-size: 16px; margin: 10px 0 12px; display: flex; gap: 22px; flex-wrap: wrap; opacity: 0.92; }
 .records b { color: var(--accent); margin-left: 4px; }

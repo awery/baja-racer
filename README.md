@@ -99,10 +99,14 @@ there is modelled a little more coarsely in exchange.
 Picacho Climb is run the same way (one run, the ghost of your best), on the usual map, with its
 checkpoints cutting the climb into four parts; the finish screen also gives the height gained.
 
-Three lighting presets, chosen in the menu: **Golden hour** (default: low warm sun, long shadows),
-**Midday** and **Night** (moonlight, stars, and the truck's headlights; the corner boards and the
-stakes along the course are reflective and flare up in your beam). Like the track, changing
-it reloads the page.
+Four times of day, chosen in the menu: **Golden hour** (default: low warm sun, long shadows),
+**Midday**, **Night** (moonlight, stars, and the truck's headlights; the corner boards and the
+stakes along the course are reflective and flare up in your beam) and **Dust storm**: a gale
+lifting the desert into the air, the sun a pale disk in a brown sky, the view closed down to a few
+hundred metres (less in the gusts, more in the lulls), sheets of dust streaming past low over the
+ground, your own dust torn off sideways, the flags and windsocks straining, and the wind loud. The
+truck does not feel the wind, so lap times stay comparable with the other times of day. Like the
+track, changing it reloads the page.
 
 The FPS overlay shows the frame rate, average / 1%-low / worst frame times, the current render
 resolution, draw calls and triangles, plus a rolling frame-time plot with 60 and 30 fps guide
@@ -234,10 +238,11 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/train.js`         | The freight trains on the railway out beyond the course: route, embankment, cars, lights |
 | `js/dustDevils.js`    | Dust devils wandering across the flats by day |
 | `js/vultures.js`      | Vultures circling in thermals by day |
+| `js/blowingDust.js`   | Sheets of dust streaming past in a dust storm |
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
-| `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
+| `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade, wind) |
 | `js/sky.js`, `js/lighting.js` | Painted sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading, shared detail noise |
 | `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain (including sand, mud and water) |
 | `js/water.js`         | Water surface: sky reflection, depth, rings from the wheels |
@@ -250,7 +255,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
-URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
+URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` / `?light=storm` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 
@@ -307,7 +312,7 @@ open cylinder shaped into a column in its vertex shader (a skirt of dust at the 
 leaning downwind above), with spinning, rising dust drawn in its fragment shader
 (`js/dustDevils.js`). Turkey vultures circle in thermals near the course, a few to a group, banked
 into the turn and rocking on their wings, with more of them over Vulture Pass (`js/vultures.js`).
-Neither comes out at night.
+Neither comes out at night or in a dust storm.
 
 ## The helicopter
 
@@ -322,7 +327,7 @@ are the views from it.
 All of it is synthesised as you play; there are no recordings. Besides the engine, the tyres, the
 water and the helicopter, the desert has its own wind: it swells, rises in pitch and moves from
 ear to ear with the same gusts that run across the course and swing the checkpoint flags, and
-in the strongest ones it whistles through the scrub. The railway has grade crossings for dirt
+in the strongest ones it whistles through the scrub; in a dust storm it roars. The railway has grade crossings for dirt
 roads (one every two kilometres or so, not drawn), and the trains blow their five-chime horns for
 each: long, long, short, and a long one held until the crossing. You hear it as from where the
 locomotive is, a kilometre or more away: late, by the seconds the sound takes to arrive, mellowed

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const MAX = 1100;
 
-function puffTexture() {
+export function puffTexture() {
   const S = 128;
   const c = document.createElement('canvas');
   c.width = c.height = S;
@@ -35,6 +35,7 @@ export class Dust {
   // opts.wind   whether the particles drift with the breeze
   constructor(scene, opts = {}) {
     this.fall = opts.fall ?? -0.12; this.drag = opts.drag ?? 1.6; this.wind = opts.wind ?? true;
+    this.windK = 1;            // how hard the wind carries the dust off (a dust storm sets more)
     const quad = new THREE.PlaneGeometry(1, 1);
     const g = new THREE.InstancedBufferGeometry();
     g.index = quad.index;
@@ -220,7 +221,7 @@ export class Dust {
         continue;
       }
       const drag = Math.exp(-this.drag * dt), wind = this.wind ? dt : 0;
-      this.vx[i] = this.vx[i] * drag + 0.5 * wind; this.vz[i] = this.vz[i] * drag + 0.2 * wind;
+      this.vx[i] = this.vx[i] * drag + 0.5 * wind * this.windK; this.vz[i] = this.vz[i] * drag + 0.2 * wind * this.windK;
       this.vy[i] = this.vy[i] * drag - this.fall * dt;
       this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
       this.rot[i] += this.spin[i] * dt;

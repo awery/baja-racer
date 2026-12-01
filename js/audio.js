@@ -91,7 +91,9 @@ export function createBreeze(ctx, dest, nbuf) {
       R.g.gain.setTargetAtTime(a * (0.85 + 0.15 * Math.cos(t * 0.53)), t, 0.25);
       L.f.frequency.setTargetAtTime(240 + 420 * gust, t, 0.4);
       R.f.frequency.setTargetAtTime(260 + 400 * gust, t, 0.4);
-      const w = Math.min(1, Math.max(0, (gust - 0.62) / 0.3));
+      // the whistle comes as a gust builds; in a storm's steady gale (gust above 1) it mostly drops
+      // out under the roar instead of holding one note
+      const w = Math.min(1, Math.max(0, (gust - 0.62) / 0.3)) * Math.min(1, Math.max(0.25, (1.2 - gust) / 0.25));
       whistle.g.gain.setTargetAtTime(on * strength * 0.15 * w * w, t, 0.4);
       whistle.f.frequency.setTargetAtTime(760 + 520 * gust + 60 * Math.sin(t * 1.3), t, 0.3);
     },
