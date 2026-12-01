@@ -177,8 +177,8 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .telemetry .att .rev { stroke: rgba(20, 24, 30, 0.9); stroke-width: 0.35; }
 .telemetry .att.reversing .rev { fill: #fff; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #cfe2ff); }
 .telemetry .att .dusta { fill: #ffa51e; } .telemetry .att .dustb { fill: #4b86ff; }
-.telemetry .att.hl1 .head { fill: #d9c98f; }
-.telemetry .att.hl2 .head, .telemetry .att.hl3 .head, .telemetry .att.hl3 .roof { fill: #fff6d8; filter: drop-shadow(0 0 1.5px #ffeaa8); }
+.telemetry .att.hl1 .lamp.head { fill: #d9c98f; }
+.telemetry .att.hl2 .lamp.head, .telemetry .att.hl3 .lamp.head, .telemetry .att.hl3 .lamp.roof { fill: #fff6d8; filter: drop-shadow(0 0 1.5px #ffeaa8); }
 .telemetry .att .beam { fill: #ffefb8; opacity: 0; }
 .telemetry .att.hl1 .beam.head { opacity: 0.14; } .telemetry .att.hl2 .beam.head, .telemetry .att.hl3 .beam.head { opacity: 0.3; }
 .telemetry .att.hl3 .beam.roof { opacity: 0.24; }
