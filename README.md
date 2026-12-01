@@ -17,8 +17,8 @@ Three circuits, a long stage, a hill climb and a test area, one truck, one playe
   over a 50 m pass, dunes with the wind at your back, a sandy wash and a last jump before the flag.
 - **Picacho Climb** — a hill climb: 1.7 km from the flat to the top of a mountain, 180 m higher.
   A climbing traverse of its south face, a hairpin and a steep step onto the western shoulder, a
-  second hairpin, then the skyline: over the west top, down into a saddle and up a 28% wall to
-  the summit. A run takes about a minute and a quarter.
+  second hairpin, then the skyline: over the west top, down into a saddle and up a wall to the
+  summit, 32% on average and 40% at its steepest. A run takes about a minute and a quarter.
 - **Proving Ground** — no race, no clock: a flat lake bed to drive anywhere on, laid out with
   marked obstacles for trying the truck and its suspension (see below).
 
