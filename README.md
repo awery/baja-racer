@@ -84,6 +84,7 @@ name board at its entry and an orange mark on the minimap:
 
 | Lane | Obstacles |
 |---|---|
+| North | Articulation: eight holes a metre deep, alternately under the left and the right wheels, one wheelbase apart (see below) |
 | 1 | Whoops (0.7 m rollers every 9 m), big whoops (1.1 m every 14 m) |
 | 2 | Offset bumps (left and right wheels half a wave apart), washboard, speed bumps |
 | 3 | Jumps: 1.0 m and 1.7 m kickers, then a 2.6 m tabletop |
@@ -120,6 +121,13 @@ automatic shifts sooner and the shortest gearing runs out of revs at about 155 k
 truck already reaches its top speed, so the gearing only goes shorter. Each differential can be
 open (the wheel with less grip, or one in the air, sets the drive for both), limited-slip (stock)
 or locked (the drive goes where the grip is, but the axle scrubs and pushes wide in turns).
+
+The articulation lane is where the differentials show. Crawled at walking pace, two diagonally
+opposite wheels are over holes at once: the truck rocks onto three wheels and the fourth hangs in
+the air (dimmed on the gauges). With open differentials the hanging wheel takes the drive and the
+truck stops, on any throttle and in low range too. The stock limited-slip ones get through on
+half throttle and stall on a light one. Locked, it walks through on a light throttle. Taken at
+speed the truck skims over the holes, so it is the slow way that tells.
 
 `L` shifts the transfer case into low range and back, below 10 km/h (the gear shows as `L1`,
 `L2`, ...). Low range multiplies the gearing by 2.72: about 85 km/h at most, and off the throttle

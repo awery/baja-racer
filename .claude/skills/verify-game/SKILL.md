@@ -16,7 +16,8 @@ Pick the checks by what you touched. All commands run from the repo root.
 
 ## Physics and terrain: `node tools/dev/check.mjs`
 
-About a minute, no browser. Groups can be named: `hash laps obstacles soft climb`.
+About two minutes, no browser. Groups can be named: `hash laps obstacles soft climb dunes setup
+articulation`.
 
 - **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
 - **laps**: the autopilot's first lap must take exactly 120.74166666663902 s (Mesa Loop),
@@ -26,6 +27,9 @@ About a minute, no browser. Groups can be named: `hash laps obstacles soft climb
 - **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed
   by sand, mud and water within the expected ranges, pull away from rest in each, and be able
   to thread the rock climb.
+- **articulation**: crawled at walking pace, the articulation lane must stop open differentials
+  on full throttle, stop the stock limited-slip ones on a light throttle but let them through
+  on half, and let locked ones through on a light throttle.
 
 If you change physics or a course on purpose, update the reference values at the top of
 `tools/dev/check.mjs` in the same commit and say so in the message. The user should be told

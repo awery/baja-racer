@@ -131,6 +131,27 @@ const TYPES = {
       return -st.depth * roller(m / st.width) * ends(st, x, 8) * out.w;
     },
   },
+  // articulation: `n` deep holes, alternately under the left and the right wheels and one
+  // wheelbase (`gap`) apart, so two diagonally opposite wheels are over holes at the same time.
+  // The truck rocks onto three wheels and the fourth hangs clear: what the differentials do with
+  // a wheel that has nothing under it decides whether it drives on.
+  articulation: {
+    len: (st) => (st.n - 1) * st.gap + st.hole + 2 * st.lead,
+    at(st, x, z, out) {
+      out.w = shoulder(st, z, 1.5);
+      const v = z - st.z, a = st.hole / 2;
+      const k = Math.round((x - st.x0 - st.lead - a) / st.gap);
+      let h = 0;
+      // the holes nearest to this point: they do not overlap, so the deepest one is the ground
+      for (let i = Math.max(0, k - 1); i <= Math.min(st.n - 1, k + 1); i++) {
+        const side = i % 2 ? -1 : 1, du = Math.abs(x - st.x0 - st.lead - a - i * st.gap) / a;
+        if (du >= 1 || v * side <= 0) continue;
+        const across = smoothstep(0.05, 0.75, v * side) * (1 - smoothstep(st.w / 2 - 0.9, st.w / 2, v * side));
+        h = Math.min(h, -st.depth * (1 - smoothstep(0.3, 1, du)) * across);
+      }
+      return h;
+    },
+  },
   // side slope: rises across the lane at `angle` degrees to a crest, then falls away over `back` metres
   camber: {
     len: (st) => st.x1 - st.x0,

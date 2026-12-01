@@ -168,6 +168,9 @@ export const TRACKS = [
       playa: [85, -25, 470, 300],
       freeRoam: true,
       stamps: [
+        // a lane of its own north of the whoops: crawled, not raced, so it needs no run-up.
+        // `gap` is the truck's wheelbase, which puts diagonally opposite wheels over holes together
+        { type: 'articulation', label: 'ARTICULATION', x0: -60, n: 8, gap: 3.2, hole: 3, lead: 2, depth: 1, z: 134, w: 7 },
         { type: 'whoops', label: 'WHOOPS', x0: -170, x1: -62, z: 100, w: 12, h: 0.7, wl: 9 },
         { type: 'whoops', label: 'BIG WHOOPS', x0: -20, x1: 120, z: 100, w: 12, h: 1.1, wl: 14 },
         { type: 'whoops', label: 'OFFSET BUMPS', stagger: true, x0: -170, x1: -74, z: 70, w: 10, h: 0.55, wl: 8 },

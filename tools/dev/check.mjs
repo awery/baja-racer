@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb, dunes, setup
+//   node tools/dev/check.mjs laps       only the named groups: hash, laps, obstacles, soft, climb, dunes, setup, articulation
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
@@ -21,6 +21,9 @@
 //              turns wider; low range creeps, holds the truck back downhill and tops out low
 //   dunes      the truck crosses the dune field with the wind at 10 and 18 m/s and against it at
 //              10 m/s, and pulls away from rest in a trough
+//   articulation  crawling the articulation lane at walking pace: open differentials are stuck even
+//              on full throttle, the stock limited-slip ones are stuck on a light throttle and
+//              get through on half, locked ones get through on a light throttle
 // If you change the physics or a course on purpose, update the reference values below in the
 // same commit and say so in its message.
 import { createHash } from 'crypto';
@@ -245,6 +248,24 @@ if (on('setup')) {
   let lowTop = 0; for (let i = 0; i < 25 * 240 && t.pos.x < 230; i++) { t.step(DT, { throttle: 1, brake: 0, steer: along(t, -130), handbrake: false }); lowTop = Math.max(lowTop, t.speed * 3.6); }
   report(lo.down < 18 && hi.down > 30 && lo.creep > 2 && lo.creep < 6 && lowTop > 75 && lowTop < 90,
     `low range: down a 40 % slope coasting ${lo.down.toFixed(0)} km/h (high range ${hi.down.toFixed(0)}; expect < 18 and > 30), creep ${lo.creep.toFixed(1)} km/h (expect 2-6), top ${lowTop.toFixed(0)} km/h (expect 75-90)`);
+}
+
+if (on('articulation')) {
+  console.log('articulation');
+  const { def, terrain } = await proving();
+  const st = def.terrain.stamps.find((s) => s.type === 'articulation'), b = stampBounds(st);
+  // never faster than 1.5 m/s, so momentum cannot carry the truck over a hole
+  const crawl = (setup, throttle) => {
+    const v = new Vehicle(terrain); v.applySetup({ ...STOCK_SETUP, ...setup }); v.reset(b.x0 - 5, st.z, Math.PI / 2, 1);
+    let t = 0;
+    while (v.pos.x < b.x1 + 4 && t < 60 && v.upY > 0.2) { v.step(DT, { throttle: v.speed < 1.5 ? throttle : 0, brake: 0, steer: Math.max(-1, Math.min(1, (Math.PI / 2 - Math.atan2(v.R[2], v.R[8])) * 2.2 + (v.pos.z - st.z) * 0.25)), handbrake: false }); t += DT; }
+    return v.upY <= 0.2 ? 'rolled over' : t >= 60 ? `stuck ${(v.pos.x - b.x0).toFixed(0)} m in` : `through in ${t.toFixed(0)} s`;
+  };
+  const open = { frontDiff: 0, rearDiff: 0 }, locked = { frontDiff: 2, rearDiff: 2 };
+  for (const [name, setup, throttle, through] of [['open', open, 1, false], ['limited-slip', {}, 0.25, false], ['limited-slip', {}, 0.5, true], ['locked', locked, 0.25, true]]) {
+    const got = crawl(setup, throttle);
+    report(got.startsWith(through ? 'through' : 'stuck'), `${name.padEnd(12)} differentials, ${throttle * 100}% throttle: ${got} (expect ${through ? 'through' : 'stuck'})`);
+  }
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
