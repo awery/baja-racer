@@ -68,7 +68,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
 .overlay.loading { background: #0c0d0f; flex-direction: column; gap: 22px; }
 .overlay.menu { justify-content: flex-start; background: linear-gradient(90deg, rgba(8, 9, 11, 0.86) 0, rgba(8, 9, 11, 0.6) 34%, rgba(8, 9, 11, 0) 62%); }
-.overlay.pause, .overlay.finish { background: rgba(8, 9, 11, 0.55); backdrop-filter: blur(3px); }
+/* above the gauges and the setup panel, which come later in the page: they blur with the rest */
+.overlay.pause, .overlay.finish { background: rgba(8, 9, 11, 0.55); backdrop-filter: blur(3px); z-index: 2; }
 .title { font-size: clamp(64px, 9vw, 132px); font-weight: 800; font-style: italic; line-height: 0.9; letter-spacing: -0.01em; }
 .title em { color: var(--accent); font-style: italic; }
 .loading .bar { width: min(420px, 60vw); height: 6px; background: rgba(255, 255, 255, 0.14); border-radius: 3px; overflow: hidden; }
