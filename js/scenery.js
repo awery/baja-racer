@@ -767,6 +767,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   // course furniture
   // -------------------------------------------------------------------------------------
   const up = new THREE.Vector3(0, 1, 0);
+  // the wind (x, z): one direction everywhere, as the dust drifts and the dunes lie; and its clock
+  const WIND = new THREE.Vector2(0.5, 0.2).normalize(), windTime = { value: 0 };
   const smp = {};
   const sidePoint = (s, lateral, out) => {
     track.sample(s, smp);
@@ -831,19 +833,75 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   }
   boardsL.build(); boardsR.build(); posts.build();
 
-  // checkpoint flags
-  const flagPole = new THREE.CylinderGeometry(0.03, 0.04, 5.2, 6).translate(0, 2.6, 0);
-  const flagShape = new THREE.Shape();
-  flagShape.moveTo(0, 0); flagShape.lineTo(0.95, 0.3); flagShape.quadraticCurveTo(1.15, 2.2, 0.12, 3.9); flagShape.lineTo(0, 3.9); flagShape.closePath();
-  const flagGeo = new THREE.ShapeGeometry(flagShape, 8).translate(0.03, 1.2, 0);
-  const flagMat = lambert({ color: 0xff6a12, side: THREE.DoubleSide, ...(night ? { emissive: new THREE.Color(0.3, 0.1, 0.02) } : {}) }, { upNormal: true });
-  const poleMat = lambert({ color: 0xdedede });
+  // checkpoint flags: feather banners that live in the wind. In their vertex shaders the fabric
+  // ripples from the pole to the free edge, faster and deeper in gusts; in a gust the banner
+  // swings round its pole towards downwind (and back to face the track as it eases) and the pole
+  // bends a little. Gusts run downwind across the course, so the flags take them one after another.
+  // The banner is lit as if facing the sky, so its folds are shaded by hand (vFold). The shadow
+  // casters move the same way.
+  const flagWind = (mat, { banner = false, shade = false } = {}) => {
+    const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (prev) prev(shader, renderer);
+      shader.uniforms.uWindTime = windTime; shader.uniforms.uWind = { value: WIND };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uWindTime; uniform vec2 uWind; varying float vFold;')
+        .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+          {
+            vec3 foot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            float tt = uWindTime - dot(foot.xz, uWind) * 0.08;               // gusts travel at 12 m/s
+            float gust = 0.55 + 0.25 * sin(tt * 0.63 + 1.3) * sin(tt * 0.29) + 0.2 * sin(tt * 1.7 + 0.4);
+            ${banner ? `
+            float u = clamp(position.x / 1.2, 0.0, 1.0);                     // 0 at the pole, 1 at the free edge
+            float ph = 5.5 * u - tt * (4.0 + 3.0 * gust) + position.y * 0.7;
+            transformed.z += (0.07 + 0.15 * gust) * pow(u, 1.2) * sin(ph);
+            vFold = cos(ph) * pow(u, 0.7) * (0.4 + 0.6 * gust);
+            // round the pole towards downwind: by the sine of the angle between the banner and the
+            // wind (so not at all when it already points downwind, or straight into the wind), and
+            // not far, so that it still faces the drivers
+            vec3 ax = normalize((modelMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+            float a = 0.25 * gust * (ax.z * uWind.x - ax.x * uWind.y) + 0.05 * sin(tt * 2.3 + 1.7);
+            float ca = cos(a), sa = sin(a);
+            transformed.xz = vec2(transformed.x * ca + transformed.z * sa, transformed.z * ca - transformed.x * sa);` : ''}
+            // the pole bends downwind, more towards its top (5.2 m)
+            float hb = position.y / 5.2;
+            transformed.xz += (vec4(uWind.x, 0.0, uWind.y, 0.0) * modelMatrix).xz * (0.14 * gust * hb * hb);
+          }`);
+      if (shade) {
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vFold;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + 0.45 * vFold;');
+      }
+    };
+    mat.customProgramCacheKey = () => key + '|flagwind' + (banner ? 'B' : '') + (shade ? 'S' : '');
+    return mat;
+  };
+  const flagPole = new THREE.CylinderGeometry(0.03, 0.04, 5.2, 6, 8).translate(0, 2.6, 0);
+  // the banner: the feather shape (straight along the pole, a curved free edge) as a grid, so it can bend
+  const flagGeo = (() => {
+    const NU = 6, NV = 16, pos = [], idx = [];
+    // free edge: a quadratic curve from the bottom corner (0.95, 0.3) through (1.15, 2.2) to the top (0.12, 3.9)
+    const edgeAt = (t) => [(1 - t) * (1 - t) * 0.95 + 2 * t * (1 - t) * 1.15 + t * t * 0.12, (1 - t) * (1 - t) * 0.3 + 2 * t * (1 - t) * 2.2 + t * t * 3.9];
+    for (let j = 0; j <= NV; j++) {
+      const t = j / NV, [ex, ey] = edgeAt(t), py = 3.9 * t;
+      for (let i = 0; i <= NU; i++) { const u = i / NU; pos.push(0.03 + ex * u, 1.2 + py + (ey - py) * u, 0); }
+    }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const k = j * (NU + 1) + i; idx.push(k, k + 1, k + NU + 2, k, k + NU + 2, k + NU + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  })();
+  const flagMat = flagWind(lambert({ color: 0xff6a12, side: THREE.DoubleSide, ...(night ? { emissive: new THREE.Color(0.3, 0.1, 0.02) } : {}) }, { upNormal: true }), { banner: true, shade: true });
+  const poleMat = flagWind(lambert({ color: 0xdedede }));
+  const depth = (banner) => flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), { banner });
+  const flagDepth = depth(true), poleDepth = depth(false);
   for (const cp of checkpoints) {
     if (cp === 0) continue;
     for (const side of [1, -1]) {
       sidePoint(cp, side * (edge + 2.2), P);
       headingQuat(q);
       const pole = new THREE.Mesh(flagPole, poleMat), flag = new THREE.Mesh(flagGeo, flagMat);
+      pole.customDepthMaterial = poleDepth; flag.customDepthMaterial = flagDepth;
       for (const m of [pole, flag]) { m.position.copy(P); m.quaternion.copy(q); m.castShadow = true; group.add(m); }
       // the banner hangs from the pole towards the track, facing oncoming traffic
       flag.rotateY(side > 0 ? Math.PI - 0.25 : 0.25);
@@ -893,7 +951,6 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   // windsock: a striped sleeve on a pole, streaming with the wind that also carries the dust
   // (WIND, the same direction as the drift in particles.js and as the dunes' wind). The sleeve is
   // animated in its vertex shader: it fills and sags with slow gusts and a wave runs down it.
-  const WIND = new THREE.Vector2(0.5, 0.2).normalize(), windTime = { value: 0 };
   let sockParts = null;
   const windsock = (x, z) => {
     if (!sockParts) {

@@ -79,7 +79,9 @@ your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L
 letter printed on the key.
 
 Race format: 3 laps against the clock from a standing start, with six checkpoints per lap (bars
-across the course on the minimap: yellow for the next one, faint once passed). Your
+across the course on the minimap: yellow for the next one, faint once passed; on the course, a
+pair of orange feather flags that ripple and swing in the gusts, one flag after another as each
+gust runs downwind). Your
 best lap on each track is stored in the browser (localStorage) and replayed as a translucent ghost
 truck.
 
@@ -224,7 +226,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/terrainMesh.js`   | GPU geometry-clipmap terrain rendering + far mountains |
 | `js/truckModel.js`    | Procedural truck model, livery textures, LED lamps (stop, reverse, dust lights), articulated suspension |
 | `js/helicopter.js`    | The film helicopter that follows the truck: model, flight, lights |
-| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks |
+| `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock clutter) |
 | `js/particles.js`     | Dust |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade) |
