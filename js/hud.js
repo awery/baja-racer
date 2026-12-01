@@ -27,9 +27,9 @@ const controlsHtml = (play) => `
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · D-pad up restart · LB headlights · right stick look</p>`;
 
-// A course drawn small for its menu card, the same way up as the minimap: the centreline, the
-// start line in orange, the finish of a point-to-point course as a ring, and a free-drive
-// course's obstacles. Lines keep their width whatever the course's size.
+// A course drawn small for its menu card, the same way up as the minimap: the centreline, a
+// flag on its start / finish line (two on a point-to-point course), and a free-drive course's
+// obstacles. Lines keep their width whatever the course's size.
 // The line also says what the road is like (t.shade, one value per stretch between two points):
 // white where it is gentle, salmon where it is steep, red where it is very steep, and the
 // minimap's yellow, brown and blue through sand, mud and water. Whoops break it into dashes and
@@ -62,11 +62,23 @@ function previewSvg(t) {
     const cls = hw > 30 ? ' field' : kind === 'sand' ? ' k3' : kind === 'mud' ? ' k4' : kind === 'water' ? ' k5' : '';
     extra += `<rect x="${f(b.x0)}" y="${f(st.z - hw)}" width="${f(b.x1 - b.x0)}" height="${f(2 * hw)}" class="ob${cls}"/>`;
   }
-  const [sx, sz, tx, tz] = t.start;
-  // the start line: a bar across the course
-  const bar = `<line x1="${f(sx + tz * 4.5 * u)}" y1="${f(sz - tx * 4.5 * u)}" x2="${f(sx - tz * 4.5 * u)}" y2="${f(sz + tx * 4.5 * u)}" class="st"/>`;
-  const fin = t.open ? `<circle cx="${f(t.finish[0])}" cy="${f(t.finish[1])}" r="${(3.2 * u).toFixed(1)}" class="fin"/>` : '';
-  return `<svg class="prev" viewBox="${f((x0 + x1 - size) / 2)} ${f((z0 + z1 - size) / 2)} ${f(size)} ${f(size)}" aria-hidden="true">${extra}<path d="${d}" class="ln"/>${marks}${bar}${beads}${fin}</svg>`;
+  // Flags instead of marks: a chequered one planted on the start / finish line of a circuit;
+  // on a point-to-point course a plain orange one at the start and the chequered one at the
+  // finish. Upright whatever way the road runs; the cloth is 4 by 3 squares of two pixels.
+  const n1 = (v) => v.toFixed(1);
+  const flag = (x, z, chequered) => {
+    const top = z - 10 * u, c = 2 * u;
+    let cloth = `<rect x="${n1(x)}" y="${n1(top)}" width="${n1(4 * c)}" height="${n1(3 * c)}" class="cloth${chequered ? '' : ' go'}"/>`;
+    if (chequered) {
+      let dark = '';
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) if ((r + k) % 2 === 0) dark += `M${n1(x + k * c)} ${n1(top + r * c)}h${n1(c)}v${n1(c)}h${n1(-c)}z`;
+      cloth += `<path d="${dark}" class="chk"/>`;
+    }
+    return `<line x1="${n1(x)}" y1="${n1(z)}" x2="${n1(x)}" y2="${n1(top)}" class="pole"/>${cloth}`;
+  };
+  // (none on a free-drive course: there is no race to start or finish)
+  const flags = t.playground ? '' : t.open ? flag(t.start[0], t.start[1], false) + flag(t.finish[0], t.finish[1], true) : flag(t.start[0], t.start[1], true);
+  return `<svg class="prev" viewBox="${f((x0 + x1 - size) / 2)} ${f((z0 + z1 - size) / 2)} ${f(size)} ${f(size)}" aria-hidden="true">${extra}<path d="${d}" class="ln"/>${marks}${beads}${flags}</svg>`;
 }
 
 export class Hud {
