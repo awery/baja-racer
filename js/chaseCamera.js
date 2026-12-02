@@ -28,6 +28,7 @@ export class ChaseCamera {
     this.heliAim = new THREE.Vector3();
     this.bDir = new THREE.Vector3();  // bumper camera: its eased view direction and up
     this.bUp = new THREE.Vector3();
+    this.bBack = false;               // whether it is the view back from the tail
   }
 
   get modeName() { return MODES[this.mode].name; }
@@ -76,6 +77,8 @@ export class ChaseCamera {
     this.time += dt;
     const R = v.R, p = v.pos, cam = this.camera;
     const back = Math.abs(this.lookTarget) > 2;
+    // a cut, not a swing: the filter would turn the view through the truck and over the vertical
+    if (back !== this.bBack) { this.bBack = back; this.snap = true; }
     const side = back ? 0 : this.lookTarget;
     const od = side - this.orbit;
     this.orbit += Math.sign(od) * Math.min(Math.abs(od), Math.max(1.5, Math.abs(od) * 7) * dt);
