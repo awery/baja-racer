@@ -3,8 +3,10 @@
 
 With `lan` as a second argument (`python3 serve.py 8080 lan`) it also answers other devices on
 the local network, to try the game on a phone or tablet: open the address it prints there.
-(Over plain http from another device a browser withholds what it keeps for secure pages, so the
-engine is silent there; the published game, on https, has its sound.)
+(Over plain http from another device a browser withholds what it keeps for secure pages, audio
+worklets among them: the engine's sound is then computed on the page's main thread instead. It
+is the same sound, but it can crackle when the page is busy; the published game, on https, and
+this machine on localhost use the worklet.)
 
 Same as `python3 -m http.server`, except that it tells the browser not to cache anything.
 Without that, browsers keep old copies of some of the JavaScript modules for a while after an

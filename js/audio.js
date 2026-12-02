@@ -11,10 +11,43 @@
 // to 7200 rpm, where eight cylinders fire 480 times a second: the note of a small, busy engine.
 // A big V8 is heard lower than that (about 385 Hz at the top here, 70 Hz at idle).
 export const ENGINE_PITCH = 0.8;
+// The synthesiser on the main thread, for a page that gets no AudioWorklet. Browsers keep
+// worklets for secure pages, and the game opened by this machine's address on the network (a
+// phone trying it over plain http) is not one. The worklet's module is loaded here instead, with
+// the two names it expects from a worklet defined for the moment, and its processor fills the
+// buffers of a ScriptProcessorNode: the same sound, some 40 ms later, and at the mercy of
+// whatever else the main thread is doing. Nothing is computed while the engine is not heard.
+let MainThreadEngine = null;
+async function mainThreadEngine(ctx) {
+  if (!MainThreadEngine) {
+    const g = globalThis, had = [g.AudioWorkletProcessor, g.registerProcessor];
+    g.AudioWorkletProcessor = class {}; g.registerProcessor = (name, cls) => { MainThreadEngine = cls; };
+    try { await import('./engineWorklet.js'); } finally { [g.AudioWorkletProcessor, g.registerProcessor] = had; }
+  }
+  const proc = new MainThreadEngine();
+  proc.sr = ctx.sampleRate;
+  const N = 2048, node = ctx.createScriptProcessor(N, 1, 2), rpmA = new Float32Array(N), loadA = [0];
+  const ease = 1 - Math.exp(-1 / (ctx.sampleRate * 0.03));
+  let rpmNow = 1000, rpmTo = 1000, loadTo = 0, heard = false, tail = 0;
+  node.onaudioprocess = (e) => {
+    const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1);
+    // (a few more buffers after the engine is switched off, while its volume fades)
+    tail = heard ? 12 : tail - 1;
+    if (tail < 0) { L.fill(0); R.fill(0); return; }
+    for (let i = 0; i < N; i++) { rpmNow += (rpmTo - rpmNow) * ease; rpmA[i] = rpmNow; }
+    loadA[0] += (loadTo - loadA[0]) * 0.65;
+    proc.process(null, [[L, R]], { rpm: rpmA, load: loadA });
+  };
+  return { node, rpm: { setTargetAtTime: (v) => { rpmTo = v; } }, load: { setTargetAtTime: (v) => { loadTo = v; } }, hear: (on) => { heard = on; } };
+}
+
 export async function createEngine(ctx, dest) {
-  await ctx.audioWorklet.addModule(new URL('./engineWorklet.js', import.meta.url));
-  const node = new AudioWorkletNode(ctx, 'v8-exhaust', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-  const rpm = node.parameters.get('rpm'), load = node.parameters.get('load');
+  let node, rpm, load, hear = null;
+  if (ctx.audioWorklet) {
+    await ctx.audioWorklet.addModule(new URL('./engineWorklet.js', import.meta.url));
+    node = new AudioWorkletNode(ctx, 'v8-exhaust', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    rpm = node.parameters.get('rpm'); load = node.parameters.get('load');
+  } else ({ node, rpm, load, hear } = await mainThreadEngine(ctx));
   const peak = (f, q, db) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = q; b.gain.value = db; return b; };
   const boom = peak(85, 0.9, 6), body = peak(230, 1.2, 4), bark = peak(750, 1.6, 1);
   const shaper = ctx.createWaveShaper();
@@ -32,6 +65,7 @@ export async function createEngine(ctx, dest) {
       bark.gain.setTargetAtTime(1 + 5 * thr, t, 0.05);
       tone.frequency.setTargetAtTime(800 + r * 0.33 + thr * 2600, t, 0.05);
       gain.gain.setTargetAtTime(active ? 0.7 + 0.32 * thr + 0.14 * (r / 7200) : 0, t, 0.08);
+      if (hear) hear(!!active);
     },
   };
 }

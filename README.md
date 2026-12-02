@@ -53,8 +53,10 @@ browser not to cache, so an updated game is never run as a mix of old and new fi
 that should be there is missing after an update, hard-reload the page (`Ctrl+Shift+R`).
 
 To try it on a phone or tablet on the same network, start it with `python3 serve.py 8080 lan` and
-open the address it prints on that device. (From another device over plain http the engine is
-silent: browsers keep what its sound needs for secure pages. The published game has its sound.)
+open the address it prints on that device. (From another device over plain http browsers
+withhold the audio worklet the engine's sound is computed in, so there it is computed on the
+page's main thread: the same sound, but it can crackle when the page is busy. The published
+game, and `localhost`, use the worklet.)
 
 Everything is local: three.js is vendored and the textures and models are in `assets/`. No
 network access, accounts or external services are needed.

@@ -1,4 +1,6 @@
 // Engine sound, computed sample by sample (AudioWorklet): the exhaust note of a big cross-plane V8.
+// (Where a page gets no AudioWorklet, audio.js runs this same class on the main thread: it then
+// sets `sr`, the sample rate, which a worklet has as a global.)
 //
 // Each cylinder that fires sends a pressure pulse down the exhaust: a sharp rise, a quick decay and
 // a weaker suction behind it. The eight cylinders fire at even crank intervals, but in an order
@@ -46,7 +48,7 @@ class EngineProcessor extends AudioWorkletProcessor {
   process(inputs, outputs, params) {
     const out = outputs[0], L = out[0], R = out[1] || out[0];
     const rpmA = params.rpm, load = params.load[0];
-    const sr = sampleRate, g = this.g, base = this.base, ring = this.ring;
+    const sr = this.sr || sampleRate, g = this.g, base = this.base, ring = this.ring;
     const TA = 0.00032;                              // pulse rise time (s): fixed, so no "chipmunk" at high revs
     const hp = Math.exp((-2 * Math.PI * 22) / sr);   // DC blocker
     const lag = Math.min(250, Math.round(LAG * sr));

@@ -10,6 +10,9 @@
 //   GL=gpu (default) | swiftshader   real GPU, or software rendering where there is none
 //   PORT=8377                        a server on this port is used if one is running; otherwise
 //                                    serve.py is started for the duration of the call
+//   HOST=127.0.0.1                   the address the page is opened by. This machine's address on
+//                                    the network gives the page a phone would get: not a secure
+//                                    one (no AudioWorklet); serve.py is then started with `lan`
 //   CHROME=/usr/bin/google-chrome
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -19,14 +22,14 @@ import { fileURLToPath } from 'url';
 
 const [query = '', out = 'shot.png', waitMs = '2500', W = '1280', H = '720', evalJs = ''] = process.argv.slice(2);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = Number(process.env.PORT || 8377);
+const PORT = Number(process.env.PORT || 8377), HOST = process.env.HOST || '127.0.0.1';
 const gl = process.env.GL || 'gpu';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const up = async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/index.html`)).ok; } catch { return false; } };
 
 let server = null;
 if (!(await up())) {
-  server = spawn('python3', [path.join(ROOT, 'serve.py'), String(PORT)], { stdio: 'ignore' });
+  server = spawn('python3', [path.join(ROOT, 'serve.py'), String(PORT), ...(HOST === '127.0.0.1' ? [] : ['lan'])], { stdio: 'ignore' });
   for (let i = 0; i < 40 && !(await up()); i++) await sleep(150);
 }
 const dbg = 9300 + Math.floor(Math.random() * 600);
@@ -57,7 +60,7 @@ try {
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: +W, height: +H, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/index.html?${query}` });
+  await send('Page.navigate', { url: `http://${HOST}:${PORT}/index.html?${query}` });
   const t0 = Date.now();
   for (;;) {
     const r = await send('Runtime.evaluate', { expression: 'window.__ready === true && (window.__frames||0) > 2' });
