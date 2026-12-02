@@ -66,6 +66,7 @@ export class Race {
     this.lap = 1;
     this.lapTime = 0; this.raceTime = 0;
     this.lapTimes = []; this.splits = [];
+    this.lastSplit = null;          // time at the last checkpoint passed; outlives the lap, unlike `splits`
     this.nextCp = 1;
     this.hint = -1;
     this.s = 0; this.lateral = 0;
@@ -128,7 +129,7 @@ export class Race {
     if (ds >= 0 && ds < 45 && near.dist < 45 && along > 0) {
       if (this.nextCp === 0) this._finishLap(v);
       else {
-        this.splits.push(this.lapTime);
+        this.splits.push(this.lapTime); this.lastSplit = this.lapTime;
         const ref = this.bestSplits ? this.bestSplits[this.nextCp - 1] : null;
         this.emit('checkpoint', { index: this.nextCp, time: this.lapTime, delta: ref != null ? this.lapTime - ref : null });
         this.nextCp = (this.nextCp + 1) % this.cpS.length;

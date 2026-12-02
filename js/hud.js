@@ -321,7 +321,7 @@ export class Hud {
         const done = race.state === 'finished' ? this.track.raceLength : Math.min(this.track.raceLength, Math.max(0, race.s - this.track.startS));
         this._set('lap', `${(done / 1000).toFixed(1)}/${this.km}`);
         // time at the last checkpoint passed, which is what its on-screen delta compared
-        this._set('last', formatTime(race.splits.length ? race.splits[race.splits.length - 1] : null));
+        this._set('last', formatTime(race.lastSplit));
       } else {
         this._set('lap', `${Math.min(race.lap, this.laps)}/${this.laps}`);
         this._set('last', formatTime(race.lapTimes.length ? race.lapTimes[race.lapTimes.length - 1] : null));
