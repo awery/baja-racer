@@ -345,11 +345,13 @@ function sponsorTexture() {
   return t;
 }
 
-// Road signs for a course with tarmac, old and shot at: four faces in a row (PAVEMENT ENDS, a
-// speed limit, bends ahead, the route's number) and, below each, the bare metal of its back.
+// Road signs for a course with tarmac, old and shot at: six faces in a row (PAVEMENT ENDS, a
+// speed limit, bends ahead, the route's number, and the roadworks' two: ROAD CLOSED AHEAD and
+// DETOUR to the left) and, below each, the bare metal of its back.
+const SIGNS = 6;
 function roadSignTexture() {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 512;
+  c.width = SIGNS * 256; c.height = 512;
   const ctx = c.getContext('2d'), INK = '#141516';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const text = (t, y, px) => { ctx.fillStyle = INK; ctx.font = `900 ${px}px "Arial Narrow", Arial, sans-serif`; ctx.fillText(t, 0, y, 150); };
@@ -373,6 +375,11 @@ function roadSignTexture() {
       ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(-34, -46); ctx.lineTo(-4, -92); ctx.lineTo(18, -44); ctx.closePath(); ctx.fill();
     }],
     [false, '#e8e6df', () => { text('ROUTE', -62, 34); ctx.beginPath(); ctx.arc(0, 22, 58, 0, 7); ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.stroke(); text('9', 28, 92); }],
+    [true, '#ee7a1c', () => { text('ROAD', -40, 36); text('CLOSED', -4, 36); text('AHEAD', 34, 32); }],
+    [false, '#ee7a1c', () => {
+      text('DETOUR', -52, 42);
+      ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(-56, 30); ctx.lineTo(-14, -6); ctx.lineTo(-14, 16); ctx.lineTo(56, 16); ctx.lineTo(56, 44); ctx.lineTo(-14, 44); ctx.lineTo(-14, 66); ctx.closePath(); ctx.fill();
+    }],
   ];
   let seed = 77;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -413,6 +420,46 @@ function barricadeTexture() {
   return t;
 }
 
+// a traffic drum's bands, bottom to top: orange and reflective white
+function drumTexture() {
+  const c = document.createElement('canvas');
+  c.width = 8; c.height = 64;
+  const ctx = c.getContext('2d');
+  // (each band painted from its top edge down, the tallest first)
+  [[64, '#e8641a'], [48, '#ecebe6'], [38, '#e8641a'], [24, '#ecebe6'], [14, '#e8641a']].forEach(([top, col]) => { ctx.fillStyle = col; ctx.fillRect(0, 64 - top, 8, top); });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// the lamps of an arrow panel, lit: an arrow of amber dots pointing left
+function arrowLampTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  const dots = [[40, 64], [68, 40], [68, 88], [96, 16], [96, 112]];
+  for (let x = 68; x <= 216; x += 29.6) dots.push([x, 64]);
+  for (const [x, y] of dots) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 15);
+    g.addColorStop(0, 'rgba(255,225,150,1)'); g.addColorStop(0.45, 'rgba(255,150,30,0.95)'); g.addColorStop(1, 'rgba(255,120,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - 15, y - 15, 30, 30);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// the plate on the barricade that shuts a road
+function roadClosedTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ecebe6'; ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#141516'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, 496, 112);
+  ctx.fillStyle = '#141516'; ctx.font = '900 84px "Arial Narrow", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('ROAD CLOSED', 256, 68, 460);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
 // a billboard nobody has repainted in thirty years
 function billboardTexture() {
   const c = document.createElement('canvas');
@@ -448,10 +495,13 @@ function billboardTexture() {
 function buildRoadMarkings(terrain, track) {
   const P = [], C = [], R = [], I = [], smp = {}, sf = {};
   const WHITE = [0.8, 0.8, 0.76], YELLOW = [0.78, 0.55, 0.1];
+  // the road being painted: the course's, by lap distance, or a spur's, by distance along it
+  const course = { at: (s) => track.sample(s, smp), shown: (s) => track.pavedAt(s) };
+  let road = course;
   // one cross-section of a stripe `w` wide whose middle is `lat` metres left of the centreline
   const section = (s, lat, w, col) => {
-    track.sample(s, smp);
-    const shown = track.pavedAt(s);
+    road.at(s);
+    const shown = road.shown(s);
     for (const e of [lat - w / 2, lat + w / 2]) {
       const x = smp.x + smp.tz * e, z = smp.z - smp.tx * e;
       terrain.surfaceAt(x, z, sf);
@@ -475,6 +525,15 @@ function buildRoadMarkings(terrain, track) {
       else for (const side of [1, -1]) strip(s, Math.min(s + 12, b + 4), side * 0.11, 0.1, YELLOW);
     }
   }
+  // a spur's paint carries on from the course's: edge lines and a double line down the middle
+  for (const sp of track.spurs) {
+    road = {
+      at: (u) => { smp.x = sp.x + sp.tx * u; smp.z = sp.z + sp.tz * u; smp.tx = sp.tx; smp.tz = sp.tz; return smp; },
+      shown: (u) => 1 - smoothstep(sp.paved - 8, sp.paved - 2, u),
+    };
+    for (const side of [1, -1]) { strip(6, sp.paved, side * EDGE, 0.12, WHITE); strip(6, sp.paved, side * 0.11, 0.1, YELLOW); }
+  }
+  road = course;
   // the start / finish line, where it is painted on tarmac
   if (track.pavedAt(track.startS) > 0.5) strip(track.startS - 0.2, track.startS + 0.2, 0, 2 * EDGE, WHITE);
   const g = new THREE.BufferGeometry();
@@ -721,7 +780,10 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   // proportion to its area (exactly 1 on the usual map, so nothing moves there).
   const HALF = terrain.half, AREA = terrain.scale * terrain.scale;
   // nothing grows or lies on test obstacles, in water, in mud or on blown sand
-  const bare = (sf) => (freeRoam && sf.lat < 23) || sf.water > 0.01 || sf.mud > 0.15 || sf.sand > 0.15;
+  // (nor on a road the course does not use: a spur)
+  const spurs = track.spurs.length > 0;
+  const bare = (sf, x, z) => (freeRoam && sf.lat < 23) || sf.water > 0.01 || sf.mud > 0.15 || sf.sand > 0.15 || (spurs && terrain.onSpur(x, z, 2));
+  const flashers = [];                               // blinking amber lamps: { m: material, phase, on: lit share of each second or so }
 
   // ---- rocks: scanned boulders and stones. Model footprints are normalised to a radius of
   // about 1 with the base at y = 0, so `size` below is roughly the rock's radius in metres.
@@ -738,7 +800,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const x = (rnd() * 2 - 1) * (HALF - 12), z = (rnd() * 2 - 1) * (HALF - 12);
     const td = terrain.trackDistance(x, z);
     terrain.surfaceAt(x, z, surf);
-    if (bare(surf)) continue;
+    if (bare(surf, x, z)) continue;
     if (surf.playa > 0.25) continue;
     const n = terrain.normalAt(x, z, nrm);
     const slope = 1 - n.y;
@@ -817,7 +879,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 6.5) continue;
     terrain.surfaceAt(x, z, surf);
-    if (bare(surf)) continue;
+    if (bare(surf, x, z)) continue;
     if (surf.playa > 0.05) continue;
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.1) continue;
@@ -848,7 +910,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 2.2) continue;
     terrain.surfaceAt(x, z, surf);
-    if (bare(surf)) continue;
+    if (bare(surf, x, z)) continue;
     if (surf.playa > 0.35 && (rnd() > 0.04 || freeRoam)) continue;       // free-drive lake beds stay clear
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.22) continue;
@@ -879,7 +941,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const td = terrain.trackDistance(x, z);
     if (td < edge + 0.6 || td > 115) continue;      // only where the player can see them up close
     terrain.surfaceAt(x, z, surf);
-    if (bare(surf)) continue;
+    if (bare(surf, x, z)) continue;
     if (surf.playa > 0.3) continue;
     const n = terrain.normalAt(x, z, nrm);
     if (1 - n.y > 0.25) continue;
@@ -910,7 +972,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
       const td = terrain.trackDistance(x, z);
       if (td < edge + 7 || td > 170) continue;
       terrain.surfaceAt(x, z, surf);
-    if (bare(surf)) continue;
+    if (bare(surf, x, z)) continue;
       if (surf.playa > 0.05) continue;
       const n = terrain.normalAt(x, z, nrm);
       if (1 - n.y > 0.07) continue;
@@ -975,126 +1037,6 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
   }
   stakes.build(); ribbons.build();
-  // ---- the old highway (a course with tarmac): its paint, its signs, a guard rail on its
-  // tightest bends, barricades where it ends, a line of telegraph poles along the first stretch
-  // (which runs on west where the road once did) and a billboard. Own random sequence.
-  if (track.paved) {
-    group.add(buildRoadMarkings(terrain, track));
-    const rh = mulberry32(6606), runs = track.def.paved, stand = new THREE.Object3D(), SHOULDER = PAVED_HALF_WIDTH;
-    const steel = lambert({ color: 0x9a9ea4 }), wood = lambert({ color: 0x5c4a38 });
-    const merged = (list, mat, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m); };
-    // `stand` at lap distance s, `lateral` metres left of the centreline, facing oncoming drivers (turned by `yaw`)
-    const standAt = (s, lateral, yaw = 0, sink = 0) => {
-      sidePoint(s, lateral, P); headingQuat(q);
-      stand.position.set(P.x, P.y - sink, P.z); stand.quaternion.copy(q); stand.rotateY(Math.PI + yaw);
-      return stand;
-    };
-    const placed = (geo) => { stand.updateMatrix(); return geo.applyMatrix4(stand.matrix); };
-
-    // signs on the driver's right: [cell of the atlas, lap distance]
-    const signTex = roadSignTexture(), faces = [], posts = [];
-    const signMat = lambert({ map: signTex, alphaTest: 0.5, ...lit(0.1, signTex) }, { retro: RETRO_SIGN });
-    const sign = (cell, s) => {
-      standAt(s, -(SHOULDER + 1.9), -0.12 + (rh() - 0.5) * 0.2);
-      stand.rotateZ((rh() - 0.5) * 0.14); stand.rotateX((rh() - 0.5) * 0.1);
-      for (const back of [0, 1]) {
-        const g = new THREE.PlaneGeometry(1.05, 1.05), uv = g.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell + (back ? 1 - uv.getX(i) : uv.getX(i))) / 4, (uv.getY(i) + 1 - back) / 2);
-        if (back) g.rotateY(Math.PI);
-        faces.push(placed(g.translate(0, 2.3, back ? -0.02 : 0.02)));
-      }
-      posts.push(placed(new THREE.BoxGeometry(0.07, 2.9, 0.035).translate(0, 1.45, 0)));
-      colliders.add({ x: P.x, z: P.z, r: 0.12, top: P.y + 2.9 });
-      const n = ax.set(0, 0, 1).applyQuaternion(stand.quaternion);
-      if (glints) glints.push({ x: P.x, y: P.y + 2.3, z: P.z, nx: n.x, ny: 0, nz: n.z, color: cell % 2 ? [0.75, 0.75, 0.72] : [0.9, 0.62, 0.08], w: 1.7, h: 1.7 });
-    };
-    runs.forEach(([a, b], i) => {
-      sign(3, a + 45); sign(i ? 2 : 1, a + 150); if (i) sign(1, a + 620);
-      sign(0, b - 150); sign(0, b - 45);
-    });
-    merged(faces, signMat); merged(posts, steel);
-
-    // road-closed barricades on both shoulders where each stretch ends
-    const stripes = barricadeTexture(), boards = [], legs = [];
-    runs.forEach(([, b]) => {
-      for (const side of [1, -1]) {
-        standAt(b + 16 + rh() * 6, side * (SHOULDER + 1.5), side * 0.3 + (rh() - 0.5) * 0.3, 0.1 + rh() * 0.15);
-        stand.rotateZ((rh() - 0.5) * 0.16);
-        for (const y of [0.55, 0.95, 1.35]) boards.push(placed(new THREE.BoxGeometry(2.4, 0.22, 0.03).translate(0, y, 0)));
-        for (const x of [-0.9, 0.9]) legs.push(placed(new THREE.BoxGeometry(0.06, 1.6, 0.06).translate(x, 0.8, -0.05)));
-        ax.set(1, 0, 0).applyQuaternion(stand.quaternion);
-        for (const d of [-0.7, 0.7]) colliders.add({ x: P.x + ax.x * d, z: P.z + ax.z * d, r: 0.5, top: P.y + 1.5 });
-        const n = nv.set(0, 0, 1).applyQuaternion(stand.quaternion);
-        if (glints) glints.push({ x: P.x, y: P.y + 0.95, z: P.z, nx: n.x, ny: 0, nz: n.z, color: BOARD_GLINT, w: 3.2, h: 1.8 });
-      }
-    });
-    merged(boards, lambert({ map: stripes, ...lit(0.1, stripes) }, { retro: RETRO_SIGN })); merged(legs, steel);
-
-    // a guard rail round the outside of the tightest paved bends
-    const rail = [], railPosts = [];
-    for (let s0 = 0; s0 < track.length; s0 += 2) {
-      if (track.pavedAt(s0) < 0.5) continue;
-      let tight = 0;
-      for (let d = -14; d <= 14; d += 2) { const c = track.sample(s0 + d, smp).curv; if (Math.abs(c) > Math.abs(tight) && track.pavedAt(s0 + d) > 0.5) tight = c; }
-      if (Math.abs(tight) < 1 / 42) continue;
-      const lateral = -Math.sign(tight) * (SHOULDER + 1.3), A = sidePoint(s0, lateral, new THREE.Vector3()), B = sidePoint(s0 + 2, lateral, new THREE.Vector3());
-      const len = A.distanceTo(B);
-      stand.position.copy(A).lerp(B, 0.5); stand.lookAt(B); stand.updateMatrix();
-      rail.push(new THREE.BoxGeometry(0.05, 0.3, len + 0.02).translate(0, 0.62, 0).applyMatrix4(stand.matrix));
-      railPosts.push(new THREE.BoxGeometry(0.1, 0.85, 0.12).translate(Math.sign(lateral) * 0.08, 0.38, 0).applyMatrix4(stand.matrix));
-      for (const f of [0.25, 0.75]) colliders.add({ x: lerp(A.x, B.x, f), z: lerp(A.z, B.z, f), r: 0.42, top: lerp(A.y, B.y, f) + 0.95 });
-    }
-    merged(rail, lambert({ color: 0xb4b8bd, side: THREE.DoubleSide })); merged(railPosts, wood);
-
-    // telegraph poles along the right of the first stretch, every 50 m, and on to the west in a
-    // straight line where the road used to run; three wires sag from pole to pole
-    {
-      const [a, b] = runs[0], LAT = -13.2, poleGeo = mergeGeometries([
-        new THREE.CylinderGeometry(0.1, 0.15, 8.6, 7).translate(0, 4.1, 0),
-        new THREE.BoxGeometry(2.3, 0.11, 0.1).translate(0, 7.7, 0.12),
-        ...[-1, 0, 1].map((k) => new THREE.CylinderGeometry(0.035, 0.045, 0.16, 6).translate(k, 7.84, 0.12)),
-      ]);
-      const poles = new TiledInstances(group, poleGeo, wood), tops = [], wire = [];
-      const pole = (x, z, yaw) => {
-        const y = terrain.heightAt(x, z) - 0.4;
-        stand.position.set(x, y, z); stand.rotation.set((rh() - 0.5) * 0.07, yaw, (rh() - 0.5) * 0.09); stand.updateMatrix();
-        poles.add(x, y, z, stand.quaternion, 1, 1, 1);
-        tops.push([-1, 0, 1].map((k) => new THREE.Vector3(k, 7.92, 0.12).applyMatrix4(stand.matrix)));
-        colliders.add({ x, z, r: 0.2, top: y + 8 });
-        casters.push({ x, z, h: 8, w: 0.14, pole: true });
-      };
-      const first = a + 55, t0 = track.sample(first, {});
-      // (the western ones first, farthest first, so the wires run through in order)
-      for (let k = 5; k >= 1; k--) pole(t0.x + t0.tz * LAT - t0.tx * 50 * k, t0.z - t0.tx * LAT - t0.tz * 50 * k, Math.atan2(t0.tx, t0.tz));
-      for (let s0 = first; s0 < b - 30; s0 += 50) { sidePoint(s0, LAT, P); pole(P.x, P.z, Math.atan2(smp.tx, smp.tz)); }
-      poles.build();
-      for (let i = 0; i + 1 < tops.length; i++) for (let k = 0; k < 3; k++) {
-        const A = tops[i][k], B = tops[i + 1][k], N = 8;
-        for (let j = 0; j < N; j++) for (const f of [j / N, (j + 1) / N]) wire.push(lerp(A.x, B.x, f), lerp(A.y, B.y, f) - 2.6 * f * (1 - f), lerp(A.z, B.z, f));
-      }
-      const wg = new THREE.BufferGeometry();
-      wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-      const wires = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: night ? 0x050608 : 0x1c1a18, transparent: true, opacity: 0.8 }));
-      wires.name = 'wires';
-      group.add(wires);
-    }
-
-    // a billboard on the outside of the long bend, turned towards the cars coming round it
-    {
-      const tex = billboardTexture(), W = 9.5, H = 4.2, BASE = 2.7;
-      standAt(runs[0][0] + 960, -31, -0.42);
-      merged([placed(new THREE.PlaneGeometry(W, H).translate(0, BASE + H / 2, 0.08))], lambert({ map: tex, ...lit(0.06, tex) }));
-      const frame = [new THREE.PlaneGeometry(W, H).rotateY(Math.PI).translate(0, BASE + H / 2, -0.08), new THREE.BoxGeometry(W + 0.2, 0.14, 0.2).translate(0, BASE - 0.05, 0), new THREE.BoxGeometry(W + 0.2, 0.14, 0.2).translate(0, BASE + H + 0.05, 0)];
-      for (const x of [-3.6, 0, 3.6]) {
-        frame.push(new THREE.BoxGeometry(0.22, BASE + H + 1, 0.22).translate(x, (BASE + H) / 2 - 0.5, -0.2), new THREE.BoxGeometry(0.14, 5.2, 0.14).rotateX(0.5).translate(x, 2.1, -1.5));
-        const c = ax.set(x, 0, -0.2).applyQuaternion(stand.quaternion);
-        colliders.add({ x: P.x + c.x, z: P.z + c.z, r: 0.3, top: P.y + BASE + H });
-      }
-      merged(frame.map(placed), wood);
-      casters.push({ x: P.x, z: P.z, h: BASE + H, w: W * 0.4, pole: false });
-    }
-  }
-
   // chevron boards on the outside of tight corners
   const chevTex = chevronTexture();
   const boardGeoL = new THREE.PlaneGeometry(2.2, 0.55).translate(0, 1.25, 0);
@@ -1122,6 +1064,267 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     if (glints) glints.push({ x: P.x, y: P.y + 1.2, z: P.z, nx: Math.sin(yaw), ny: 0, nz: Math.cos(yaw), color: BOARD_GLINT, w: 3.4, h: 1.4 });
     colliders.add({ x: P.x, z: P.z, r: 0.5, top: P.y + 1.5 });
   }
+  // ---- the old highway (a course with tarmac): its paint, its signs, a guard rail on its
+  // tightest bends, barricades where it ends, a line of telegraph poles along the first stretch
+  // (which runs on west where the road once did) and a billboard. Own random sequence.
+  if (track.paved) {
+    group.add(buildRoadMarkings(terrain, track));
+    const rh = mulberry32(6606), runs = track.def.paved, stand = new THREE.Object3D(), SHOULDER = PAVED_HALF_WIDTH;
+    const steel = lambert({ color: 0x9a9ea4 }), wood = lambert({ color: 0x5c4a38 });
+    const merged = (list, mat, shadow = true) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow; m.receiveShadow = true; group.add(m); };
+    // `stand` at lap distance s, `lateral` metres left of the centreline, facing oncoming drivers (turned by `yaw`)
+    const standAt = (s, lateral, yaw = 0, sink = 0) => {
+      sidePoint(s, lateral, P); headingQuat(q);
+      stand.position.set(P.x, P.y - sink, P.z); stand.quaternion.copy(q); stand.rotateY(Math.PI + yaw);
+      return stand;
+    };
+    const placed = (geo) => { stand.updateMatrix(); return geo.applyMatrix4(stand.matrix); };
+
+    // signs on the driver's right: [cell of the atlas, lap distance]
+    const signTex = roadSignTexture(), faces = [], signPosts = [];
+    const signMat = lambert({ map: signTex, alphaTest: 0.5, ...lit(0.1, signTex) }, { retro: RETRO_SIGN });
+    const sign = (cell, s) => {
+      standAt(s, -(SHOULDER + 1.9), -0.12 + (rh() - 0.5) * 0.2);
+      stand.rotateZ((rh() - 0.5) * 0.14); stand.rotateX((rh() - 0.5) * 0.1);
+      for (const back of [0, 1]) {
+        const g = new THREE.PlaneGeometry(1.05, 1.05), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (cell + (back ? 1 - uv.getX(i) : uv.getX(i))) / SIGNS, (uv.getY(i) + 1 - back) / 2);
+        if (back) g.rotateY(Math.PI);
+        faces.push(placed(g.translate(0, 2.3, back ? -0.02 : 0.02)));
+      }
+      signPosts.push(placed(new THREE.BoxGeometry(0.07, 2.9, 0.035).translate(0, 1.45, 0)));
+      colliders.add({ x: P.x, z: P.z, r: 0.12, top: P.y + 2.9 });
+      const n = ax.set(0, 0, 1).applyQuaternion(stand.quaternion);
+      if (glints) glints.push({ x: P.x, y: P.y + 2.3, z: P.z, nx: n.x, ny: 0, nz: n.z, color: cell > 3 ? [1.0, 0.42, 0.08] : cell % 2 ? [0.75, 0.75, 0.72] : [0.9, 0.62, 0.08], w: 1.7, h: 1.7 });
+    };
+    // (a stretch that ends at a spur does not end: the road is closed there, and the signs say so)
+    const spurAt = (b) => track.spurs.find((sp) => Math.abs(sp.s - b) < 30);
+    runs.forEach(([a, b], i) => {
+      sign(3, a + 45); sign(i ? 2 : 1, a + 150); if (i) sign(1, a + 620);
+      if (spurAt(b)) { sign(4, b - 210); sign(5, b - 90); } else { sign(0, b - 150); sign(0, b - 45); }
+    });
+    merged(faces, signMat); merged(signPosts, steel);
+
+    // amber lamps that flash, in three groups out of step (update() blinks them): a lens and a glow
+    const glowTex = lampGlowTexture(), lenses = [];
+    const flashMats = [0, 0.37, 0.71].map((phase) => {
+      const m = new THREE.SpriteMaterial({ map: glowTex, color: 0xff8a14, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 });
+      flashers.push({ m, phase });
+      return m;
+    });
+    const flasher = (x, y, z) => {
+      lenses.push(new THREE.BoxGeometry(0.16, 0.2, 0.12).translate(x, y, z));
+      const sp = new THREE.Sprite(flashMats[lenses.length % 3]);
+      sp.position.set(x, y, z); sp.scale.setScalar(night ? 3.6 : 1.5);
+      group.add(sp);
+    };
+    // a barricade where `stand` is (and P): three striped boards on two legs
+    const stripes = barricadeTexture(), boards = [], legs = [];
+    const barricade = (lamps) => {
+      for (const y of [0.55, 0.95, 1.35]) boards.push(placed(new THREE.BoxGeometry(2.4, 0.22, 0.03).translate(0, y, 0)));
+      for (const x of [-0.9, 0.9]) legs.push(placed(new THREE.BoxGeometry(0.06, 1.6, 0.06).translate(x, 0.8, -0.05)));
+      ax.set(1, 0, 0).applyQuaternion(stand.quaternion);
+      for (const d of [-0.7, 0.7]) colliders.add({ x: P.x + ax.x * d, z: P.z + ax.z * d, r: 0.5, top: P.y + 1.5 });
+      if (lamps) for (const d of [-0.95, 0.95]) flasher(stand.position.x + ax.x * d, stand.position.y + 1.68, stand.position.z + ax.z * d);
+      const n = nv.set(0, 0, 1).applyQuaternion(stand.quaternion);
+      if (glints) glints.push({ x: P.x, y: P.y + 0.95, z: P.z, nx: n.x, ny: 0, nz: n.z, color: BOARD_GLINT, w: 3.2, h: 1.8 });
+    };
+    // where a stretch just ends (washed out), a barricade on each shoulder
+    runs.forEach(([, b]) => {
+      if (spurAt(b)) return;
+      for (const side of [1, -1]) {
+        standAt(b + 16 + rh() * 6, side * (SHOULDER + 1.5), side * 0.3 + (rh() - 0.5) * 0.3, 0.1 + rh() * 0.15);
+        stand.rotateZ((rh() - 0.5) * 0.16);
+        barricade(false);
+      }
+    });
+
+    // A closed road: where a stretch carries on as a spur, the course turns off it and the road is
+    // shut. Drums down the right-hand edge and then across the lanes steer the traffic off to
+    // the left; behind them barricades with ROAD CLOSED, arrow boards and a wall of concrete
+    // blocks from shoulder to shoulder; lamps flash on all of it. Past the wall the tarmac goes
+    // on to where the works stopped: a few more blocks, heaps of gravel, then graded dirt.
+    for (const sp of track.spurs) {
+      const yaw = Math.atan2(sp.tx, sp.tz);
+      // a point of the spur: u metres along it, v metres left of its middle
+      const at = (u, v) => { P.set(sp.x + sp.tx * u + sp.tz * v, 0, sp.z + sp.tz * u - sp.tx * v); P.y = terrain.heightAt(P.x, P.z); return P; };
+      const standOn = (u, v, turn) => { at(u, v); stand.position.copy(P); stand.rotation.set(0, yaw + turn, 0); return stand; };
+      // the wall stands where the course has left the road with room to spare
+      let U = 24;
+      while (U < sp.paved - 30 && terrain.trackDistance(at(U, SHOULDER + 2.4).x, P.z) < edge + 1.6) U++;
+      const blocks = new TiledInstances(group, props.geo.barrier, scan('barrier')), BL = props.models.barrier.half[0] * 2 * 1.15;
+      const block = (u, v, turn) => {
+        at(u, v);
+        q.setFromAxisAngle(up, yaw + turn); q.premultiply(groundQuat(P.x, P.z, 1, qn));
+        const l = 0.85 + rh() * 0.2;
+        blocks.add(P.x, P.y - 0.03, P.z, q, 1.15, 1.15, 1.15, new THREE.Color(l, l, l));
+        ax.set(1, 0, 0).applyQuaternion(q);
+        for (const d of [-0.45, 0.45]) colliders.add({ x: P.x + ax.x * BL * d * 0.5, z: P.z + ax.z * BL * d * 0.5, r: 0.6, top: P.y + 0.95 });
+      };
+      const nb = Math.ceil((2 * (SHOULDER + 2.4)) / (BL + 0.06));
+      for (let i = 0; i < nb; i++) {
+        const v = (i - (nb - 1) / 2) * (BL + 0.06);
+        block(U + (rh() - 0.5) * 0.25, v, (rh() - 0.5) * 0.07);
+        if (i % 2 === 0) flasher(P.x, P.y + 1.12, P.z);
+      }
+      for (const [du, v, turn] of [[7, -3.2, 0.5], [9.5, 2.6, -0.35], [17, 0.4, 1.2], [26, -2.2, 1.5]]) block(U + du, v, turn);
+      blocks.build();
+      // barricades in front of the wall, the middle one with the plate; arrow boards between them
+      for (const v of [-3.3, 0, 3.3]) { standOn(U - 3.4 - Math.abs(v) * 0.12, v, Math.PI + (rh() - 0.5) * 0.12); barricade(true); }
+      const plate = roadClosedTexture();
+      standOn(U - 3.5, 0, Math.PI);
+      merged([placed(new THREE.PlaneGeometry(2.3, 0.58).translate(0, 1.86, 0.03))], lambert({ map: plate, ...lit(0.12, plate) }, { retro: RETRO_SIGN }));
+      for (const [u, v] of [[U - 1.5, -5.2], [U - 1.5, -1.7], [U - 1.5, 1.7], [U - 1.5, 5.2], [U - 14, -4.2], [U - 26, -4.8]]) {
+        at(u, v);
+        q.setFromAxisAngle(up, yaw + Math.PI + 0.12);
+        boardsR.add(P.x, P.y - 0.05, P.z, q, 1, 1, 1); posts.add(P.x, P.y - 0.05, P.z, q, 1, 1, 1);
+        if (glints) glints.push({ x: P.x, y: P.y + 1.2, z: P.z, nx: -sp.tx, ny: 0, nz: -sp.tz, color: BOARD_GLINT, w: 3.4, h: 1.4 });
+        colliders.add({ x: P.x, z: P.z, r: 0.5, top: P.y + 1.5 });
+      }
+      // behind the wall, an arrow panel on two posts: its lamps flash an arrow to the left
+      {
+        standOn(U + 1.5, 1.6, Math.PI + 0.06);
+        merged([new THREE.BoxGeometry(2.9, 1.5, 0.1).translate(0, 3.05, 0), ...[-1.1, 1.1].map((x) => new THREE.BoxGeometry(0.09, 2.4, 0.09).translate(x, 1.2, 0))].map(placed), lambert({ color: 0x141414 }));
+        const m = new THREE.MeshBasicMaterial({ map: arrowLampTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false });
+        flashers.push({ m, phase: 0.5, on: 0.55 });
+        const lamps = new THREE.Mesh(placed(new THREE.PlaneGeometry(2.7, 1.35).translate(0, 3.05, 0.06)), m);
+        lamps.renderOrder = 9;
+        group.add(lamps);
+        for (const x of [-1.1, 1.1]) { ax.set(x, 0, 0).applyQuaternion(stand.quaternion); colliders.add({ x: P.x + ax.x, z: P.z + ax.z, r: 0.2, top: P.y + 3.8 }); }
+      }
+      // drums: along the right of the course from before the turn-off, as far as they stand on the road
+      const drumTex = drumTexture();
+      const drums = new TiledInstances(group, mergeGeometries([new THREE.CylinderGeometry(0.22, 0.28, 0.98, 12).translate(0, 0.53, 0), new THREE.CylinderGeometry(0.37, 0.39, 0.09, 12).translate(0, 0.045, 0)]),
+        lambert({ map: drumTex, ...lit(0.08, drumTex) }, { retro: 5 }));
+      for (let s0 = sp.s - 48, k = 0; s0 < sp.s + 70; s0 += 6, k++) {
+        sidePoint(s0, -(SHOULDER + 0.5), P);
+        const dx = P.x - sp.x, dz = P.z - sp.z, u = dx * sp.tx + dz * sp.tz, v = dx * sp.tz - dz * sp.tx;
+        if (u > U - 5 || Math.abs(v) > SHOULDER + 1) continue;
+        q.setFromEuler(e.set((rh() - 0.5) * 0.06, rh() * 6.3, (rh() - 0.5) * 0.06));
+        drums.add(P.x, P.y - 0.02, P.z, q, 1, 1, 1);
+        colliders.add({ x: P.x, z: P.z, r: 0.32, top: P.y + 0.9 });
+        if (k % 3 === 1) flasher(P.x, P.y + 1.14, P.z);
+      }
+      drums.build();
+      // where the works stopped: heaps of gravel on the end of the tarmac and on the roadbed beyond
+      const heaps = [];
+      for (const [u, v, r, h] of [[sp.paved - 10, 2.6, 2.4, 1.5], [sp.paved + 9, -2.4, 3.2, 2.0], [sp.paved + 15, 2.2, 2.2, 1.3], [sp.len - 18, -0.8, 3.6, 2.2]]) {
+        at(u, v);
+        const g = new THREE.LatheGeometry([[1, 0], [0.8, 0.3], [0.52, 0.68], [0.24, 0.93], [0, 1]].map(([a, b]) => new THREE.Vector2(a * r, b * h)), 14), pos = g.attributes.position;
+        // (lumpy: every ring pushed in or out a little, the same at the seam)
+        for (let i = 0; i < pos.count; i++) { const k = 1 + 0.12 * Math.sin(i * 12.9898 + u) * Math.cos((i % 15) * 4.1 + v); pos.setXYZ(i, pos.getX(i) * k, pos.getY(i), pos.getZ(i) * k); }
+        g.computeVertexNormals();
+        heaps.push(g.rotateY(rh() * 6.3).translate(P.x, P.y - 0.12, P.z));
+        colliders.add({ x: P.x, z: P.z, r: r * 0.7, top: P.y + h * 0.7 });
+        casters.push({ x: P.x, z: P.z, h: h * 0.9, w: r * 0.8, pole: false, contact: r * 1.25 });
+      }
+      merged(heaps, lambert({ color: 0x86705a }, { detail: true }));
+    }
+    merged(boards, lambert({ map: stripes, ...lit(0.1, stripes) }, { retro: RETRO_SIGN })); merged(legs, steel);
+    merged(lenses, lambert({ color: 0xff8f1f, ...(night ? { emissive: new THREE.Color(0.22, 0.08, 0.01) } : {}) }), false);
+
+    // a guard rail round the outside of the tightest paved bends
+    const rail = [], railPosts = [];
+    for (let s0 = 0; s0 < track.length; s0 += 2) {
+      if (track.pavedAt(s0) < 0.5) continue;
+      let tight = 0;
+      for (let d = -14; d <= 14; d += 2) { const c = track.sample(s0 + d, smp).curv; if (Math.abs(c) > Math.abs(tight) && track.pavedAt(s0 + d) > 0.5) tight = c; }
+      if (Math.abs(tight) < 1 / 42) continue;
+      const lateral = -Math.sign(tight) * (SHOULDER + 1.3), A = sidePoint(s0, lateral, new THREE.Vector3()), B = sidePoint(s0 + 2, lateral, new THREE.Vector3());
+      const len = A.distanceTo(B);
+      stand.position.copy(A).lerp(B, 0.5); stand.lookAt(B); stand.updateMatrix();
+      rail.push(new THREE.BoxGeometry(0.05, 0.3, len + 0.02).translate(0, 0.62, 0).applyMatrix4(stand.matrix));
+      railPosts.push(new THREE.BoxGeometry(0.1, 0.85, 0.12).translate(Math.sign(lateral) * 0.08, 0.38, 0).applyMatrix4(stand.matrix));
+      for (const f of [0.25, 0.75]) colliders.add({ x: lerp(A.x, B.x, f), z: lerp(A.z, B.z, f), r: 0.42, top: lerp(A.y, B.y, f) + 0.95 });
+    }
+    merged(rail, lambert({ color: 0xb4b8bd, side: THREE.DoubleSide })); merged(railPosts, wood);
+
+    // telegraph poles along the right of the first stretch, every 50 m: on to the west in a
+    // straight line where the road used to run, for as long as the ground stays flat (not up
+    // a mesa), and on along the spur if the stretch ends at one; three wires sag from pole to pole
+    {
+      const [a, b] = runs[0], LAT = -13.2, poleGeo = mergeGeometries([
+        new THREE.CylinderGeometry(0.1, 0.15, 8.6, 7).translate(0, 4.1, 0),
+        new THREE.BoxGeometry(2.3, 0.11, 0.1).translate(0, 7.7, 0.12),
+        ...[-1, 0, 1].map((k) => new THREE.CylinderGeometry(0.035, 0.045, 0.16, 6).translate(k, 7.84, 0.12)),
+      ]);
+      const poles = new TiledInstances(group, poleGeo, wood), tops = [], wire = [];
+      const pole = (x, z, yaw) => {
+        const y = terrain.heightAt(x, z) - 0.4;
+        stand.position.set(x, y, z); stand.rotation.set((rh() - 0.5) * 0.07, yaw, (rh() - 0.5) * 0.09); stand.updateMatrix();
+        poles.add(x, y, z, stand.quaternion, 1, 1, 1);
+        tops.push([-1, 0, 1].map((k) => new THREE.Vector3(k, 7.92, 0.12).applyMatrix4(stand.matrix)));
+        colliders.add({ x, z, r: 0.2, top: y + 8 });
+        casters.push({ x, z, h: 8, w: 0.14, pole: true });
+      };
+      const first = a + 55, t0 = track.sample(first, {});
+      // (the western ones first, farthest first, so the wires run through in order)
+      const west = [], y0 = terrain.heightAt(t0.x + t0.tz * LAT, t0.z - t0.tx * LAT);
+      const flat = (x, z) => terrain.inBounds(x, z, 60) && terrain.normalAt(x, z, nrm).y > 0.985 && Math.abs(terrain.heightAt(x, z) - y0) < 3;
+      for (let k = 1; k <= 5; k++) {
+        const x = t0.x + t0.tz * LAT - t0.tx * 50 * k, z = t0.z - t0.tx * LAT - t0.tz * 50 * k;
+        if (!flat(x, z) || !flat(x + t0.tx * 25, z + t0.tz * 25)) break;
+        west.push([x, z]);
+      }
+      for (const [x, z] of west.reverse()) pole(x, z, Math.atan2(t0.tx, t0.tz));
+      let s0 = first;
+      for (; s0 < b - 30; s0 += 50) { sidePoint(s0, LAT, P); pole(P.x, P.z, Math.atan2(smp.tx, smp.tz)); }
+      const sp = spurAt(b);
+      if (sp) for (let u = s0 - sp.s; u < sp.paved; u += 50) pole(sp.x + sp.tx * u + sp.tz * LAT, sp.z + sp.tz * u - sp.tx * LAT, Math.atan2(sp.tx, sp.tz));
+      poles.build();
+      for (let i = 0; i + 1 < tops.length; i++) for (let k = 0; k < 3; k++) {
+        const A = tops[i][k], B = tops[i + 1][k], N = 8;
+        for (let j = 0; j < N; j++) for (const f of [j / N, (j + 1) / N]) wire.push(lerp(A.x, B.x, f), lerp(A.y, B.y, f) - 2.6 * f * (1 - f), lerp(A.z, B.z, f));
+      }
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+      // A line is drawn one pixel wide however far away it is, and a wire is a centimetre thick:
+      // from about 12 m on, the pixel is wider than the wire, so the wire is drawn fainter in
+      // proportion, and not at all once it would be a ghost of itself.
+      const wires = new THREE.LineSegments(wg, new THREE.ShaderMaterial({
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uColor: { value: new THREE.Color(night ? 0x050608 : 0x2b2622) } }]),
+        vertexShader: /* glsl */`
+          varying float vDist;
+          #include <fog_pars_vertex>
+          void main() {
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vDist = length(mvPosition.xyz);
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }`,
+        fragmentShader: /* glsl */`
+          uniform vec3 uColor; varying float vDist;
+          #include <fog_pars_fragment>
+          void main() {
+            float a = min(0.6, 7.0 / vDist) * (1.0 - smoothstep(110.0, 190.0, vDist));
+            if (a < 0.01) discard;
+            gl_FragColor = vec4(uColor, a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            #include <fog_fragment>
+          }`,
+        transparent: true, depthWrite: false, fog: true,
+      }));
+      wires.name = 'wires';
+      group.add(wires);
+    }
+
+    // a billboard on the outside of the long bend, turned towards the cars coming round it
+    {
+      const tex = billboardTexture(), W = 9.5, H = 4.2, BASE = 2.7;
+      standAt(runs[0][0] + 960, -31, -0.42);
+      merged([placed(new THREE.PlaneGeometry(W, H).translate(0, BASE + H / 2, 0.08))], lambert({ map: tex, ...lit(0.06, tex) }));
+      const frame = [new THREE.PlaneGeometry(W, H).rotateY(Math.PI).translate(0, BASE + H / 2, -0.08), new THREE.BoxGeometry(W + 0.2, 0.14, 0.2).translate(0, BASE - 0.05, 0), new THREE.BoxGeometry(W + 0.2, 0.14, 0.2).translate(0, BASE + H + 0.05, 0)];
+      for (const x of [-3.6, 0, 3.6]) {
+        frame.push(new THREE.BoxGeometry(0.22, BASE + H + 1, 0.22).translate(x, (BASE + H) / 2 - 0.5, -0.2), new THREE.BoxGeometry(0.14, 5.2, 0.14).rotateX(0.5).translate(x, 2.1, -1.5));
+        const c = ax.set(x, 0, -0.2).applyQuaternion(stand.quaternion);
+        colliders.add({ x: P.x + c.x, z: P.z + c.z, r: 0.3, top: P.y + BASE + H });
+      }
+      merged(frame.map(placed), wood);
+      casters.push({ x: P.x, z: P.z, h: BASE + H, w: W * 0.4, pole: false });
+    }
+  }
+
   boardsL.build(); boardsR.build(); posts.build();
 
   // checkpoint flags: feather banners that live in the wind. In their vertex shaders the fabric
@@ -1616,6 +1819,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
   const LOD_NEAR = 100;
   const update = (camPos, dt = 0) => {
     windTime.value += dt;
+    for (const f of flashers) f.m.opacity = (windTime.value * 0.9 + f.phase) % 1 < (f.on || 0.3) ? 0.95 : 0;
     for (const t of lods) {
       const d = t.box.distanceToPoint(camPos), near = d < LOD_NEAR, shown = d < t.far;
       t.hi.visible = near && shown; t.lo.visible = !near && shown;

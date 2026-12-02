@@ -16,6 +16,9 @@ export const PAVED_HALF_WIDTH = 5;       // tarmac: a two-lane road down the mid
 //             crest  - smooth rise (blind crest)
 // paved:    stretches of tarmac, [from, to] in metres along the lap. On a loop a stretch that
 //           runs through the start line starts at a negative distance.
+// spurs:    where the road carries straight on and the course turns off it (a road closed off):
+//           { s: lap distance where they part, len: metres of road beyond it, paved: how many of
+//           those are tarmac }. The terrain grades and draws it; the course does not use it.
 // terrain:  landscape parameters (see terrain.js)
 //             mesas  - [x, z, rx, rz, rotation (deg), height, upper tier (0..1)]
 //             playa  - dry lake bed [x, z, rx, rz], or null
@@ -155,19 +158,21 @@ export const TRACKS = [
     id: 'highway',
     name: 'Ghost Highway',
     blurb: 'An old highway, half of it gone',
-    // What is left of an old two-lane highway, and the desert between its two surviving stretches.
-    // East on the tarmac across the dry lake and round a long bend to where sand has buried it;
-    // north through the washes on dirt; west over a pass on the highway again, down to a hairpin;
+    // An old two-lane highway and the desert between two stretches of it. East on the tarmac
+    // across the dry lake and round a long bend to where the road is closed (it carries on
+    // behind the barriers as a spur) and the course swerves off it to the left; north through
+    // the washes on dirt; west over a pass on the highway again, down to a hairpin;
     // then where the road is washed out, south and east through the hills and back to the lake.
     points: [
-      [-150, 395], [0, 395], [150, 392], [290, 372], [410, 315], [490, 215], [520, 95], [515, -20],
-      [500, -130], [470, -215], [500, -310], [430, -390], [440, -480], [370, -555],
-      [270, -575], [170, -590], [95, -575], [40, -525], [0, -455], [-50, -400], [-110, -385], [-170, -410],
+      [-150, 395], [0, 395], [150, 392], [290, 372], [410, 315], [490, 215], [520, 95], [516, -10],
+      [512, -70], [488, -128], [438, -158], [398, -205], [405, -275], [450, -335], [452, -420], [395, -510],
+      [290, -568], [170, -590], [95, -575], [40, -525], [0, -455], [-50, -400], [-110, -385], [-170, -410],
       [-225, -452], [-268, -500], [-312, -530], [-345, -498], [-332, -438], [-340, -380], [-375, -325],
       [-450, -260], [-520, -150], [-510, -20], [-420, 55], [-320, 10], [-240, -70], [-140, -110], [-60, -40], [-90, 70],
       [-190, 130], [-310, 170], [-430, 210], [-530, 290], [-520, 380], [-430, 402], [-290, 396],
     ],
-    paved: [[-360, 1045], [1850, 2730]],
+    paved: [[-360, 988], [1850, 2730]],
+    spurs: [{ s: 985, len: 230, paved: 150 }],
     features: [
       { type: 'whoops', s0: 1590, s1: 1670, amp: 0.34, wl: 10 },
       { type: 'jump', s: 1755, len: 16, h: 1.3 },
@@ -195,10 +200,6 @@ export const TRACKS = [
         [700, 420, 70, 100, -20, 62, 0.5], [-640, -620, 110, 90, 30, 66, 0.5], [-700, 480, 80, 100, 15, 60, 0.3],
       ],
       playa: [-60, 400, 430, 120],
-      // where the first stretch of tarmac ends: sand has drifted over the road and buried it
-      stamps: [
-        { type: 'sandpit', s0: 1035, len: 110, w: 44, natural: true, seed: 3 },
-      ],
     },
   },
   {
@@ -398,6 +399,8 @@ export class Track {
     this.open = !!def.open;
     this._build();
     this._pave();
+    // spurs, as a point and a direction each (the course's, where they part)
+    this.spurs = (def.spurs || []).map((sp) => { const p = this.sample(sp.s, {}); return { ...sp, x: p.x, z: p.z, tx: p.tx, tz: p.tz }; });
     // where the race starts and ends, as distances along the centreline, and where the truck
     // waits for the start. On a loop the line is at 0 and the lap is the whole length.
     this.startS = this.open ? def.start : 0;

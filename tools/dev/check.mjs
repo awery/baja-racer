@@ -46,7 +46,7 @@ import { stampBounds } from '../../js/stamps.js';
 
 const REF = {
   mesaHash: '2a79cd5808e8c8b8435bf4b92069c3e0955a8342',
-  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957, highway: 155.97083333327365, pass: 278.783333333162, peak: 75.96250000001308 },
+  lap: { mesa: 120.74166666663902, ridge: 93.00833333333091, wash: 76.15416666667957, highway: 153.36249999994268, pass: 278.783333333162, peak: 75.96250000001308 },
 };
 const want = process.argv.slice(2);
 const on = (g) => !want.length || want.includes(g);

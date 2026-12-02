@@ -104,9 +104,15 @@ export class TyreTracks {
         let rubber = 0;
         if (pw.paved > 0.5) {
           s.dirt = Math.max(0, s.dirt - Math.hypot(v.vel.x, v.vel.z) * dt / 60);
-          // (by the tyre's slip angle, not its sideways speed: at 160 km/h a tyre well within its grip moves sideways faster than one sliding at 40)
-          const scrub = Math.min(1, Math.max(0, (Math.atan2(Math.abs(pw.slipLat), Math.abs(pw.vlong) + 1.5) - 0.12) / 0.12)) + (pw.spinning || pw.locked ? 0.6 : 0);
-          if (scrub > 0.05) { rubber = 1; alpha = Math.min(0.8, scrub * 0.85); }
+          // Rubber only from a tyre that has let go: sliding at three times the slip angle of its
+          // best grip (a hard corner on full lock stays under that), dragged along locked, or spun
+          // up from a standstill. By the angle, not the sideways speed: at 160 km/h a tyre well
+          // within its grip moves sideways faster than one sliding at 40. (`spinning` alone will
+          // not do: it is set whenever the engine offers more than the tyre can take.)
+          const speed = Math.hypot(v.vel.x, v.vel.z);
+          const scrub = Math.min(1, Math.max(0, (Math.atan2(Math.abs(pw.slipLat), Math.abs(pw.vlong) + 1.5) - 0.42) / 0.3))
+            + (pw.locked ? 0.7 : pw.spinning ? 0.6 * Math.max(0, 1 - speed / 9) : 0);
+          if (scrub > 0.05) { rubber = 1; alpha = Math.min(0.62, scrub * 0.7); }
           else alpha = Math.min(alpha, 0.34 * s.dirt + 0.4 * s.wet);
         } else s.dirt = 1;
         if (!s.active) {

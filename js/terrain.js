@@ -420,6 +420,35 @@ export class Terrain {
         H[o] = h;
       }
     }
+    // 5a. spurs: road that carries straight on where the course turns off it. Graded along its
+    // own smoothed profile, as the course's road is; marked as road in `lat` (so it is drawn
+    // and driven as one) and, for its paved length, as tarmac in the surface map. Where the
+    // course's own road is, that keeps its shape.
+    for (const sp of track.spurs) {
+      const n = Math.ceil(sp.len) + 1, raw = new Float32Array(n), t1 = new Float32Array(n), hc = new Float32Array(n), W = 14;
+      for (let i = 0; i < n; i++) raw[i] = this.heightAt(sp.x + sp.tx * i, sp.z + sp.tz * i);
+      const at = (i) => (i < 0 ? 0 : i >= n ? n - 1 : i);
+      for (const [src, dst] of [[raw, t1], [t1, hc]]) for (let i = 0; i < n; i++) { let a = 0; for (let j = -W; j <= W; j++) a += src[at(i + j)]; dst[i] = a / (2 * W + 1); }
+      const pad = halfW + 34, ex = sp.x + sp.tx * sp.len, ez = sp.z + sp.tz * sp.len;
+      const ix0 = Math.max(0, Math.floor((Math.min(sp.x, ex) - pad + HALF) / CELL)), ix1 = Math.min(N - 1, Math.ceil((Math.max(sp.x, ex) + pad + HALF) / CELL));
+      const iz0 = Math.max(0, Math.floor((Math.min(sp.z, ez) - pad + HALF) / CELL)), iz1 = Math.min(N - 1, Math.ceil((Math.max(sp.z, ez) + pad + HALF) / CELL));
+      for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
+        const x = -HALF + ix * CELL, z = -HALF + iz * CELL, dx = x - sp.x, dz = z - sp.z;
+        const u = dx * sp.tx + dz * sp.tz, v = dx * sp.tz - dz * sp.tx;
+        if (u < -6 || u > sp.len + 32) continue;
+        const d = u > sp.len ? Math.hypot(v, u - sp.len) : Math.abs(v);       // (a rounded end)
+        const o = iz * N + ix;
+        const w = (1 - smoothstep(halfW + 1, halfW + 16, d)) * smoothstep(-6, 6, u) * smoothstep(3, halfW + 7, lat[o]);
+        const pv = 1 - smoothstep(sp.paved - 3, sp.paved + 3, u);
+        if (w > 0) {
+          const f = Math.min(n - 1.001, Math.max(0, u)), i = f | 0;
+          const rough = P.trackRough * (0.05 * nC.get(x / 3.1 + 70, z / 3.1) + 0.02 * nA.get(x / 1.3, z / 1.3 + 30)) * (1 - 0.85 * pv);
+          H[o] = lerp(H[o], lerp(hc[i], hc[i + 1], f - i) + rough, w);
+        }
+        if (u > 0 && d < lat[o]) lat[o] = d;
+        if (pv > 0 && this.surf && u > -2 && Math.abs(v) < PAVED_HALF_WIDTH + 1.5) { const k = (((iz * SN) / N) | 0) * SN + (((ix * SN) / N) | 0); this.surf[k * 4 + 3] = Math.max(this.surf[k * 4 + 3], Math.round(255 * pv)); }
+      }
+    }
     // 5b. stamps (obstacles, soft ground): pressed in on top, and marked as driving surface
     // A stamp with `worn` is cut down where the course runs through it, to that fraction of its
     // height, rising to full height over the 24 m either side that `lat` covers (a line driven
@@ -632,6 +661,15 @@ export class Terrain {
       if (this.track.paved) out.paved = at(3) * (1 - smoothstep(PAVED_HALF_WIDTH - 0.5, PAVED_HALF_WIDTH + 0.1, d)) * (1 - smoothstep(0.15, 0.45, out.sand));
     }
     return out;
+  }
+
+  // on a spur's road (a road the course does not use), or within `margin` metres of it
+  onSpur(x, z, margin = 0) {
+    for (const sp of this.track.spurs) {
+      const dx = x - sp.x, dz = z - sp.z, u = dx * sp.tx + dz * sp.tz;
+      if (u > -margin && u < sp.len + margin && Math.abs(dx * sp.tz - dz * sp.tx) < this.track.halfWidth + margin) return true;
+    }
+    return false;
   }
 
   trackDistance(x, z) {

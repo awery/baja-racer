@@ -207,7 +207,7 @@ export class GameAudio {
       if (!w.contact) continue;
       slip += Math.abs(w.slipLat) + (w.spinning ? 4 : 0) + (w.locked ? Math.min(6, speed) : 0);
       // (a tyre squeals by its slip angle: near its limit and beyond)
-      scrub += Math.max(0, Math.atan2(Math.abs(w.slipLat), Math.abs(w.vlong) + 1.5) - 0.1) + (w.locked ? Math.min(0.15, speed * 0.02) : 0);
+      scrub += Math.max(0, Math.atan2(Math.abs(w.slipLat), Math.abs(w.vlong) + 1.5) - 0.2) + (w.locked ? Math.min(0.15, speed * 0.02) : 0);
     }
     this.skid.g.gain.setTargetAtTime(on * Math.min(0.22, Math.max(0, slip - 5) * 0.011) * (1 - 0.65 * tar), t, 0.06);
     this.hum.g.gain.setTargetAtTime(on * grounded * tar * Math.min(0.2, speed * 0.0045), t, 0.08);

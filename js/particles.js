@@ -133,7 +133,7 @@ export class Dust {
       const tar = w.paved > 0.5;
       if (w.paved > 0) dusty *= 1 - 0.88 * w.paved;
       let rate = (Math.max(0, speed - 2.5) * (w.front ? 0.5 : 1.25) + slip * 26) * dusty;
-      if (tar) rate += Math.max(0, Math.atan2(Math.abs(w.slipLat), Math.abs(w.vlong) + 1.5) - 0.14) * 110 + (w.spinning ? 10 : 0) + (w.locked ? 14 * dragged : 0);
+      if (tar) rate += Math.max(0, Math.atan2(Math.abs(w.slipLat), Math.abs(w.vlong) + 1.5) - 0.42) * 70 + (w.locked ? 14 * dragged : w.spinning ? 12 * Math.max(0, 1 - speed / 9) : 0);
       if (rate > 60) rate = 60;
       this.acc[i] += rate * dt;
       while (this.acc[i] >= 1) {

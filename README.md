@@ -14,10 +14,11 @@ Four circuits, a long stage, a hill climb and a test area, one truck, one player
 - **Coyote Wash** — 2.0 km over changing ground: a tight hairpin into a sandy wash, a pass over
   dunes with the wind at your back, a pond to cross on the dry lake and a mud flat at its shore.
 - **Ghost Highway** — 4.6 km, half of it tarmac: what is left of an old two-lane highway and the
-  desert between its two surviving stretches. Flat out across a dry lake and round a long bend
-  to where sand has buried the road; washes, whoops and a jump on dirt; over a pass on the highway
-  again, down to a hairpin; then, where the road is washed out, back through the hills. See
-  [Tarmac](#tarmac).
+  desert between its two stretches. Flat out across a dry lake and round a long bend to where
+  the road is closed (drums, barricades, flashing lamps and a wall of concrete blocks) and the
+  course swerves off it into the desert; washes, whoops and a jump on dirt; over a pass on the
+  highway again, down to a hairpin; then, where the road is washed out, back through the hills.
+  See [Tarmac](#tarmac).
 - **Vulture Pass** — an 8.5 km point-to-point stage, one run from start to finish: flat out down
   a dry lake and through a pond at its far end, a winding canyon between mesas, hairpins up and
   over a 50 m pass, dunes with the wind at your back, a sandy wash and a last jump before the flag.
@@ -257,24 +258,29 @@ enter and 0.55 m further on; driving round it means leaving the track.
 
 ### Tarmac
 
-Ghost Highway is the one course with a paved road: about 2.3 of its 4.6 km, in two stretches.
+Ghost Highway is the one course with a paved road: about 2.2 of its 4.6 km, in two stretches.
 The tarmac is a two-lane road 10 m wide down the middle of the course, with dirt shoulders.
 
 - **Grip**: a quarter more than on packed dirt (the tyres are still knobbly off-road tyres), so
   the truck turns in harder and stops in four fifths of the distance; it also rolls freer. The
   suspension is still the desert one: it leans and dives.
-- **Where it ends**, the grip goes with it: the first stretch disappears under drifted sand at
-  the end of a 170 km/h bend, the second is washed out at the bottom of the pass. Signs say
-  PAVEMENT ENDS twice before each, and barricades stand on the shoulders.
-- **What you see and hear**: almost no dust; tyres that slide or spin smoke and leave rubber, and
-  for sixty metres or so after the dirt they print the dust they carry. The rumble of loose
-  ground gives way to the hum of the tread, and a slide squeals. The paint is old: worn, chipped
-  and under the sand in places. At night it shines in the headlights.
+- **Where you leave it**, the grip goes with it. The first stretch is closed at the end of a
+  170 km/h bend: signs say ROAD CLOSED AHEAD and DETOUR, drums with flashing lamps run down the
+  right-hand edge and across the lanes, and behind them barricades, arrow boards, an arrow panel
+  and a wall of concrete blocks shut the road. The course swerves off to the left onto dirt; the
+  highway carries on behind the wall to where the works stopped. The second stretch is washed
+  out at the bottom of the pass: PAVEMENT ENDS, twice, and a barricade on each shoulder.
+- **What you see and hear**: almost no dust. A tyre that has really let go (a handbrake turn, a
+  spin, a locked wheel, wheelspin from a standstill) smokes and leaves rubber; hard cornering
+  does not. For sixty metres or so after the dirt the tyres print the dust they carry. The
+  rumble of loose ground gives way to the hum of the tread, and a slide squeals. The paint is
+  old: worn, chipped and under the sand in places. At night it shines in the headlights.
 
 A course gets tarmac from `paved: [[from, to], ...]` in its definition (metres along the lap).
 The terrain smooths those stretches and marks them in the surface map's fourth channel; the
 terrain shader draws the asphalt, `js/scenery.js` the markings, signs, guard rail, poles and
-billboard. The Proving Ground has none.
+billboard. `spurs: [{ s, len, paved }]` makes the road carry straight on where the course turns
+off it: the terrain grades and paves the spur, the scenery closes it. The Proving Ground has none.
 
 They are stamp types with a `surface` (`sandpit`, `mudbog`, `ford`, `dunes`). A stamp is either a
 lane in world space (the Proving Ground) or laid along a course (`s0`, `len`, `w`, following its

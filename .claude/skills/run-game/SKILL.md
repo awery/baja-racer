@@ -36,7 +36,7 @@ node tools/dev/shot.mjs "<url query>" <out.png> [waitMs] [width] [height] ["<js 
 
 | Flag | Effect |
 |---|---|
-| `track=mesa` / `ridge` / `wash` / `highway` / `pass` / `peak` / `proving` | course (otherwise the last one used); `highway` is the half-tarmac circuit (tarmac from s = 4273 round to 1045 and from 1850 to 2730), `pass` the 8.5 km stage, `peak` the hill climb |
+| `track=mesa` / `ridge` / `wash` / `highway` / `pass` / `peak` / `proving` | course (otherwise the last one used); `highway` is the half-tarmac circuit (tarmac from s = 4280 round to 988, where the road is closed and the course turns off it, and from 1850 to 2730), `pass` the 8.5 km stage, `peak` the hill climb |
 | `light=golden` / `midday` / `night` / `storm` | time of day (`storm`: the dust storm) |
 | `nomenu` | skip the menu: race countdown, or free drive on the Proving Ground |
 | `auto` | autopilot drives (follows the course centreline only) |
