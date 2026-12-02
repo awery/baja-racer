@@ -279,7 +279,7 @@ export class Hud {
   }
 
   // free drive: say so when the truck is not the stock one (easy to forget with the panel closed)
-  setCustomSetup(custom) { if (this.k.freeNote) this._set('freeNote', custom ? 'CUSTOM SETUP · V TO CHANGE' : 'NO CLOCK · GO ANYWHERE'); }
+  setCustomSetup(custom) { if (this.k.freeNote) this.k.freeNote.innerHTML = custom ? 'CUSTOM SETUP<span class="kb"> · V TO CHANGE</span>' : 'NO CLOCK · GO ANYWHERE'; }
 
   // on: { sound, gauges, fps, full } - which of the touch menus' switches are on
   setToggles(on) {
