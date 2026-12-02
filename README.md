@@ -102,7 +102,7 @@ soon as the screen is touched (a key press or a gamepad takes them away again):
   at once.
 - **Pedals**, bottom right: `GAS`, `BRAKE` (reverse once stopped) and `HAND BRAKE`. A thumb can
   slide from one to the next without lifting.
-- **Buttons** at the top: pause, camera, reset to track, headlights; on the Proving Ground also
+- **Buttons** at the top, a picture each: pause, camera, reset to track, headlights; on the Proving Ground also
   truck setup, low range, slow motion and gauges. Restart is in the pause menu.
 
 The side and front views (the look keys) have no touch control.

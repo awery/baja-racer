@@ -7,8 +7,9 @@
 //     turning back answers at once. The bar and its knob are only a picture of that.
 //   - pedals: bottom right. A finger that slides from one to the next takes that one instead
 //     (throttle to brake without lifting); one that drifts off them all keeps what it had.
-//   - commands: small buttons at the top, between the lap panel and the map. They act as the
-//     key named in data-key.
+//   - commands: small buttons at the top, between the lap panel and the map: a picture each and
+//     no caption (what each one did is said on screen when it is pressed). They act as the key
+//     named in data-key.
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -17,8 +18,14 @@ const ICONS = {
   camera: svg('<rect x="2.5" y="7" width="13" height="10" rx="2"/><path d="M15.5 10.5l6-3v9l-6-3z"/>'),
   reset: svg('<path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 4v4h4"/>'),
   lights: svg('<path d="M9.5 6a6 6 0 0 0 0 12h1.5V6z"/><path d="M14.5 7.5h6M14.5 12h7M14.5 16.5h6"/>'),
+  // free drive: sliders (truck setup), LO as on a transfer case's lever (low range), a snail
+  // (slow motion), bars like the wheels' in the read-out (gauges)
+  setup: svg('<path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="6.5" r="2.6"/><circle cx="15.5" cy="12" r="2.6"/><circle cx="10.5" cy="17.5" r="2.6"/></g>'),
+  low: svg('<text x="12" y="16.6" text-anchor="middle" font-size="13.5" font-weight="800" font-style="italic" fill="currentColor" stroke="none">LO</text>'),
+  slow: svg('<circle cx="14" cy="11" r="5.6"/><path d="M14.2 11.2a1.9 1.9 0 1 0 1.9 1.9"/><path d="M21 18H8a4 4 0 0 1-4-4v-4"/><path d="M4 10L2.4 6.8M4 10l1.9-2.9"/>'),
+  gauges: svg('<path d="M6 19v-7M12 19V5M18 19v-10" stroke-width="3.4" stroke-linecap="butt"/>'),
 };
-const button = (key, label, icon) => `<div class="tb${icon ? '' : ' txt'}" data-key="${key}" role="button" aria-label="${label.replace('<br>', ' ')}">${icon ? ICONS[icon] : ''}<span>${label}</span></div>`;
+const button = (key, label, icon) => `<div class="tb" data-key="${key}" role="button" aria-label="${label}">${ICONS[icon]}</div>`;
 
 export class TouchControls {
   // after: the element the layer follows in the page (the HUD: the menus then lie over it)
@@ -33,8 +40,8 @@ export class TouchControls {
         <div class="tp gas" data-t="throttle"><b>GAS</b></div>
       </div>
       <div class="tbar">
-        ${button('Escape', 'PAUSE', 'pause')}${button('KeyC', 'CAMERA', 'camera')}${button('KeyR', 'RESET', 'reset')}${button('KeyH', 'LIGHTS', 'lights')}
-        ${play ? `<u></u>${button('KeyV', 'TRUCK<br>SETUP')}${button('KeyL', 'LOW<br>RANGE')}${button('KeyX', 'SLOW<br>MOTION')}${button('KeyG', 'GAUGES')}` : ''}
+        ${button('Escape', 'Pause', 'pause')}${button('KeyC', 'Camera', 'camera')}${button('KeyR', 'Reset to track', 'reset')}${button('KeyH', 'Headlights', 'lights')}
+        ${play ? `<u></u>${button('KeyV', 'Truck setup', 'setup')}${button('KeyL', 'Low range', 'low')}${button('KeyX', 'Slow motion', 'slow')}${button('KeyG', 'Gauges', 'gauges')}` : ''}
       </div>`));
     after.after(root);
     this.guide = root.querySelector('.tsteer');

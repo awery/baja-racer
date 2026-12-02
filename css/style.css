@@ -294,10 +294,9 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 /* the commands: a row at the top, between the lap panel and the map (free drive: a second row) */
 .tbar { position: absolute; top: calc(9px + var(--st)); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; }
 .tbar u { flex-basis: 100%; height: 0; }
-.tb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 54px; height: 46px; border-radius: 9px;
-  background: rgba(14, 15, 18, 0.5); border: 1px solid rgba(255, 255, 255, 0.3); color: rgba(244, 242, 236, 0.92); font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; }
-.tb svg { width: 20px; height: 20px; }
-.tb.txt { font-size: 10px; line-height: 1.25; text-align: center; }
+.tb { display: flex; align-items: center; justify-content: center; width: 42px; height: 40px; border-radius: 9px;
+  background: rgba(14, 15, 18, 0.5); border: 1px solid rgba(255, 255, 255, 0.3); color: rgba(244, 242, 236, 0.92); }
+.tb svg { width: 22px; height: 22px; }
 .tb.on { background: var(--accent); border-color: var(--accent); color: var(--ink); }
 
 /* What would lie under the thumbs moves: the speed to the left of the pedals, as a lower panel
@@ -306,7 +305,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .touch .speed { font-size: 54px; } .touch .gear { font-size: 28px; }
 /* ...the gauges up under the lap panel (which is lower on a free-drive course)... */
 .touch .telemetry { bottom: auto; top: calc(210px + var(--st) / var(--ui-scale, 1)); }
-.touch #ui.play .telemetry { top: calc((116px + var(--st)) / var(--ui-scale, 1)); }
+.touch #ui.play .telemetry { top: calc((104px + var(--st)) / var(--ui-scale, 1)); }
 .touch .telemetry .rows { min-width: 200px; }
 /* On a phone the gauges go without the jump read-out, which made the panel half as wide as the
    screen. The slow-motion label, which was its last line, hangs under the panel instead. */
@@ -317,8 +316,8 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 }
 /* ...and messages and the frame-rate meter below the row of buttons */
 .touch .msg:not(.note) { top: 28%; }
-.touch .hud:not(.hidden) ~ .perf { top: calc((62px + var(--st)) / var(--ui-scale, 1)); }
-.touch #ui.play .hud:not(.hidden) ~ .perf { top: calc((114px + var(--st)) / var(--ui-scale, 1)); }
+.touch .hud:not(.hidden) ~ .perf { top: calc((56px + var(--st)) / var(--ui-scale, 1)); }
+.touch #ui.play .hud:not(.hidden) ~ .perf { top: calc((102px + var(--st)) / var(--ui-scale, 1)); }
 /* the setup panel: controls a finger can take hold of, a way to close it, and all of it above the
    pedals, for which it takes the map's place while it is open */
 .touch .setup { width: 380px; top: calc(18px + var(--st) / var(--ui-scale, 1)); max-height: calc((100vh - var(--tp) * 1.67 - 30px - var(--sb) - var(--st)) / var(--ui-scale, 1) - 18px); overflow-y: auto; touch-action: pan-y; }
@@ -337,6 +336,6 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
   .tbar { top: calc(var(--st) + 244px * var(--ui-scale, 1)); }
   .touch .hud:not(.hidden) ~ .perf, .touch #ui.play .hud:not(.hidden) ~ .perf { top: auto; bottom: calc((var(--tp) * 1.67 + 26px + var(--sb)) / var(--ui-scale, 1)); left: calc(12px + var(--sl) / var(--ui-scale, 1)); transform: none; }
   .touch .panel.br { right: 12px; bottom: calc((var(--tp) * 1.67 + 26px) / var(--ui-scale, 1)); }
-  .touch .telemetry, .touch #ui.play .telemetry { top: calc(244px + (var(--st) + 100px) / var(--ui-scale, 1)); }
+  .touch .telemetry, .touch #ui.play .telemetry { top: calc(244px + (var(--st) + 92px) / var(--ui-scale, 1)); }
   .touch .msg:not(.note) { top: 38%; }
 }
