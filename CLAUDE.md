@@ -18,7 +18,7 @@ Project skills in `.claude/skills/`:
 
 - **run-game**: start it, screenshot it, drive it headlessly.
 - **verify-game**: the checks to run before committing, and their reference values.
-- **extend-game**: where features plug in, and the invariants (Mesa Loop must stay bit-identical).
+- **extend-game**: where features plug in, and the invariants (Mesa Loop's terrain may change only slightly, its road not at all).
 - **prop-pipeline**: turning scanned models into game props with Blender.
 
 Before committing: `node tools/dev/check.mjs`, and for anything visible a screenshot with

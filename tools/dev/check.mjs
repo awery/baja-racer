@@ -4,7 +4,8 @@
 //   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, soft, climb, dunes, setup, articulation
 //
 // What must hold:
-//   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it)
+//   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it;
+//              a slight change off the road is allowed, on purpose, and updates the reference)
 //   ground     no course has a cliff near its road: within 40 m of it, no two neighbouring height
 //              cells differ by more than twice their width (a 200% slope; where two legs of the road
 //              pull on the same hillside, a seam between them shows up as one)

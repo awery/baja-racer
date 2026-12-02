@@ -19,7 +19,9 @@ Pick the checks by what you touched. All commands run from the repo root.
 About two minutes, no browser. Groups can be named: `hash ground laps tarmac obstacles soft climb
 dunes setup articulation`.
 
-- **hash**: Mesa Loop's terrain must stay bit-identical; players' stored ghost laps replay on it.
+- **hash**: Mesa Loop's terrain must match the reference; players' stored ghost laps replay on it.
+  A slight change made on purpose is allowed (the road keeps its heights, the ground beside it
+  moves a few decimetres at most: see the extend-game skill) and updates the reference.
 - **ground**: within 40 m of each course's road no two neighbouring height cells differ by more
   than twice their width. A seam in the carve (two stretches of road pulling the same hillside to
   different heights) shows up here; Picacho Climb's hairpins are the steepest place (1.2 m).
