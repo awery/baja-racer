@@ -195,10 +195,33 @@ export class Hud {
 
   show(which) {
     for (const [name, e] of [['loading', this.loading], ['menu', this.menu], ['pause', this.pause], ['finish', this.finish]]) e.classList.toggle('hidden', name !== which);
+    if (which === 'menu') this.fitMenu();
   }
   showHud(on) { this.hud.classList.toggle('hidden', !on); }
 
+  // The menu's card is drawn just small enough to fit the window when it is taller than that
+  // (with three rows of courses it is, on any wide screen), down to 80% of its size; a window
+  // lower still scrolls the menu. The size is searched for, not worked out: text wraps
+  // differently from one size to the next, so the card's height does not follow its scale.
+  // Call it again whenever the card or the window changes (shown, resized, records or key list
+  // changed). Phones lay the card out their own way and do not use it (see the style sheet).
+  fitMenu() {
+    const m = this.menu;
+    if (m.classList.contains('hidden')) return;
+    const fits = (f) => { m.style.setProperty('--menu-fit', f.toFixed(4)); return m.scrollHeight <= m.clientHeight; };
+    if (fits(1)) return;
+    let lo = 0.8, hi = 1;
+    if (!fits(lo)) return;
+    for (let k = 0; k < 6; k++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+    fits(lo);
+  }
+
   setRecords(race) {
+    this._fillRecords(race);
+    this.fitMenu();
+  }
+
+  _fillRecords(race) {
     // (the cards in a grid of their own: its rows are all one height, which the hint line below is not part of)
     this.tracksEl.innerHTML = '<div class="trkgrid">' + this.tracks.map((t) => {
       const best = t.id === this.track.id ? race.bestLap : t.best;

@@ -255,9 +255,14 @@ hud.setKeyLabels(input.labels);
 // which moves what would lie under the thumbs and swaps key captions for buttons.
 const touch = new TouchControls(hud.hud, input, PLAY);
 if (params.has('touch')) input.device = 'touch';
+let touchUi = null;
 function syncTouch() {
   const on = input.device === 'touch';
-  document.documentElement.classList.toggle('touch', on);
+  if (on !== touchUi) {
+    touchUi = on;
+    document.documentElement.classList.toggle('touch', on);
+    hud.fitMenu();                // (the menu's card is not the same height with keys as with switches)
+  }
   touch.show(on && mode === 'race');
 }
 const audio = new GameAudio();
@@ -626,7 +631,7 @@ function frame(now) {
   // A change of resolution decided at the end of the last frame is applied here, before drawing:
   // resizing a canvas wipes it, and Firefox presents that wiped canvas as a black frame if
   // nothing is drawn after the resize within the same frame.
-  if (resDirty) { resDirty = false; resize(); }
+  if (resDirty) { resDirty = false; resize(); hud.fitMenu(); }
   renderer.render(scene, camera);
   input.endFrame();
   {

@@ -86,6 +86,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 .loading .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.15s; }
 .loadmsg { font-size: 18px; opacity: 0.7; letter-spacing: 0.08em; text-transform: uppercase; }
 .card { margin: auto 0 auto clamp(24px, 6vw, 96px); max-width: 760px; min-width: 0; }
+/* (the menu's card: a little smaller where it would not fit the window, see Hud.fitMenu) */
+.menu .card { zoom: calc(var(--ui-scale, 1) * var(--menu-fit, 1)); }
 .card.small { margin: auto 0; background: var(--panel); padding: 26px 34px 28px; border-radius: 8px; border-top: 5px solid var(--accent); min-width: 420px; }
 .card .tag { font-size: 21px; opacity: 0.85; margin: 8px 0 16px; letter-spacing: 0.03em; }
 .menu .title { font-size: clamp(52px, 6.4vw, 86px); }
@@ -229,7 +231,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
    everything needed to start is in view without scrolling. */
 @media (max-height: 540px) and (min-aspect-ratio: 3/2) {
   .overlay.menu { background: rgba(8, 9, 11, 0.7); }
-  .menu .card { flex: 1; max-width: none; margin: auto 26px; display: grid; grid-template-columns: 1fr auto; column-gap: 26px; align-items: center; }
+  .menu .card { zoom: var(--ui-scale, 1); flex: 1; max-width: none; margin: auto 26px; display: grid; grid-template-columns: 1fr auto; column-gap: 26px; align-items: center; }
   .menu .card > * { grid-column: 1 / -1; }
   .menu .card > .title { grid-column: 1; font-size: 62px; }
   .menu .card > .tag { grid-column: 1; margin: 4px 0 8px; }
@@ -244,7 +246,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 /* A narrow screen (a phone held upright): the menu takes the width, two courses to a row. */
 @media (max-width: 620px) {
   .overlay.menu { background: rgba(8, 9, 11, 0.7); }
-  .menu .card { flex: 1; max-width: none; margin: auto 20px; }
+  .menu .card { zoom: var(--ui-scale, 1); flex: 1; max-width: none; margin: auto 20px; }
   .trkgrid { grid-template-columns: 1fr 1fr; }
   button.trk { font-size: 16px; } button.trk b { font-size: 22px; }
   .trkhint { flex-direction: column; } .lgd { white-space: normal; line-height: 1.7; }

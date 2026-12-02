@@ -74,6 +74,9 @@ stage's ghost is the whole run: about 140 kB for Vulture Pass),
   divide them by `var(--ui-scale)` inside a zoomed box, as `.telemetry` and `.setup` do.
 - Menus are `.overlay`s that scroll when the card is taller than the screen; the card is centred
   by auto margins, not by the flex container, which would cut its top off.
+  The main menu's card first shrinks to fit (`Hud.fitMenu`, down to 80%: a third row of courses
+  made it taller than any 16:9 window). It measures, so call it after anything that changes the
+  card's height; phones lay the card out differently and ignore it.
 - `html, body` have `touch-action: none`. Anything that must scroll by finger sets
   `touch-action: pan-y` itself.
 - Look at it at 844x390 (a phone on its side), 390x844 (upright) and 1024x768 (a tablet) with
