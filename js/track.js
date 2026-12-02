@@ -36,7 +36,7 @@ export const TRACKS = [
   {
     id: 'mesa',
     name: 'Mesa Loop',
-    blurb: 'Fast and flowing, out across the dry lake',
+    blurb: 'Fast, across the dry lake',
     points: [
       [-70, 298], [60, 300], [170, 290], [280, 250], [350, 155], [336, 42],
       [252, -14], [168, 42], [84, 112], [-14, 84], [-42, -14], [28, -112],
@@ -75,7 +75,7 @@ export const TRACKS = [
   {
     id: 'ridge',
     name: 'Rattlesnake Ridge',
-    blurb: 'Steep and rough: crests, whoops and jumps',
+    blurb: 'Steep, rough, lots of jumps',
     points: [
       [-34, 196], [60, 197], [144, 174], [200, 110], [191, 26], [128, -26],
       [51, 8], [-8, 68], [-76, 51], [-94, -26], [-34, -94], [60, -110],
@@ -115,7 +115,7 @@ export const TRACKS = [
   {
     id: 'wash',
     name: 'Coyote Wash',
-    blurb: 'Dunes, a sandy wash, a lake crossing and mud',
+    blurb: 'Sand, mud and a pond to cross',
     // start line on the north straight, heading west; then south through the hills, east over the
     // dunes with the wind, north across the dry lake (which is not dry everywhere) and back
     points: [
@@ -154,7 +154,7 @@ export const TRACKS = [
   {
     id: 'highway',
     name: 'Ghost Highway',
-    blurb: 'Half tarmac, half desert: an abandoned highway',
+    blurb: 'An old highway, half of it gone',
     // What is left of an old two-lane highway, and the desert between its two surviving stretches.
     // East on the tarmac across the dry lake and round a long bend to where sand has buried it;
     // north through the washes on dirt; west over a pass on the highway again, down to a hairpin;
@@ -204,7 +204,7 @@ export const TRACKS = [
   {
     id: 'pass',
     name: 'Vulture Pass',
-    blurb: 'Point to point: a lake bed, a pass and dunes',
+    blurb: 'One long run over a mountain pass',
     open: true, start: 90, finish: 170,
     // south-west to north-east in three long legs: east along the dry lake, back west through the
     // canyon between the mesas, then up over the pass and east again with the wind over the dunes
@@ -278,7 +278,7 @@ export const TRACKS = [
   {
     id: 'peak',
     name: 'Picacho Climb',
-    blurb: 'Hill climb: 180 m up to a summit ridge',
+    blurb: 'Hill climb, 180 m up',
     open: true, start: 90, finish: 130, sectors: 4,
     // from the flat south-west of the mountain: a traverse of its south face, a hairpin and a
     // steep step onto its western shoulder, a second hairpin, then east along the skyline: over
@@ -316,7 +316,7 @@ export const TRACKS = [
   {
     id: 'proving',
     name: 'Proving Ground',
-    blurb: 'Obstacles to test the truck and its setup',
+    blurb: 'Obstacles to try the truck on',
     playground: true,
     spawn: [-205, 30, 90],
     // a perimeter road round the lake (the autopilot laps it in the menu); the obstacles are inside
