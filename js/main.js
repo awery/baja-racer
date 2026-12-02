@@ -261,7 +261,7 @@ function syncTouch() {
   if (on !== touchUi) {
     touchUi = on;
     document.documentElement.classList.toggle('touch', on);
-    hud.fitMenu();                // (the menu's card is not the same height with keys as with switches)
+    hud.fitMenu();                // (the foot of the menu's card is not the same height for keys as for thumbs)
   }
   touch.show(on && mode === 'race');
 }
@@ -399,6 +399,8 @@ hud.onAction = (act) => {
 };
 
 function handleKeys() {
+  // the CONTROLS panel is open: the keys close it and do nothing else
+  if (hud.controlsOpen) { if (input.hit('Escape', 'Enter', 'NumpadEnter', 'Backspace', 'KeyP')) hud.showControls(false); return; }
   if (input.hit('KeyM')) { toggleMute(); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
   if (input.hit('KeyF')) { perf.toggle(); syncToggles(); }
   if (input.hit('KeyH')) { setHeadlights((headlightLevel + 1) % 4); hud.message('HEADLIGHTS ' + HEADLIGHT_NAMES[headlightLevel], '', 0.8, 'small'); }

@@ -4,8 +4,9 @@ import { stampBounds, stampSurface, stampLength } from './stamps.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
-// Keys that go by position carry data-code, so their caption can follow the keyboard layout.
-// The Proving Ground's own commands are greyed out when a race course is selected.
+// The key list of the CONTROLS panel. Keys that go by position carry data-code, so their caption
+// can follow the keyboard layout. The Proving Ground's own commands are greyed out when a race
+// course is selected.
 const controlsHtml = (play) => `
   <div class="keys${play ? '' : ' race'}">
     <div><kbd data-code="KeyW">W</kbd><kbd>↑</kbd><span>Throttle</span></div>
@@ -24,16 +25,20 @@ const controlsHtml = (play) => `
     <div class="pg"><kbd>X</kbd><span>Slow motion (Proving Ground)</span></div>
     <div class="pg"><kbd>V</kbd><span>Truck setup (Proving Ground)</span></div>
     <div class="pg"><kbd>L</kbd><span>Low range, below 10 km/h (Proving Ground)</span></div>
+    <div><kbd>T</kbd><span>Next track (in the menu)</span></div>
+    <div><kbd>L</kbd><span>Time of day (in the menu)</span></div>
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · D-pad up restart · LB headlights · right stick look</p>`;
 
-// What a touch screen shows in place of the key list (the style sheet swaps them): how to drive
-// with the thumbs, and switches for what the keyboard has keys for. `opt` buttons light up when
-// what they switch is on (setToggles); FULL SCREEN is only there where the browser can do it.
+// The foot of the menu and of the pause card: switches (`opt` buttons light up when what they
+// switch is on, see setToggles; FULL SCREEN is only there where the browser can do it) and how
+// to drive. For keys and gamepad that is a button that opens the CONTROLS panel; a touch screen
+// has two lines on driving with the thumbs in its place (the style sheet swaps them).
 const canFullscreen = () => { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); };
-const touchHtml = (inRace) => `
+const optionsHtml = (inRace) => `
   <p class="touchhelp">Slide your left thumb sideways to steer, anywhere on the left of the screen. Throttle, brake and handbrake are under your right thumb.<span class="turn"> Turn the screen sideways for a wider view.</span></p>
   <div class="opts">
+    <button class="kb" data-act="controls">CONTROLS</button>
     <button data-act="mute" data-opt="sound">SOUND</button>
     ${inRace ? '<button data-act="gauges" data-opt="gauges">GAUGES</button>' : ''}
     <button data-act="fps" data-opt="fps">FPS</button>
@@ -153,7 +158,7 @@ export class Hud {
         <div class="tracks" data-k="tracks"></div>
         <button class="go" data-act="start">${play ? 'FREE DRIVE' : stage ? 'START STAGE' : 'START RACE'} <small>Enter</small></button>
         <div class="records" data-k="records"></div>
-        ${controlsHtml(play)}${touchHtml(false)}
+        ${optionsHtml(false)}
       </div>`);
     this.pause = el('div', 'overlay pause hidden', `
       <div class="card small">
@@ -161,7 +166,7 @@ export class Hud {
         <button class="go" data-act="resume">RESUME <small>P</small></button>
         <button data-act="restart">${play ? 'BACK TO THE START POINT' : stage ? 'RESTART STAGE' : 'RESTART RACE'} <small>Backspace</small></button>
         <button data-act="menu">QUIT TO MENU</button>
-        ${controlsHtml(play)}${touchHtml(true)}
+        ${optionsHtml(true)}
       </div>`);
     this.finish = el('div', 'overlay finish hidden', `
       <div class="card small">
@@ -173,14 +178,23 @@ export class Hud {
     // the in-race HUD is hidden in the menu, so key toasts (M, H, F) show here instead
     this.menuMsg = el('div', 'msg note', '<div class="main"></div><div class="sub"></div>');
     this.menu.append(this.menuMsg);
-    root.append(this.menu, this.pause, this.finish);
+    // the key list, opened from the menu or the pause card and lying over it
+    this.controls = el('div', 'overlay controls hidden', `
+      <div class="card small">
+        <div class="h">CONTROLS</div>
+        ${controlsHtml(play)}
+        <button data-act="controls-close">BACK <small>Esc</small></button>
+      </div>`);
+    root.append(this.menu, this.pause, this.finish, this.controls);
     this.recordsEl = this.menu.querySelector('[data-k="records"]');
     this.tracksEl = this.menu.querySelector('[data-k="tracks"]');
     this.resultsEl = this.finish.querySelector('[data-k="results"]');
     this.onAction = () => {};
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
-      if (b) this.onAction(b.dataset.act);
+      if (b && b.dataset.act === 'controls') this.showControls(true);
+      else if ((b && b.dataset.act === 'controls-close') || e.target === this.controls) this.showControls(false);      // (or a click beside the panel)
+      else if (b) this.onAction(b.dataset.act);
     });
 
     this._msgTimer = 0;
@@ -195,16 +209,19 @@ export class Hud {
 
   show(which) {
     for (const [name, e] of [['loading', this.loading], ['menu', this.menu], ['pause', this.pause], ['finish', this.finish]]) e.classList.toggle('hidden', name !== which);
+    this.showControls(false);
     if (which === 'menu') this.fitMenu();
   }
   showHud(on) { this.hud.classList.toggle('hidden', !on); }
+  // the CONTROLS panel; while it is open the keys only close it (main.js asks controlsOpen)
+  showControls(on) { this.controlsOpen = on; this.controls.classList.toggle('hidden', !on); }
 
   // The menu's card is drawn just small enough to fit the window when it is taller than that
   // (with three rows of courses it is, on any wide screen), down to 80% of its size; a window
   // lower still scrolls the menu. The size is searched for, not worked out: text wraps
   // differently from one size to the next, so the card's height does not follow its scale.
-  // Call it again whenever the card or the window changes (shown, resized, records or key list
-  // changed). Phones lay the card out their own way and do not use it (see the style sheet).
+  // Call it again whenever the card or the window changes (shown, resized, records or the foot
+  // of the card changed). Phones lay the card out their own way and do not use it (see the style sheet).
   fitMenu() {
     const m = this.menu;
     if (m.classList.contains('hidden')) return;
@@ -228,8 +245,7 @@ export class Hud {
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
         ${t.preview}<b>${t.name}</b><span>${t.blurb}</span>
         <i>${t.playground ? 'Free drive, no clock' : (t.length / 1000).toFixed(1) + ' km · ' + (best != null ? 'Best ' + formatTime(best) : 'No time yet')}</i></button>`;
-    }).join('') + `</div><div class="trkhint"><span><span class="kb"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> </span><span class="lbl">light: </span>${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join('<span class="kb"> / </span>')}</span>
-      <span class="lgd"><i class="k1"></i>steep <i class="k2"></i>very steep <b></b>jump <i class="k3"></i>sand <i class="k4"></i>mud <i class="k5"></i>water <i class="k6"></i>tarmac</span></div>`;
+    }).join('') + `</div><div class="lights">${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join('')}</div>`;
     if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing<span class="kb">; <kbd>V</kbd> changes the truck\'s setup</span><span class="tc">; SETUP changes the truck</span>.</span>'; return; }
     if (this.stage) {
       this.recordsEl.innerHTML = race.bestLap != null

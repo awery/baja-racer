@@ -84,9 +84,12 @@ network access, accounts or external services are needed.
 
 The table shows a QWERTY keyboard. The driving keys (`W` `A` `S` `D`) and the two look keys
 beside them (`Q` `E`) go by their position on the keyboard, so on AZERTY they are `Z` `Q` `S` `D`
-with `A` and `E`, with nothing to configure; the in-game key list shows the letters printed on
-your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L`, `B`) go by the
+with `A` and `E`, with nothing to configure; the in-game key list (`CONTROLS`, in the menu and the
+pause menu) shows the letters printed on your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L`, `B`) go by the
 letter printed on the key.
+
+The menu and the pause menu also have switches for sound, the gauges (pause menu), the FPS graph
+and full screen, and a `CONTROLS` button that shows the key list.
 
 ### Touch screens
 
@@ -101,7 +104,6 @@ soon as the screen is touched (a key press or a gamepad takes them away again):
   slide from one to the next without lifting.
 - **Buttons** at the top: pause, camera, reset to track, headlights; on the Proving Ground also
   truck setup, low range, slow motion and gauges. Restart is in the pause menu.
-- The menu and the pause menu have switches for sound, the gauges, the FPS graph and full screen.
 
 The side and front views (the look keys) have no touch control.
 

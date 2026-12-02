@@ -116,12 +116,6 @@ button.trk i { display: block; font-style: normal; font-weight: 700; color: var(
 .prev .k1 { stroke: #ff9f8a; } .prev .k2 { stroke: #ff3b30; } .prev .k3 { stroke: #e9b64f; } .prev .k4 { stroke: #a0693c; } .prev .k5 { stroke: #3d9bff; } .prev .k6 { stroke: #7f8a99; }
 .prev .wh { fill: none; stroke: #16171a; stroke-width: 2.6; stroke-dasharray: 1.2 1.7; vector-effect: non-scaling-stroke; }
 .prev .jp { fill: #f4f2ec; stroke: #111214; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.trkhint { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-/* (the legend sits over the live scene, beyond the menu's dark side: it gets a backing of its own) */
-.lgd { font-size: 12.5px; white-space: nowrap; background: rgba(14, 15, 18, 0.6); border-radius: 4px; padding: 2px 9px 3px 0; }
-.lgd i { display: inline-block; width: 13px; height: 3px; border-radius: 2px; margin: 0 4px 3px 9px; vertical-align: middle; }
-.lgd b { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin: 0 4px 2px 9px; vertical-align: middle; background: #f4f2ec; box-shadow: 0 0 0 1px #111214; }
-.lgd .k1 { background: #ff9f8a; } .lgd .k2 { background: #ff3b30; } .lgd .k3 { background: #e9b64f; } .lgd .k4 { background: #a0693c; } .lgd .k5 { background: #3d9bff; } .lgd .k6 { background: #7f8a99; }
 /* the flags on the start and finish lines: a pole, and a cloth that is chequered or plain orange */
 .prev .pole { stroke: #f4f2ec; stroke-width: 1.4; stroke-linecap: round; vector-effect: non-scaling-stroke; paint-order: stroke; filter: drop-shadow(0 0 0.6px #000); }
 .prev .cloth { fill: #f4f2ec; stroke: #111214; stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -131,16 +125,29 @@ button.trk i { display: block; font-style: normal; font-weight: 700; color: var(
 .prev .ob.k3 { fill: #e9b64f; } .prev .ob.k4 { fill: #a0693c; } .prev .ob.k5 { fill: #3d9bff; }
 .prev .ob.ring { fill: none; stroke: rgba(255, 122, 26, 0.85); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.16); cursor: default; }
-.trkhint { margin-top: 8px; font-size: 14px; color: rgba(244, 242, 236, 0.7); }
-.trkhint a { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.trkhint a.sel { color: var(--accent); font-weight: 700; text-decoration: none; cursor: default; }
+/* the time of day: a row of chips under the courses */
+.lights { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lights a { padding: 7px 13px; font-size: 16px; color: rgba(244, 242, 236, 0.75); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; background: rgba(14, 15, 18, 0.4); white-space: nowrap; cursor: pointer; }
+.lights a.sel { color: var(--accent); font-weight: 700; border-color: var(--accent); cursor: default; }
+@media (hover: hover) { .lights a:not(.sel):hover { background: rgba(255, 255, 255, 0.16); } }
 .records { font-size: 16px; margin: 10px 0 12px; display: flex; gap: 22px; flex-wrap: wrap; opacity: 0.92; }
 .records b { color: var(--accent); margin-left: 4px; }
 .records a { opacity: 0.55; text-decoration: underline; cursor: pointer; }
-.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 22px; font-size: 15px; margin-top: 12px; }
+/* the CONTROLS panel: the key list, over the menu or the pause card */
+.overlay.controls { background: rgba(8, 9, 11, 0.6); backdrop-filter: blur(3px); z-index: 3; }
+.controls .card.small { width: 800px; max-width: calc(100% - 40px); }
+.controls .card.small button { margin: 16px 0 0; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 22px; font-size: 16px; }
 .keys span { opacity: 0.85; margin-left: 4px; }
 .keys.race .pg { opacity: 0.35; }
-.pad { font-size: 14px; opacity: 0.6; margin: 10px 0 0; }
+.pad { font-size: 14px; opacity: 0.6; margin: 12px 0 0; }
+/* the foot of the menu and of the pause card: switches, a lamp on each saying whether it is on
+   (CONTROLS, which opens the key list, has none) */
+.opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.opts button { width: auto; margin: 0; padding: 9px 14px 9px 12px; font-size: 16px; font-style: normal; }
+.opts button[data-opt]::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.5); }
+.opts button.on::before { background: var(--accent); border-color: var(--accent); }
+.opts button[data-act=controls] { padding-left: 14px; }
 .results .r { display: flex; justify-content: space-between; gap: 18px; font-size: 24px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); font-variant-numeric: tabular-nums; }
 .results .r.best b { color: var(--accent); }
 .results .r.total { font-size: 30px; font-style: italic; border-bottom: 0; margin-top: 4px; }
@@ -249,27 +256,17 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
   .menu .card { zoom: var(--ui-scale, 1); flex: 1; max-width: none; margin: auto 20px; }
   .trkgrid { grid-template-columns: 1fr 1fr; }
   button.trk { font-size: 16px; } button.trk b { font-size: 22px; }
-  .trkhint { flex-direction: column; } .lgd { white-space: normal; line-height: 1.7; }
   .card.small { min-width: 0; width: calc(100% - 40px); }
 }
 
 /* ---------- touch screens ---------- */
 /* `touch` is on the page while the screen is what the player drives with (see main.js). */
-.touchhelp, .opts, .tc, .touchhelp .turn { display: none; }
-.touch .keys, .touch .pad, .touch .kb, .touch .hint, .touch button small { display: none; }
+.touchhelp, .tc, .touchhelp .turn { display: none; }
+.touch .kb, .touch .hint, .touch button small { display: none; }
 .touch .touchhelp { display: block; font-size: 16px; opacity: 0.8; margin: 10px 0 0; max-width: 46em; }
 .touch .tc { display: inline; }
 @media (orientation: portrait) { .touch .touchhelp .turn { display: inline; color: var(--accent); } }
-/* switches for what the keyboard has keys for: a lamp on each says whether it is on */
-.touch .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.opts button { width: auto; margin: 0; padding: 9px 14px 9px 12px; font-size: 16px; font-style: normal; }
-.opts button::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.5); }
-.opts button.on::before { background: var(--accent); border-color: var(--accent); }
 /* things to tap, not to click: the size of a fingertip */
-.touch .trkhint .lbl { display: none; }
-.touch .trkhint a { display: inline-block; padding: 7px 13px; margin: 0 6px 4px 0; font-size: 16px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; text-decoration: none; }
-.touch .trkhint a.sel { border-color: var(--accent); }
-.touch .trkhint { align-items: center; }
 .touch .records a { padding: 5px 12px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; text-decoration: none; opacity: 0.8; }
 .touch .records { align-items: center; }
 

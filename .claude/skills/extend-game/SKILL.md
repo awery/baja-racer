@@ -64,8 +64,9 @@ stage's ghost is the whole run: about 140 kB for Vulture Pass),
 ## Touch screens and small screens
 
 - `html.touch` is set while `Input.device` is `'touch'` (last input used; phones start there).
-  Everything touch-specific in the style sheet hangs on it: key captions (`kbd`, `.kb`,
-  `button small`) are hidden, `.tc` text and the `.opts` switches shown, and the speed panel, the
+  Everything touch-specific in the style sheet hangs on it: key captions (`.kb`, `button small`)
+  and the CONTROLS button that opens the key list are hidden, `.tc` text and the lines on driving
+  with the thumbs shown (the `.opts` switches are there for everyone), and the speed panel, the
   gauges and the setup panel move out from under the thumbs. A new HUD element goes through the
   same question: is it under the left thumb (bottom left), the pedals (bottom right) or the
   button row (top centre)?
