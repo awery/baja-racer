@@ -37,6 +37,7 @@ export class Input {
     this.kbSteer = 0;
     this.usingGamepad = false;
     this._padPrev = [];
+    this._padAt = [0, 0, 0];            // stick and triggers where they last counted as used
     // what the fingers on the screen ask for (steering is analog, like a stick's)
     this.touch = { steering: false, steer: 0, throttle: 0, brake: 0, handbrake: false };
     // what the player is driving with, by what was used last: 'keys' | 'pad' | 'touch'. The
@@ -95,7 +96,12 @@ export class Input {
     if (p) {
       const ax = Math.abs(p.axes[0]) > 0.08 ? p.axes[0] : 0;
       const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0;
-      if (ax !== 0 || rt > 0.05 || lt > 0.05) { this.usingGamepad = true; this.device = 'pad'; }
+      if (ax !== 0 || rt > 0.05 || lt > 0.05) this.usingGamepad = true;
+      // the pad is what the player drives with once something on it moves, not while a worn stick
+      // or trigger rests off centre, and not under a finger that is driving: the on-screen
+      // controls would go from under it
+      const at = [ax, rt, lt], f = this.touch;
+      if (!(f.steering || f.throttle || f.brake || f.handbrake) && at.some((v, i) => Math.abs(v - this._padAt[i]) > 0.15)) { this._padAt = at; this.device = 'pad'; }
       if (this.usingGamepad && dir === 0) steer = -Math.sign(ax) * Math.pow(Math.abs(ax), 1.6);
       thr = Math.max(thr, rt); brk = Math.max(brk, lt);
       // right stick: orbit the camera, half way = side view, full = front view. Only on pads with
