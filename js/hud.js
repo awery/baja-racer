@@ -192,6 +192,8 @@ export class Hud {
     this.onAction = () => {};
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
+      // hand the keyboard back: Enter would press a button that kept the focus, as well as start the race
+      if (b) b.blur();
       if (b && b.dataset.act === 'controls') this.showControls(true);
       else if ((b && b.dataset.act === 'controls-close') || e.target === this.controls) this.showControls(false);      // (or a click beside the panel)
       else if (b) this.onAction(b.dataset.act);

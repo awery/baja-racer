@@ -48,6 +48,8 @@ export class Input {
       if (e.repeat) return;
       this.device = 'keys';
       this.down.add(e.code); this.downLabel.add(byLabel(e)); this.pressed.add(byLabel(e));
+      // Enter on a menu button reached with Tab presses that button: it is not a command as well
+      if (e.key === 'Enter' && e.target.closest?.('button')) return;
       // browsers without the layout API: learn the labels as the keys get used
       if (POSITIONAL.includes(e.code) && /^[a-z]$/i.test(e.key)) this._setLabels({ [e.code]: e.key.toUpperCase() });
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace'].includes(e.code)) e.preventDefault();
