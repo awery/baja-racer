@@ -295,7 +295,7 @@ function toMenu() {
   race.resetState();
   placeOnGrid(DEBUG.s != null ? Number(DEBUG.s) : 40);
   hud.setRecords(race);
-  setSlowMotion(false); telemetry.setVisible(false);
+  setSlowMotion(false); telemetry.setVisible(false); syncToggles();
   if (setupPanel) { setupPanel.setVisible(false); vehicle.applySetup(STOCK_SETUP); vehicle.setLowRange(false); }
   hud.show('menu'); hud.showHud(false);
   ghostTruck.group.visible = false;
@@ -323,7 +323,7 @@ function startRace() {
       vehicle.reset(x, z, (deg * Math.PI) / 180);
     }
     race.startFree();
-    telemetry.setVisible(!DEBUG.nohud);
+    telemetry.setVisible(!DEBUG.nohud); syncToggles();
     hud.message('FREE DRIVE', 'no clock: go anywhere', 2.4, 'small');
     return;
   }
