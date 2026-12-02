@@ -49,7 +49,7 @@ change. This skill is the part the README does not say: where things plug in and
 | Setup parameter | a field in `STOCK_SETUP` and `Vehicle.applySetup` (`js/vehicle.js`), used as a multiplier that is exactly 1 (or adds exactly 0) at stock, so race laps do not move; then a row in `PARAMS` in `js/setupPanel.js`. The panel exists on free-drive courses only. |
 | Something that flies or moves by itself | `js/helicopter.js` (and `js/train.js`, out in the far field: set things there on `farSurface(terrain)` from `js/terrainMesh.js`, the drawn far mesh's height, not on `farHeight`) is the pattern (so are `js/vultures.js`, a flock in one instanced mesh posed on the CPU, and
 `js/dustDevils.js`, a shape made in a vertex shader): a procedural model with `addSkyAmbient(..., { noLightMap: true })`, a spring that follows a moving station, updated from `frame()` with world time (`dt * timeScale`), hidden when the camera is aboard. |
-| Control | `js/input.js` (driving keys by position, one-letter commands by label; gamepad edges map to key names), `handleKeys` in `js/main.js`, the key list in `js/hud.js` (`data-code` on position keys), the README table |
+| Control | `js/input.js` (driving keys by position, one-letter commands by label; gamepad edges map to key names), `handleKeys` in `js/main.js`, a button with that key's name in `data-key` in `js/touch.js` (or, for a switch, an `opt` button in `touchHtml` in `js/hud.js` and its action in `hud.onAction`), the key list in `js/hud.js` (`data-code` on position keys), the README table |
 | On-screen message | `hud.message(main, sub, seconds, 'small' | 'small good' | 'small bad')` |
 | Scenery prop | the prop-pipeline skill, then `js/props.js` and `js/scenery.js` |
 
@@ -60,6 +60,24 @@ assume it. Change them together.
 Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>` (a
 stage's ghost is the whole run: about 140 kB for Vulture Pass),
 `bajadust.jump.<course>`, `bajadust.setup`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
+
+## Touch screens and small screens
+
+- `html.touch` is set while `Input.device` is `'touch'` (last input used; phones start there).
+  Everything touch-specific in the style sheet hangs on it: key captions (`kbd`, `.kb`,
+  `button small`) are hidden, `.tc` text and the `.opts` switches shown, and the speed panel, the
+  gauges and the setup panel move out from under the thumbs. A new HUD element goes through the
+  same question: is it under the left thumb (bottom left), the pedals (bottom right) or the
+  button row (top centre)?
+- HUD boxes are scaled with `zoom: var(--ui-scale)`, so lengths inside them are in scaled pixels.
+  The notch margins (`--st`, `--sr`, `--sb`, `--sl`) and the pedal size (`--tp`) are real pixels:
+  divide them by `var(--ui-scale)` inside a zoomed box, as `.telemetry` and `.setup` do.
+- Menus are `.overlay`s that scroll when the card is taller than the screen; the card is centred
+  by auto margins, not by the flex container, which would cut its top off.
+- `html, body` have `touch-action: none`. Anything that must scroll by finger sets
+  `touch-action: pan-y` itself.
+- Look at it at 844x390 (a phone on its side), 390x844 (upright) and 1024x768 (a tablet) with
+  `?touch` (run-game skill, which also shows how to press the controls with made-up fingers).
 
 ## Shader hooks (three.js r187)
 

@@ -1,16 +1,23 @@
-:root { --accent: #ff7a1a; --ink: #111214; --paper: #f4f2ec; --panel: rgba(14, 15, 18, 0.62); }
+:root { --accent: #ff7a1a; --ink: #111214; --paper: #f4f2ec; --panel: rgba(14, 15, 18, 0.62);
+  /* what a notch or a rounded corner takes from each side of a phone's screen */
+  --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px);
+  /* a pedal of the on-screen controls: sized for a thumb, not by the screen */
+  --tp: clamp(66px, 11vmax, 100px); }
 * { box-sizing: border-box; }
+/* a game, not a page: fingers never scroll or zoom it (the menus scroll themselves, below),
+   and a phone lying on its side does not enlarge the text */
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0d0f; color: var(--paper);
+  touch-action: none; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
   font-family: "Barlow Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 52%, rgba(6, 4, 10, 0.2) 82%, rgba(6, 4, 10, 0.42) 100%); }
-#ui { position: fixed; inset: 0; pointer-events: none; user-select: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hidden { display: none !important; }
 kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-right: 0.25em; border-radius: 4px; text-align: center;
   background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); font: 600 0.85em ui-monospace, Menlo, Consolas, monospace; }
 
 /* ---------- in-race HUD ---------- */
-.hud { position: absolute; inset: 0; font-variant-numeric: tabular-nums; }
+.hud { position: absolute; inset: var(--st) var(--sr) var(--sb) var(--sl); font-variant-numeric: tabular-nums; }
 .hud > *, .card, .perf { zoom: var(--ui-scale, 1); }
 .panel { position: absolute; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px; padding: 10px 14px; }
 .panel.tl { top: 18px; left: 18px; min-width: 190px; border-left: 4px solid var(--accent); }
@@ -50,7 +57,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 @keyframes blink { 50% { opacity: 0.25; } }
 
 /* ---------- performance meter ---------- */
-.perf { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); background: rgba(10, 11, 13, 0.72); border-radius: 6px; padding: 8px 10px 7px;
+.perf { position: absolute; top: calc(18px + var(--st) / var(--ui-scale, 1)); left: 50%; transform: translateX(-50%); background: rgba(10, 11, 13, 0.72); border-radius: 6px; padding: 8px 10px 7px;
   font-variant-numeric: tabular-nums; z-index: 5; }
 .perf-top { display: flex; align-items: baseline; gap: 6px; }
 .perf-top b { font-size: 30px; font-weight: 800; line-height: 1; min-width: 1.4em; text-align: right; }
@@ -59,13 +66,16 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 .perf-top i, .perf-sub { font: 11px ui-monospace, Menlo, Consolas, monospace; opacity: 0.8; font-style: normal; }
 .perf-top i { margin-left: auto; }
 /* the menu's title sits under the default spot, so park the meter top-right while it is open */
-.menu:not(.hidden) ~ .perf { left: auto; right: 18px; transform: none; }
+.menu:not(.hidden) ~ .perf { left: auto; right: calc(18px + var(--sr) / var(--ui-scale, 1)); transform: none; }
 /* nothing to measure while loading: keep the meter (and the gauges) off the loading screen */
 .loading:not(.hidden) ~ .perf, .loading:not(.hidden) ~ .telemetry { display: none; }
 .perf canvas { display: block; width: 280px; height: 72px; margin: 5px 0 4px; background: rgba(255, 255, 255, 0.06); border-radius: 3px; }
 
 /* ---------- overlays ---------- */
-.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+/* A card taller than the screen (a phone on its side) scrolls: its auto margins centre it while
+   it fits and let go when it does not, where centring it as a flex item would cut its top off. */
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto;
+  padding: calc(12px + var(--st)) var(--sr) calc(12px + var(--sb)) var(--sl); overflow-y: auto; touch-action: pan-y; }
 .overlay.loading { background: #0c0d0f; flex-direction: column; gap: 22px; }
 .overlay.menu { justify-content: flex-start; background: linear-gradient(90deg, rgba(8, 9, 11, 0.86) 0, rgba(8, 9, 11, 0.6) 34%, rgba(8, 9, 11, 0) 62%); }
 /* above the gauges and the setup panel, which come later in the page: they blur with the rest */
@@ -75,16 +85,16 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0.12em 0.45em; margin-ri
 .loading .bar { width: min(420px, 60vw); height: 6px; background: rgba(255, 255, 255, 0.14); border-radius: 3px; overflow: hidden; }
 .loading .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.15s; }
 .loadmsg { font-size: 18px; opacity: 0.7; letter-spacing: 0.08em; text-transform: uppercase; }
-.card { margin-left: clamp(24px, 6vw, 96px); max-width: 760px; }
-.card.small { margin: 0; background: var(--panel); padding: 26px 34px 28px; border-radius: 8px; border-top: 5px solid var(--accent); min-width: 420px; }
+.card { margin: auto 0 auto clamp(24px, 6vw, 96px); max-width: 760px; min-width: 0; }
+.card.small { margin: auto 0; background: var(--panel); padding: 26px 34px 28px; border-radius: 8px; border-top: 5px solid var(--accent); min-width: 420px; }
 .card .tag { font-size: 21px; opacity: 0.85; margin: 8px 0 16px; letter-spacing: 0.03em; }
 .menu .title { font-size: clamp(52px, 6.4vw, 86px); }
 .card .h { font-size: 56px; font-weight: 800; font-style: italic; line-height: 1; margin-bottom: 18px; }
 button { display: block; width: 100%; margin: 0 0 10px; padding: 12px 18px; font: inherit; font-size: 22px; font-weight: 700; font-style: italic; letter-spacing: 0.04em;
   color: var(--paper); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 5px; cursor: pointer; text-align: left; }
-button:hover { background: rgba(255, 255, 255, 0.2); }
+@media (hover: hover) { button:hover { background: rgba(255, 255, 255, 0.2); } }
 button.go { background: var(--accent); border-color: var(--accent); color: var(--ink); font-size: 30px; padding: 14px 20px; }
-button.go:hover { background: #ff9340; }
+@media (hover: hover) { button.go:hover { background: #ff9340; } }
 button small { float: right; font-style: normal; font-weight: 600; font-size: 0.6em; opacity: 0.7; margin-top: 0.35em; }
 .menu button.go { max-width: 380px; }
 /* three to a row: six courses make two rows of cards wide enough for their text. Every row is as
@@ -141,7 +151,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 }
 
 /* suspension read-out */
-.telemetry { position: absolute; left: 18px; bottom: 52px; display: flex; gap: 16px; align-items: stretch; background: var(--panel); backdrop-filter: blur(6px);
+.telemetry { position: absolute; left: calc(18px + var(--sl) / var(--ui-scale, 1)); bottom: calc(52px + var(--sb) / var(--ui-scale, 1)); display: flex; gap: 16px; align-items: stretch; background: var(--panel); backdrop-filter: blur(6px);
   border-radius: 6px; border-left: 4px solid var(--accent); padding: 10px 14px; font-variant-numeric: tabular-nums; zoom: var(--ui-scale, 1); }
 .telemetry .wheels { display: grid; grid-template-columns: 22px 22px; gap: 6px 14px; }
 .telemetry .w { position: relative; width: 22px; height: 44px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
@@ -193,7 +203,7 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .telemetry .slow { color: var(--accent); font-weight: 800; letter-spacing: 0.1em; font-size: 13px; justify-content: flex-start !important; }
 
 /* truck setup panel */
-.setup { position: absolute; right: 18px; top: 246px; width: 338px; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px;
+.setup { position: absolute; right: calc(18px + var(--sr) / var(--ui-scale, 1)); top: calc(246px + var(--st) / var(--ui-scale, 1)); width: 338px; background: var(--panel); backdrop-filter: blur(6px); border-radius: 6px;
   border-right: 4px solid var(--accent); padding: 10px 14px 11px; pointer-events: auto; zoom: var(--ui-scale, 1); font-variant-numeric: tabular-nums; }
 .setup .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .setup .hd b { font-size: 15px; letter-spacing: 0.08em; color: var(--accent); }
@@ -212,3 +222,115 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .setup .presets button { width: auto; margin: 0; padding: 4px 8px; font-size: 12px; font-style: normal; font-weight: 700; letter-spacing: 0.02em; }
 .setup .note { font-size: 11px; opacity: 0.6; line-height: 1.3; }
 .loading:not(.hidden) ~ .setup { display: none; }
+
+/* ---------- small screens ---------- */
+/* A screen much wider than it is high (a phone on its side): the menu takes the whole width,
+   the start button moves up beside the title and the courses stand four to a row, so that
+   everything needed to start is in view without scrolling. */
+@media (max-height: 540px) and (min-aspect-ratio: 3/2) {
+  .overlay.menu { background: rgba(8, 9, 11, 0.7); }
+  .menu .card { flex: 1; max-width: none; margin: auto 26px; display: grid; grid-template-columns: 1fr auto; column-gap: 26px; align-items: center; }
+  .menu .card > * { grid-column: 1 / -1; }
+  .menu .card > .title { grid-column: 1; font-size: 62px; }
+  .menu .card > .tag { grid-column: 1; margin: 4px 0 8px; }
+  .menu .card > button.go { grid-area: 1 / 2 / 3 / 3; width: 380px; margin: 0 0 8px; }
+  .menu .records { margin: 6px 0 4px; }
+  .trkgrid { grid-template-columns: repeat(4, 1fr); }
+  button.trk { font-size: 16px; } button.trk b { font-size: 22px; }
+  /* the setup panel has no room under the map: top centre, scrolling if it must */
+  .setup { top: calc(8px + var(--st) / var(--ui-scale, 1)); right: auto; left: 50%; transform: translateX(-50%); z-index: 1;
+    max-height: calc((100vh - var(--st) - var(--sb)) / var(--ui-scale, 1) - 16px); overflow-y: auto; touch-action: pan-y; }
+}
+/* A narrow screen (a phone held upright): the menu takes the width, two courses to a row. */
+@media (max-width: 620px) {
+  .overlay.menu { background: rgba(8, 9, 11, 0.7); }
+  .menu .card { flex: 1; max-width: none; margin: auto 20px; }
+  .trkgrid { grid-template-columns: 1fr 1fr; }
+  button.trk { font-size: 16px; } button.trk b { font-size: 22px; }
+  .trkhint { flex-direction: column; } .lgd { white-space: normal; line-height: 1.7; }
+  .card.small { min-width: 0; width: calc(100% - 40px); }
+}
+
+/* ---------- touch screens ---------- */
+/* `touch` is on the page while the screen is what the player drives with (see main.js). */
+.touchhelp, .opts, .tc, .touchhelp .turn { display: none; }
+.touch .keys, .touch .pad, .touch .kb, .touch .hint, .touch button small { display: none; }
+.touch .touchhelp { display: block; font-size: 16px; opacity: 0.8; margin: 10px 0 0; max-width: 46em; }
+.touch .tc { display: inline; }
+@media (orientation: portrait) { .touch .touchhelp .turn { display: inline; color: var(--accent); } }
+/* switches for what the keyboard has keys for: a lamp on each says whether it is on */
+.touch .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.opts button { width: auto; margin: 0; padding: 9px 14px 9px 12px; font-size: 16px; font-style: normal; }
+.opts button::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.5); }
+.opts button.on::before { background: var(--accent); border-color: var(--accent); }
+/* things to tap, not to click: the size of a fingertip */
+.touch .trkhint .lbl { display: none; }
+.touch .trkhint a { display: inline-block; padding: 7px 13px; margin: 0 6px 4px 0; font-size: 16px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; text-decoration: none; }
+.touch .trkhint a.sel { border-color: var(--accent); }
+.touch .trkhint { align-items: center; }
+.touch .records a { padding: 5px 12px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; text-decoration: none; opacity: 0.8; }
+.touch .records { align-items: center; }
+
+.touchpad { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+/* the pedals: each one's box is what a finger hits (they touch, so that no finger falls between
+   two), the plate inside it is what is drawn */
+.tpedals { position: absolute; right: calc(9px + var(--sr)); bottom: calc(9px + var(--sb)); display: grid; grid-template-columns: var(--tp) var(--tp);
+  grid-template-rows: calc(var(--tp) * 0.62) calc(var(--tp) * 1.05); }
+.tp { padding: 5px; }
+.tp.gas { grid-area: 1 / 2 / 3 / 3; }
+.tp b { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; text-align: center; border-radius: 13px;
+  background: rgba(14, 15, 18, 0.4); border: 2px solid rgba(255, 255, 255, 0.36); color: rgba(244, 242, 236, 0.85);
+  font-size: calc(var(--tp) * 0.17); font-weight: 800; font-style: italic; letter-spacing: 0.06em; line-height: 1.05; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.tp.hb b { font-size: calc(var(--tp) * 0.13); }
+.tp.gas.on b { background: rgba(79, 208, 122, 0.5); border-color: #4fd07a; color: #fff; }
+.tp.brk.on b, .tp.hb.on b { background: rgba(255, 59, 48, 0.5); border-color: #ff3b30; color: #fff; }
+/* the steering's picture: at rest bottom left, where the thumb goes; in use where the thumb landed */
+.tsteer { --r: 64px; position: absolute; left: calc(26px + var(--sl) + var(--r) + 22px); bottom: calc(30px + var(--sb)); width: calc(2 * var(--r) + 44px); height: 44px;
+  margin-left: calc(-1 * var(--r) - 22px); border-radius: 22px; background: rgba(14, 15, 18, 0.34); border: 2px solid rgba(255, 255, 255, 0.3); opacity: 0.6; pointer-events: none; }
+.tsteer.on { opacity: 1; bottom: auto; }
+.tsteer i { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(244, 242, 236, 0.88); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.tsteer::before, .tsteer::after { content: ''; position: absolute; top: 50%; margin-top: -6px; border: 6px solid transparent; }
+.tsteer::before { left: 5px; border-right-color: rgba(244, 242, 236, 0.7); }
+.tsteer::after { right: 5px; border-left-color: rgba(244, 242, 236, 0.7); }
+/* the commands: a row at the top, between the lap panel and the map (free drive: a second row) */
+.tbar { position: absolute; top: calc(9px + var(--st)); left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; }
+.tbar u { flex-basis: 100%; height: 0; }
+.tb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 54px; height: 46px; border-radius: 9px;
+  background: rgba(14, 15, 18, 0.5); border: 1px solid rgba(255, 255, 255, 0.3); color: rgba(244, 242, 236, 0.92); font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; }
+.tb svg { width: 20px; height: 20px; }
+.tb.txt { font-size: 10px; line-height: 1.25; text-align: center; }
+.tb.on { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+
+/* What would lie under the thumbs moves: the speed to the left of the pedals, as a lower panel
+   (not the bottom centre: the truck is there)... */
+.touch .panel.br { right: calc((var(--tp) * 2 + 24px) / var(--ui-scale, 1)); bottom: 12px; min-width: 200px; padding: 7px 12px 4px; }
+.touch .speed { font-size: 54px; } .touch .gear { font-size: 28px; }
+/* ...the gauges up under the lap panel (which is lower on a free-drive course)... */
+.touch .telemetry { bottom: auto; top: calc(210px + var(--st) / var(--ui-scale, 1)); }
+.touch #ui.play .telemetry { top: calc((116px + var(--st)) / var(--ui-scale, 1)); }
+.touch .telemetry .rows { min-width: 200px; }
+/* ...and messages and the frame-rate meter below the row of buttons */
+.touch .msg:not(.note) { top: 28%; }
+.touch .hud:not(.hidden) ~ .perf { top: calc((62px + var(--st)) / var(--ui-scale, 1)); }
+.touch #ui.play .hud:not(.hidden) ~ .perf { top: calc((114px + var(--st)) / var(--ui-scale, 1)); }
+/* the setup panel: controls a finger can take hold of, a way to close it, and all of it above the
+   pedals, for which it takes the map's place while it is open */
+.touch .setup { width: 380px; top: calc(18px + var(--st) / var(--ui-scale, 1)); max-height: calc((100vh - var(--tp) * 1.67 - 30px - var(--sb) - var(--st)) / var(--ui-scale, 1) - 18px); overflow-y: auto; touch-action: pan-y; }
+.touch #ui:has(.setup:not(.hidden)) .panel.tr { visibility: hidden; }
+.touch .setup .row { min-height: 27px; }
+.touch .setup input[type=range] { height: 24px; }
+.touch .setup .seg button, .touch .setup .presets button { padding-top: 5px; padding-bottom: 5px; }
+.touch .setup [data-close] { padding: 4px 12px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 4px; opacity: 1; font-weight: 700; text-transform: uppercase; }
+.touch .setup [data-close] kbd { display: none; }
+@media (max-height: 540px) and (min-aspect-ratio: 3/2) {
+  .touch .setup { width: 440px; top: calc(8px + var(--st) / var(--ui-scale, 1)); max-height: calc((100vh - var(--st) - var(--sb)) / var(--ui-scale, 1) - 16px); }
+  .touch #ui:has(.setup:not(.hidden)) .panel.tr { visibility: visible; }
+}
+/* held upright, a phone has no room between the lap panel and the map, nor between the thumbs */
+@media (max-width: 620px) {
+  .tbar { top: calc(var(--st) + 244px * var(--ui-scale, 1)); }
+  .touch .hud:not(.hidden) ~ .perf, .touch #ui.play .hud:not(.hidden) ~ .perf { top: auto; bottom: calc((var(--tp) * 1.67 + 26px + var(--sb)) / var(--ui-scale, 1)); left: calc(12px + var(--sl) / var(--ui-scale, 1)); transform: none; }
+  .touch .panel.br { right: 12px; bottom: calc((var(--tp) * 1.67 + 26px) / var(--ui-scale, 1)); }
+  .touch .telemetry, .touch #ui.play .telemetry { top: calc(244px + (var(--st) + 100px) / var(--ui-scale, 1)); }
+  .touch .msg:not(.note) { top: 38%; }
+}

@@ -46,6 +46,7 @@ node tools/dev/shot.mjs "<url query>" <out.png> [waitMs] [width] [height] ["<js 
 | `nohud` | no HUD or gauges |
 | `cam=x,y,z[,tx,ty,tz]` | camera fixed in the truck's frame (+x left, +y up, +z forward), looking at the target point |
 | `fps`, `aa=0` | show the FPS overlay; disable MSAA |
+| `touch` | show the on-screen touch controls and the touch menus without a touch screen (a key press takes them away again) |
 
 World-space camera: pass any `cam=` (to switch the debug camera on), then evaluate
 `game.debug.world = [x, y, z, lookX, lookY, lookZ]`.
@@ -75,7 +76,25 @@ Always give both `code` and `key`. Driving and look keys are read by position (`
 KeyQ/E), one-letter commands by label (`key`: r, c, p, m, h, f, g, x, t, l, b). On AZERTY, for
 instance, the driving keys are Z Q S D and the look keys A E.
 
-### A course from above, without a browser
+#### Touching the screen
+
+With `touch` in the query the on-screen controls are there, and take pointer events made up in
+the evaluated script. Give each finger its own `pointerId`; send `pointerdown` to the element
+under it and the moves and `pointerup` to the layer (a real finger's are captured by it):
+
+```js
+const pad = document.querySelector('.touchpad');
+const ev = (type, id, x, y, to = document.elementFromPoint(x, y)) => to.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+const r = document.querySelector('.tp.gas').getBoundingClientRect();
+ev('pointerdown', 1, r.left + 20, r.top + 20);        // right thumb on the throttle (.tp.brk, .tp.hb)
+ev('pointerdown', 2, 150, 300); ev('pointermove', 2, 190, 300, pad);   // left thumb: down, 40 px to the right
+ev('pointerdown', 3, 0, 0, document.querySelector('[data-key=Escape]'));  // a button, by its key's name
+```
+
+`game.input.touch` is what the fingers ask for, `game.input.device` what the player drives with
+(`keys`, `pad` or `touch`). Phone and tablet sizes to look at: 844x390, 390x844, 1024x768.
+
+## A course from above, without a browser
 
 ```sh
 node tools/dev/map.mjs <course id> <out.png> [pixels] [contour interval in metres]
@@ -92,3 +111,5 @@ close it comes to itself. With a contour interval it draws contour lines and pri
 - Motion: you only see stills. Take several, or measure state over time in the evaluated script.
 - Sound: use `node tools/dev/audio-check.mjs` (see the verify-game skill).
 - Feel: nobody has hand-driven a headless run. Say so when reporting.
+- A phone: the pictures are Chrome on this machine at a phone's size. Safari, a real notch, a
+  phone's GPU and what thumbs make of the controls are not in them.

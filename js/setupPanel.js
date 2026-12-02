@@ -52,7 +52,7 @@ export class SetupPanel {
     const row = (p) => isChoice(p)
       ? `<div class="row" title="${p[4]}"><span>${p[1]}</span><div class="seg">${p[3].map(([v, name]) => `<button data-c="${p[0]}" data-v="${v}" tabindex="-1">${name}</button>`).join('')}</div></div>`
       : `<label class="row" title="${p[6]}"><span>${p[1]}</span><input type="range" data-k="${p[0]}" min="${p[2]}" max="${p[3]}" step="${p[4]}" tabindex="-1"><i data-t="${p[0]}"></i></label>`;
-    box.innerHTML = `<div class="hd"><b>TRUCK SETUP</b><span><kbd>V</kbd> close</span></div>
+    box.innerHTML = `<div class="hd"><b>TRUCK SETUP</b><span data-close><kbd>V</kbd> close</span></div>
       ${PARAMS.map(row).join('')}
       <div class="presets">${PRESETS.map(([name], i) => `<button data-preset="${i}" tabindex="-1">${name}</button>`).join('')}</div>
       <div class="note">Changes apply as you drive. Races always use the stock truck.</div>`;
@@ -70,6 +70,7 @@ export class SetupPanel {
     box.addEventListener('change', (e) => e.target.blur());
     box.addEventListener('click', (e) => {
       const c = e.target.closest('[data-c]'), b = e.target.closest('[data-preset]');
+      if (e.target.closest('[data-close]')) { this.setVisible(false); return; }      // (the way out on a touch screen)
       if (c) { this.values[c.dataset.c] = Number(c.dataset.v); c.blur(); }
       else if (b) { this.values = { ...STOCK_SETUP, ...PRESETS[Number(b.dataset.preset)][1] }; b.blur(); }
       else return;

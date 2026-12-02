@@ -15,6 +15,7 @@ import { Dust } from './particles.js';
 import { TyreTracks } from './tyreTracks.js';
 import { ChaseCamera } from './chaseCamera.js';
 import { Input } from './input.js';
+import { TouchControls } from './touch.js';
 import { GameAudio } from './audio.js';
 import { Race, formatTime, bestLapFor } from './race.js';
 import { Hud } from './hud.js';
@@ -54,6 +55,9 @@ function resize() {
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
+  // An upright screen (a phone or tablet held that way) gets a wider lens, or the truck would
+  // all but fill its width. No change at 6:5 or wider, which is every screen lying on its side.
+  camera.zoom = Math.min(1, Math.pow(camera.aspect / 1.2, 0.6));
   camera.updateProjectionMatrix();
 }
 
@@ -246,6 +250,16 @@ const chase = new ChaseCamera(camera, terrain);
 const input = new Input();
 input.onLabels = (labels) => hud.setKeyLabels(labels);      // show Z Q S D on AZERTY, and so on
 hud.setKeyLabels(input.labels);
+// On-screen controls: there while the screen is what the player drives with (?touch forces that,
+// for looking at them without a touch screen). `touch` on the page says so to the style sheet,
+// which moves what would lie under the thumbs and swaps key captions for buttons.
+const touch = new TouchControls(hud.hud, input, PLAY);
+if (params.has('touch')) input.device = 'touch';
+function syncTouch() {
+  const on = input.device === 'touch';
+  document.documentElement.classList.toggle('touch', on);
+  touch.show(on && mode === 'race');
+}
 const audio = new GameAudio();
 const autopilot = new Autopilot(track, trackDef.autopilot);
 
@@ -352,6 +366,20 @@ function selectLighting(id) {
   location.assign(url);
 }
 
+// The switches of the touch menus (sound, gauges, FPS, full screen) show what is on.
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const syncToggles = () => hud.setToggles({ sound: !audio.muted, gauges: telemetry.visible, fps: perf.visible, full: isFullscreen() });
+function toggleMute() { audio.start(); audio.setMuted(!audio.muted); syncToggles(); }
+function toggleFullscreen() {
+  const d = document, e = d.documentElement;
+  if (isFullscreen()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  const request = e.requestFullscreen || e.webkitRequestFullscreen;
+  if (!request) return;
+  // a phone held upright: the game turns on its side by itself, where the browser can do that
+  Promise.resolve(request.call(e)).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncToggles);
+
 hud.onAction = (act) => {
   if (act.startsWith('track:')) selectTrack(act.slice(6));
   else if (act.startsWith('light:')) selectLighting(act.slice(6));
@@ -359,11 +387,15 @@ hud.onAction = (act) => {
   else if (act === 'resume') { mode = 'race'; hud.show(null); }
   else if (act === 'menu') toMenu();
   else if (act === 'clear') { race.clearRecords(); hud.setRecords(race); }
+  else if (act === 'mute') toggleMute();
+  else if (act === 'gauges') { telemetry.toggle(); syncToggles(); }
+  else if (act === 'fps') { perf.toggle(); syncToggles(); }
+  else if (act === 'fullscreen') toggleFullscreen();
 };
 
 function handleKeys() {
-  if (input.hit('KeyM')) { audio.start(); audio.setMuted(!audio.muted); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
-  if (input.hit('KeyF')) perf.toggle();
+  if (input.hit('KeyM')) { toggleMute(); hud.message(audio.muted ? 'SOUND OFF' : 'SOUND ON', '', 0.8, 'small'); }
+  if (input.hit('KeyF')) { perf.toggle(); syncToggles(); }
   if (input.hit('KeyH')) { setHeadlights((headlightLevel + 1) % 4); hud.message('HEADLIGHTS ' + HEADLIGHT_NAMES[headlightLevel], '', 0.8, 'small'); }
   if (mode === 'menu') {
     if (input.hit('Enter', 'NumpadEnter')) startRace();
@@ -375,7 +407,7 @@ function handleKeys() {
     if (input.hit('Backspace')) { startRace(); return; }
     if (input.hit('KeyP', 'Escape')) { mode = 'paused'; hud.show('pause'); }
     if (input.hit('KeyR') && (race.state === 'racing' || PLAY)) resetToTrack();
-    if (input.hit('KeyG')) telemetry.toggle();
+    if (input.hit('KeyG')) { telemetry.toggle(); syncToggles(); }
     if (input.hit('KeyV')) {
       if (setupPanel) setupPanel.toggle();
       else hud.message('TRUCK SETUP', 'on the Proving Ground only', 1.6, 'small');
@@ -492,7 +524,11 @@ function safety() {
 // ---------------------------------------------------------------------------------------
 let last = performance.now(), acc = 0;
 let ftAvg = 16, ftTimer = 0, resHold = 0;
-const MIN_PIXEL_RATIO = 0.55;
+// How far the resolution may be lowered. On a phone or tablet not below 40% of the screen's own
+// pixel density: where the browser holds the frame rate down (a phone saving power draws 30
+// frames a second whatever it is given), lowering never brings the frames back, and without
+// that floor the picture would end up a blur a third as sharp for nothing.
+const MIN_PIXEL_RATIO = matchMedia('(pointer: coarse)').matches ? Math.min(maxPixelRatio, Math.max(0.55, 0.4 * (window.devicePixelRatio || 1))) : 0.55;
 const camFocus = new THREE.Vector3();
 
 function debugCamera() {
@@ -511,6 +547,7 @@ function frame(now) {
   const dt = Math.min(0.05, Math.max(0.001, rawDt));
   input.pollPad();
   handleKeys();
+  syncTouch();
 
   if (mode !== 'paused' && !DEBUG.freeze) {
     const inp = currentInput(dt);
@@ -615,12 +652,16 @@ function frame(now) {
 // first interaction unlocks audio
 addEventListener('pointerdown', () => audio.start(), { once: true });
 addEventListener('keydown', () => audio.start(), { once: true });
+// (Safari on a phone lets sound start when a finger lifts, not when it lands, and stops it
+// when the page is left for a call or another app: a tap sets it going again)
+for (const ev of ['pointerup', 'touchend']) addEventListener(ev, () => audio.start());
 document.addEventListener('visibilitychange', () => {
   // the frame loop stops in a hidden tab, so nothing would fade the sound out: stop it outright
   audio.setHidden(document.hidden);
   if (document.hidden && mode === 'race') { mode = 'paused'; hud.show('pause'); }
 });
 
+syncTouch(); syncToggles();
 toMenu();
 if (DEBUG.nomenu) startRace();
 for (let i = 0; i < DEBUG.ff * 240; i++) {
@@ -628,6 +669,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { input, touch, perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

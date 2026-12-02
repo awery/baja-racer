@@ -27,6 +27,19 @@ const controlsHtml = (play) => `
   </div>
   <p class="pad">Gamepad: left stick steer · RT throttle · LT brake · A handbrake · Y reset · D-pad up restart · LB headlights · right stick look</p>`;
 
+// What a touch screen shows in place of the key list (the style sheet swaps them): how to drive
+// with the thumbs, and switches for what the keyboard has keys for. `opt` buttons light up when
+// what they switch is on (setToggles); FULL SCREEN is only there where the browser can do it.
+const canFullscreen = () => { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); };
+const touchHtml = (inRace) => `
+  <p class="touchhelp">Slide your left thumb sideways to steer, anywhere on the left of the screen. Throttle, brake and handbrake are under your right thumb.<span class="turn"> Turn the screen sideways for a wider view.</span></p>
+  <div class="opts">
+    <button data-act="mute" data-opt="sound">SOUND</button>
+    ${inRace ? '<button data-act="gauges" data-opt="gauges">GAUGES</button>' : ''}
+    <button data-act="fps" data-opt="fps">FPS</button>
+    ${canFullscreen() ? '<button data-act="fullscreen" data-opt="full">FULL SCREEN</button>' : ''}
+  </div>`;
+
 // A course drawn small for its menu card, the same way up as the minimap: the centreline, a
 // flag on its start / finish line (two on a point-to-point course), and a free-drive course's
 // obstacles. Lines keep their width whatever the course's size.
@@ -94,6 +107,7 @@ export class Hud {
     this.km = (track.raceLength / 1000).toFixed(1);
     this.stamps = (def.terrain && def.terrain.stamps) || [];
     root.innerHTML = '';
+    root.classList.toggle('play', play);
 
     // --- loading
     this.loading = el('div', 'overlay loading', `<div class="title">BAJA <em>DUST</em></div><div class="bar"><i></i></div><div class="loadmsg">Loading</div>`);
@@ -139,7 +153,7 @@ export class Hud {
         <div class="tracks" data-k="tracks"></div>
         <button class="go" data-act="start">${play ? 'FREE DRIVE' : stage ? 'START STAGE' : 'START RACE'} <small>Enter</small></button>
         <div class="records" data-k="records"></div>
-        ${controlsHtml(play)}
+        ${controlsHtml(play)}${touchHtml(false)}
       </div>`);
     this.pause = el('div', 'overlay pause hidden', `
       <div class="card small">
@@ -147,7 +161,7 @@ export class Hud {
         <button class="go" data-act="resume">RESUME <small>P</small></button>
         <button data-act="restart">${play ? 'BACK TO THE START POINT' : stage ? 'RESTART STAGE' : 'RESTART RACE'} <small>Backspace</small></button>
         <button data-act="menu">QUIT TO MENU</button>
-        ${controlsHtml(play)}
+        ${controlsHtml(play)}${touchHtml(true)}
       </div>`);
     this.finish = el('div', 'overlay finish hidden', `
       <div class="card small">
@@ -191,9 +205,9 @@ export class Hud {
       return `<button class="trk${t.id === this.track.id ? ' sel' : ''}" data-act="track:${t.id}">
         ${t.preview}<b>${t.name}</b><span>${t.blurb}</span>
         <i>${t.playground ? 'Free drive, no clock' : (t.length / 1000).toFixed(1) + ' km · ' + (best != null ? 'Best ' + formatTime(best) : 'No time yet')}</i></button>`;
-    }).join('') + `</div><div class="trkhint"><span><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> light: ${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join(' / ')}</span>
+    }).join('') + `</div><div class="trkhint"><span><span class="kb"><kbd>T</kbd> switch track &nbsp;&nbsp; <kbd>L</kbd> </span><span class="lbl">light: </span>${this.lights.map((l) => `<a class="lt${l.sel ? ' sel' : ''}" data-act="light:${l.id}">${l.name}</a>`).join('<span class="kb"> / </span>')}</span>
       <span class="lgd"><i class="k1"></i>steep <i class="k2"></i>very steep <b></b>jump <i class="k3"></i>sand <i class="k4"></i>mud <i class="k5"></i>water <i class="k6"></i>tarmac</span></div>`;
-    if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing; <kbd>V</kbd> changes the truck\'s setup.</span>'; return; }
+    if (this.play) { this.recordsEl.innerHTML = '<span>No race here: drive anywhere and try the marked obstacles. The read-out shows what each wheel\'s suspension is doing<span class="kb">; <kbd>V</kbd> changes the truck\'s setup</span><span class="tc">; SETUP changes the truck</span>.</span>'; return; }
     if (this.stage) {
       this.recordsEl.innerHTML = race.bestLap != null
         ? `<span>Best time <b>${formatTime(race.bestLap)}</b></span><a data-act="clear">clear</a>`
@@ -225,6 +239,11 @@ export class Hud {
 
   // free drive: say so when the truck is not the stock one (easy to forget with the panel closed)
   setCustomSetup(custom) { if (this.k.freeNote) this._set('freeNote', custom ? 'CUSTOM SETUP · V TO CHANGE' : 'NO CLOCK · GO ANYWHERE'); }
+
+  // on: { sound, gauges, fps, full } - which of the touch menus' switches are on
+  setToggles(on) {
+    for (const b of this.root.querySelectorAll('[data-opt]')) b.classList.toggle('on', !!on[b.dataset.opt]);
+  }
 
   // labels: { KeyW: 'Z', ... } - what is printed on the keys that the game reads by position
   setKeyLabels(labels) {

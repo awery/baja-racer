@@ -1,4 +1,5 @@
-// Keyboard + gamepad input, merged into one analog control state.
+// Keyboard + gamepad + touch input, merged into one analog control state.
+// (The touch controls are drawn and read in touch.js, which writes `touch` here and calls press().)
 //
 // Two kinds of key, so that the game works on any keyboard layout (AZERTY, QWERTZ, Dvorak...):
 //   - the driving cluster (throttle / brake / steer, and the look keys either side of throttle) goes
@@ -36,8 +37,16 @@ export class Input {
     this.kbSteer = 0;
     this.usingGamepad = false;
     this._padPrev = [];
+    // what the fingers on the screen ask for (steering is analog, like a stick's)
+    this.touch = { steering: false, steer: 0, throttle: 0, brake: 0, handbrake: false };
+    // what the player is driving with, by what was used last: 'keys' | 'pad' | 'touch'. The
+    // on-screen controls show for 'touch' only. A phone or tablet starts there; a laptop with a
+    // touch screen (a mouse or trackpad is its first pointer) only once the screen is touched.
+    this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.device = 'touch'; }, true);
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
+      this.device = 'keys';
       this.down.add(e.code); this.downLabel.add(byLabel(e)); this.pressed.add(byLabel(e));
       // browsers without the layout API: learn the labels as the keys get used
       if (POSITIONAL.includes(e.code) && /^[a-z]$/i.test(e.key)) this._setLabels({ [e.code]: e.key.toUpperCase() });
@@ -60,6 +69,8 @@ export class Input {
   }
 
   any(list) { for (const k of list) if (this.down.has(k)) return true; return false; }
+  // a command from somewhere other than the keyboard (an on-screen button), under its key's name
+  press(code) { this.pressed.add(code); }
   // true once per key press
   hit(...codes) { for (const c of codes) if (this.pressed.has(c)) return true; return false; }
 
@@ -82,7 +93,7 @@ export class Input {
     if (p) {
       const ax = Math.abs(p.axes[0]) > 0.08 ? p.axes[0] : 0;
       const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0;
-      if (ax !== 0 || rt > 0.05 || lt > 0.05) this.usingGamepad = true;
+      if (ax !== 0 || rt > 0.05 || lt > 0.05) { this.usingGamepad = true; this.device = 'pad'; }
       if (this.usingGamepad && dir === 0) steer = -Math.sign(ax) * Math.pow(Math.abs(ax), 1.6);
       thr = Math.max(thr, rt); brk = Math.max(brk, lt);
       // right stick: orbit the camera, half way = side view, full = front view. Only on pads with
@@ -92,6 +103,9 @@ export class Input {
       if (rx !== 0 && look === 0) look = -Math.sign(rx) * ((Math.abs(rx) - 0.15) / 0.85) * Math.PI;
       if (p.buttons[0]?.pressed || p.buttons[5]?.pressed) hand = true;      // A / RB
     }
+    const t = this.touch;
+    if (t.steering && dir === 0) steer = t.steer;
+    thr = Math.max(thr, t.throttle); brk = Math.max(brk, t.brake); hand = hand || t.handbrake;
     s.throttle = thr; s.brake = brk; s.steer = steer; s.handbrake = hand; s.look = look;
     return s;
   }
@@ -108,7 +122,7 @@ export class Input {
   pollPad() {
     const p = this._pad();
     if (!p) return;
-    const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) this.pressed.add(code); this._padPrev[i] = now; };
+    const edge = (i, code) => { const now = !!p.buttons[i]?.pressed; if (now && !this._padPrev[i]) { this.pressed.add(code); this.device = 'pad'; } this._padPrev[i] = now; };
     edge(3, 'KeyR'); edge(9, 'Enter'); edge(2, 'KeyC'); edge(8, 'Escape'); edge(4, 'KeyH'); edge(12, 'Backspace'); edge(13, 'PadLow');
   }
 

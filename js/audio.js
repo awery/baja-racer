@@ -113,7 +113,8 @@ export class GameAudio {
 
   // Must be called from a user gesture
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // (not running: suspended, or "interrupted", which is what a phone call leaves behind on iOS)
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());

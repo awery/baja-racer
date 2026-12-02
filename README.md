@@ -2,8 +2,9 @@
 
 **[Play it in your browser](https://awery.github.io/baja-racer/)**
 
-A Baja-style desert time-trial racer that runs in the browser. Realistic-looking trophy truck with
-working long-travel suspension, arcade handling, third-person chase camera.
+A Baja-style desert time-trial racer that runs in the browser, on a computer, a tablet or a
+phone. Realistic-looking trophy truck with working long-travel suspension, arcade handling,
+third-person chase camera.
 
 Four circuits, a long stage, a hill climb and a test area, one truck, one player:
 
@@ -50,6 +51,10 @@ Any static file server works too (`python3 -m http.server 8080`), but `serve.py`
 browser not to cache, so an updated game is never run as a mix of old and new files. If something
 that should be there is missing after an update, hard-reload the page (`Ctrl+Shift+R`).
 
+To try it on a phone or tablet on the same network, start it with `python3 serve.py 8080 lan` and
+open the address it prints on that device. (From another device over plain http the engine is
+silent: browsers keep what its sound needs for secure pages. The published game has its sound.)
+
 Everything is local: three.js is vendored and the textures and models are in `assets/`. No
 network access, accounts or external services are needed.
 
@@ -82,6 +87,28 @@ beside them (`Q` `E`) go by their position on the keyboard, so on AZERTY they ar
 with `A` and `E`, with nothing to configure; the in-game key list shows the letters printed on
 your keyboard. The single-letter commands (`R`, `C`, `P`, `M`, `H`, `F`, `T`, `L`, `B`) go by the
 letter printed on the key.
+
+### Touch screens
+
+On a phone or tablet the game is driven with the thumbs, and shows its controls on the screen as
+soon as the screen is touched (a key press or a gamepad takes them away again):
+
+- **Steering**: put your left thumb down anywhere on the left half of the screen and slide it
+  sideways. Where it lands is the centre, and how far it slides is how far the wheels turn: about
+  a thumb's width for full lock. Slide past that and the centre follows, so turning back answers
+  at once.
+- **Pedals**, bottom right: `GAS`, `BRAKE` (reverse once stopped) and `HAND BRAKE`. A thumb can
+  slide from one to the next without lifting.
+- **Buttons** at the top: pause, camera, reset to track, headlights; on the Proving Ground also
+  truck setup, low range, slow motion and gauges. Restart is in the pause menu.
+- The menu and the pause menu have switches for sound, the gauges, the FPS graph and full screen.
+
+The side and front views (the look keys) have no touch control.
+
+A phone is best held sideways; held upright the game still plays, through a wider lens. Full
+screen (where the browser allows it: not Safari on an iPhone) hides the browser's bars and turns
+the game on its side by itself on Android. On any phone, the browser's *Add to Home Screen* /
+*Install* gives the game an icon of its own and opens it without the browser around it.
 
 The bumper camera sits just ahead of the front bumper, low and bolted to the truck, so it pitches
 and rolls with the body. There the look keys turn the view to either side, and the front view
@@ -279,12 +306,14 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/perfMeter.js`     | Optional FPS counter and frame-time plot |
 | `js/audio.js`, `js/engineWorklet.js` | Synthesised sound (the wind in gusts, the trains' horns); the engine is a per-sample cross-plane V8 exhaust model (firing order, two banks that fill, saturate and arrive differently, pipe resonances) |
 | `js/chaseCamera.js`, `js/input.js`, `js/hud.js`, `js/main.js` | Camera, input, HUD/menus, game loop |
+| `js/touch.js`         | On-screen controls for touch screens: steering thumb, pedals, command buttons |
+| `manifest.webmanifest`, `assets/icons/` | What a phone needs to put the game on its home screen: name, icon, full screen, landscape |
 
 `track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
 dependencies, so the physics and race logic can be exercised from node.
 
 URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=highway` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` / `?light=storm` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
-racing immediately), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
+racing immediately), `?touch` (show the touch controls without a touch screen), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),
 `?aa=0` (disable MSAA).
 
 To add a course, append an entry to `TRACKS` in `js/track.js` (`open: true` makes it a stage).
@@ -403,6 +432,8 @@ glow a reflector seems to have.
 
 The renderer lowers its internal resolution automatically if the frame rate drops, so it stays
 playable on integrated graphics. `?aa=0` turns off multisampling for a little extra headroom.
+On a phone or tablet it never goes below 40% of the screen's own pixel density: a phone saving
+power draws 30 frames a second whatever it is given, and lowering further would only blur it.
 
 ## Credits and licences
 
