@@ -308,6 +308,13 @@ button.trk.sel { border-color: var(--accent); background: rgba(255, 122, 26, 0.1
 .touch .telemetry { bottom: auto; top: calc(210px + var(--st) / var(--ui-scale, 1)); }
 .touch #ui.play .telemetry { top: calc((116px + var(--st)) / var(--ui-scale, 1)); }
 .touch .telemetry .rows { min-width: 200px; }
+/* On a phone the gauges go without the jump read-out, which made the panel half as wide as the
+   screen. The slow-motion label, which was its last line, hangs under the panel instead. */
+@media (max-height: 540px) and (min-aspect-ratio: 3/2), (max-width: 620px) {
+  .touch .telemetry .rows { position: absolute; left: 0; top: 100%; min-width: 0; margin-top: 5px; }
+  .touch .telemetry .rows > div:not(.slow) { display: none; }
+  .touch .telemetry .slow { text-shadow: 0 1px 3px #000; }
+}
 /* ...and messages and the frame-rate meter below the row of buttons */
 .touch .msg:not(.note) { top: 28%; }
 .touch .hud:not(.hidden) ~ .perf { top: calc((62px + var(--st)) / var(--ui-scale, 1)); }

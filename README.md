@@ -107,6 +107,9 @@ soon as the screen is touched (a key press or a gamepad takes them away again):
 
 The side and front views (the look keys) have no touch control.
 
+On a phone the gauges show the wheels, the pedals and the truck's pitch and roll, without the
+jump read-out, which has no room there (a tablet has it); a record jump is still announced.
+
 A phone is best held sideways; held upright the game still plays, through a wider lens. Full
 screen (where the browser allows it: not Safari on an iPhone) hides the browser's bars and turns
 the game on its side by itself on Android. On any phone, the browser's *Add to Home Screen* /
