@@ -58,6 +58,12 @@ change. This skill is the part the README does not say: where things plug in and
 | On-screen message | `hud.message(main, sub, seconds, 'small' | 'small good' | 'small bad')` |
 | Scenery prop | the prop-pipeline skill, then `js/props.js` and `js/scenery.js` |
 
+Two trucks in `main.js`: `vehicle` is the physics, `seen` is the truck as it is drawn, between two
+physics steps (`js/drawnTruck.js`). Whatever is looked at or follows the truck (camera, models,
+dust, marks, HUD) reads `seen`; controls, the autopilot, the clock and `reset` use `vehicle`. A new
+field of a wheel or the body that moves and is drawn goes into that module's list, or it moves
+unevenly beside the rest.
+
 The wind has one direction everywhere, towards (+0.93, +0.37) in x, z: the dust drift in
 `particles.js`, `WIND` in `scenery.js` (windsocks) and the dunes' slip faces (which face +x) all
 assume it. Change them together.

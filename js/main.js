@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Track, TRACKS, trackById } from './track.js';
 import { Terrain } from './terrain.js';
 import { Vehicle, SPEC, STOCK_SETUP } from './vehicle.js';
+import { DrawnTruck } from './drawnTruck.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
 import { setupSky } from './sky.js';
@@ -168,6 +169,8 @@ hud.setLoading(0.98, 'Warming up the engine'); await tick();
 
 const vehicle = new Vehicle(terrain);
 vehicle.colliders = scenery.colliders;
+// the truck as it is drawn, between two physics steps: everything that is looked at goes by `seen`
+const drawn = new DrawnTruck(vehicle), seen = drawn.truck;
 // setup panel: free drive only, so times on the race courses are always set with the stock truck
 const setupPanel = PLAY ? new SetupPanel(document.getElementById('ui'), (s) => { vehicle.applySetup(s); hud.setCustomSetup(!setupPanel.isStock); }) : null;
 // (the truck setup applies to free drive; behind the menu the autopilot drives the stock truck,
@@ -215,14 +218,14 @@ if (lightDef.night) {
 }
 const _gn = { x: 0, y: 1, z: 0 }, _gup = new THREE.Vector3(0, 1, 0), _gv = new THREE.Vector3();
 function updateRearGlow(dt) {
-  const fx = vehicle.R[2], fz = vehicle.R[8], fl = Math.hypot(fx, fz) || 1;
-  const x = vehicle.pos.x - (fx / fl) * 4.4, z = vehicle.pos.z - (fz / fl) * 4.4, y = terrain.heightAt(x, z);
+  const fx = seen.R[2], fz = seen.R[8], fl = Math.hypot(fx, fz) || 1;
+  const x = seen.pos.x - (fx / fl) * 4.4, z = seen.pos.z - (fz / fl) * 4.4, y = terrain.heightAt(x, z);
   const n = terrain.normalAt(x, z, _gn);
   rearGlow.position.set(x, y + 0.06, z);
   rearGlow.quaternion.setFromUnitVectors(_gup, _gv.set(n.x, n.y, n.z));
-  rearGlowLevel += ((vehicle.brake > 0.05 ? 1 : 0) - rearGlowLevel) * Math.min(1, 12 * dt);
+  rearGlowLevel += ((seen.brake > 0.05 ? 1 : 0) - rearGlowLevel) * Math.min(1, 12 * dt);
   // fades as the tail lifts away from the ground (jumps, crests)
-  const near = Math.max(0, 1 - Math.max(0, vehicle.pos.y - SPEC.cgHeight - y - 0.4) / 2.5) * Math.max(0, vehicle.upY);
+  const near = Math.max(0, 1 - Math.max(0, seen.pos.y - SPEC.cgHeight - y - 0.4) / 2.5) * Math.max(0, seen.upY);
   rearGlow.material.opacity = (0.2 + 0.55 * rearGlowLevel) * near;
   rearGlow.scale.setScalar(5.5 + 2.5 * rearGlowLevel);
 }
@@ -478,15 +481,15 @@ function currentInput(dt) {
 function effects(dt) {
   // the truck is heard only in a race, as its engine and tyres are (not driving itself behind the menu)
   const heard = mode === 'race' || mode === 'finished';
-  dust.emitFromVehicle(vehicle, dt);
+  dust.emitFromVehicle(seen, dt);
   // landings and crashes
   if (vehicle.impact > 0.9 && prevImpact <= 0.9) {
     if (heard) audio.thump(vehicle.impact / 3);
-    if (wasAir > 0.2) for (const w of vehicle.wheels) if (w.contact) dust.burst(w.cx, w.cy, w.cz, Math.min(1.5, vehicle.impact / 2));
+    if (wasAir > 0.2) for (const w of seen.wheels) if (w.contact) dust.burst(w.cx, w.cy, w.cz, Math.min(1.5, vehicle.impact / 2));
   }
   if (vehicle.hit > 2 && prevHit <= 2) {
     if (heard) audio.thump(vehicle.hit / 12);
-    dust.burst(vehicle.pos.x, vehicle.pos.y - 0.6, vehicle.pos.z, 1);
+    dust.burst(seen.pos.x, seen.pos.y - 0.6, seen.pos.z, 1);
   }
   // aired-down tyres squashed to the rim (Proving Ground setups only): a clank, and now and then a word
   rimNote = Math.max(0, rimNote - dt);
@@ -497,15 +500,15 @@ function effects(dt) {
   prevImpact = vehicle.impact; prevHit = vehicle.hit; prevRim = vehicle.rimHit;
   if (vehicle.airTime > 0) wasAir = vehicle.airTime; else if (vehicle.impact < 0.2) wasAir = 0;
   dust.update(dt);
-  tyreTracks.update(dt, vehicle);
+  tyreTracks.update(dt, seen);
   // about 5 km of driving takes the paint from lightly dusted to caked
   if (vehicle.groundedWheels > 0 && dustLevel < 1) dustLevel = Math.min(1, dustLevel + (Math.abs(vehicle.speed) * dt) / 7000);
   if (splash) {
-    splash.emitSoft(vehicle, dt, softState, (s) => { if (heard) audio.splash(s); });
+    splash.emitSoft(seen, dt, softState, (s) => { if (heard) audio.splash(s); });
     splash.update(dt);
     if (water) water.update(dt);          // (a course can have soft ground or tarmac and no pool)
     let wet = 0, mud = 0, wx = 0, wz = 0, nw = 0;
-    for (const w of vehicle.wheels) if (w.contact) { mud += w.mud * (w.spinning ? 2.5 : 1); if (w.water > 0.04) { wet += w.water; wx += w.cx; wz += w.cz; nw++; } }
+    for (const w of seen.wheels) if (w.contact) { mud += w.mud * (w.spinning ? 2.5 : 1); if (w.water > 0.04) { wet += w.water; wx += w.cx; wz += w.cz; nw++; } }
     const sp = Math.abs(vehicle.speed);
     // mud cakes on within a few truck lengths of churning; water rinses mud and dust off again
     mudLevel = Math.min(1, mudLevel + mud * (0.04 + sp * 0.012) * dt);
@@ -542,9 +545,9 @@ function debugCamera() {
   // game.debug.world = [x, y, z, lookX, lookY, lookZ] pins the camera in world coordinates
   if (DEBUG.world) { camera.position.fromArray(DEBUG.world); camera.lookAt(DEBUG.world[3], DEBUG.world[4], DEBUG.world[5]); return; }
   const c = DEBUG.cam, o = new THREE.Vector3(), t = new THREE.Vector3();
-  vehicle.localToWorld(c[0], c[1], c[2], o);
+  seen.localToWorld(c[0], c[1], c[2], o);
   o.y = Math.max(o.y, terrain.heightAt(o.x, o.z) + 0.25);
-  vehicle.localToWorld(c[3] || 0, c[4] || 0, c[5] || 0, t);
+  seen.localToWorld(c[3] || 0, c[4] || 0, c[5] || 0, t);
   camera.position.copy(o); camera.lookAt(t);
 }
 
@@ -561,20 +564,22 @@ function frame(now) {
     const sdt = dt * timeScale;                 // the world's clock; the camera and controls keep real time
     acc += sdt;
     while (acc >= PHYS_DT) {
+      drawn.beforeStep();
       vehicle.step(PHYS_DT, inp);
       acc -= PHYS_DT;
     }
-    if (mode !== 'menu') { race.update(sdt, vehicle); handleRaceEvents(); }
     safety();
+    drawn.update(acc / PHYS_DT);
+    if (mode !== 'menu') { race.update(sdt, vehicle, seen); handleRaceEvents(); }
     effects(sdt);
-    if (telemetry.update(vehicle, terrain, mode === 'race' && !DEBUG.auto, inp)) hud.message('HIGHEST JUMP', telemetry.best.h.toFixed(1) + ' m', 1.8, 'small good');
-  } else input.update(dt);
+    if (telemetry.update(seen, terrain, mode === 'race' && !DEBUG.auto, inp)) hud.message('HIGHEST JUMP', telemetry.best.h.toFixed(1) + ' m', 1.8, 'small good');
+  } else { input.update(dt); drawn.update(acc / PHYS_DT); }
 
-  truck.update(vehicle, mode === 'paused' || DEBUG.freeze ? 0 : dt * timeScale);
+  truck.update(seen, mode === 'paused' || DEBUG.freeze ? 0 : dt * timeScale);
   if (rearGlow) updateRearGlow(dt);
   // the truck dims when it drives into a mesa's baked shadow
   {
-    const vis = terrain.sunVisAt(vehicle.pos.x, vehicle.pos.z);
+    const vis = terrain.sunVisAt(seen.pos.x, seen.pos.z);
     lightUniforms.uSunVis.value += (vis - lightUniforms.uSunVis.value) * Math.min(1, 10 * dt);
     scene.environmentIntensity = lightDef.envIntensity * (0.62 + 0.38 * lightUniforms.uSunVis.value);
   }
@@ -594,8 +599,8 @@ function frame(now) {
   else if (mode === 'menu') {
     // the helicopter shot, swinging wide and framed for the menu
     chase.lookTarget = 0;
-    chase.helicopter(dt, vehicle, { drift: 0.95, offset: 0.11 });
-  } else { chase.lookTarget = input.state.look; chase.update(dt, vehicle); }
+    chase.helicopter(dt, seen, { drift: 0.95, offset: 0.11 });
+  } else { chase.lookTarget = input.state.look; chase.update(dt, seen); }
   truck.setCameraOnNose(mode !== 'menu' && chase.onBumper && DEBUG.cam.length < 3);
 
   terrainView.update(camera.position);
@@ -605,19 +610,19 @@ function frame(now) {
   camFocus.y = 0; camFocus.normalize().multiplyScalar(lightDef.shadowRange * 0.55).add(truck.group.position);
   sky.update(camFocus, camera);
 
-  if (mode !== 'menu' && !DEBUG.nohud) hud.update(dt, vehicle, race, ghostVisible ? ghostPose : null);
+  if (mode !== 'menu' && !DEBUG.nohud) hud.update(dt, seen, race, ghostVisible ? ghostPose : null);
   else if (mode === 'menu') hud.tickMessage(dt);
   // the helicopter flies on in every mode; it is hidden in the menu and in the helicopter camera,
   // which are filmed from it
   const aboard = mode === 'menu' || chase.modeName === 'Helicopter';
-  if (mode !== 'paused' && !DEBUG.freeze) { heli.update(dt * timeScale, vehicle); train.update(dt * timeScale); }
+  if (mode !== 'paused' && !DEBUG.freeze) { heli.update(dt * timeScale, seen); train.update(dt * timeScale); }
   devils.update(mode === 'paused' ? 0 : dt * timeScale, camera);
   if (mode !== 'paused') vultures.update(dt * timeScale);
   blowing.update(mode === 'paused' ? 0 : dt * timeScale, camera);
   heli.group.visible = !aboard || DEBUG.cam.length >= 3;
   const hearing = mode === 'race' || mode === 'finished';
   const gust = scenery.gustAt(camera.position.x, camera.position.z);
-  audio.update(vehicle, hearing, aboard ? 9 : heli.group.position.distanceTo(camera.position), gust, (lightDef.wind ?? 1) * (lightDef.windVolume ?? 1));
+  audio.update(seen, hearing, aboard ? 9 : heli.group.position.distanceTo(camera.position), gust, (lightDef.wind ?? 1) * (lightDef.windVolume ?? 1));
   // in a dust storm the gusts thicken the air and the lulls let the view open out
   if (lightDef.fogGust && scene.fog) scene.fog.density = lightDef.fogDensity * (1 + lightDef.fogGust * (gust - 0.85));
   // the train's horn: from where the locomotive is, pitched by its speed towards or away from us
@@ -676,6 +681,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { input, touch, perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { input, touch, perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, seen, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

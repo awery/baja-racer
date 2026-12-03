@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, banks, soft, climb, dunes, setup, articulation
+//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, banks, soft, climb, dunes, setup, articulation, frames
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it;
@@ -38,6 +38,8 @@
 //   articulation  crawling the articulation lane at walking pace: open differentials are stuck even
 //              on full throttle, the stock limited-slip ones are stuck on a light throttle and
 //              get through on half, locked ones get through on a light throttle
+//   frames     the truck is drawn moving evenly whatever the frames' lengths (js/drawnTruck.js), in
+//              slow motion too, without the physics noticing; put somewhere else, it is there at once
 // If you change the physics or a course on purpose, update the reference values below in the
 // same commit and say so in its message.
 import { createHash } from 'crypto';
@@ -47,6 +49,7 @@ import { Vehicle, ColliderGrid, STOCK_SETUP } from '../../js/vehicle.js';
 import { Autopilot } from '../../js/autopilot.js';
 import { Race } from '../../js/race.js';
 import { stampBounds } from '../../js/stamps.js';
+import { DrawnTruck } from '../../js/drawnTruck.js';
 
 const REF = {
   mesaHash: '2a79cd5808e8c8b8435bf4b92069c3e0955a8342',
@@ -397,6 +400,48 @@ if (on('articulation')) {
     const got = crawl(setup, throttle);
     report(got.startsWith(through ? 'through' : 'stuck'), `${name.padEnd(12)} differentials, ${throttle * 100}% throttle: ${got} (expect ${through ? 'through' : 'stuck'})`);
   }
+}
+
+if (on('frames')) {
+  console.log('frames');
+  const { def, track, terrain } = await world('mesa');
+  // a minute of Mesa Loop in frames as Firefox times them at 60 Hz (16.67 ms, give or take 0.7), at
+  // the worst moment for the steps: every frame ends just where a step does
+  const drive = (scale, look) => {
+    const v = new Vehicle(terrain), ap = new Autopilot(track, def.autopilot), drawn = look && new DrawnTruck(v), s = {};
+    track.sample(track.gridS, s); v.reset(s.x, s.z, Math.atan2(s.tx, s.tz));
+    let seed = 7, at = 0, acc = 0, still = 0, n = 0, stray = 0; const worst = { steps: 0, drawn: 0 }, was = { steps: null, drawn: null };
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let k = 1; k < 60 * 60; k++) {
+      const now = k / 60 + (rnd() - 0.5) * 0.0014, dt = (now - at) * scale; at = now;
+      const inp = ap.update(v);
+      for (acc += dt; acc >= DT; acc -= DT) { if (drawn) drawn.beforeStep(); v.step(DT, inp); }
+      if (!drawn) continue;
+      drawn.update(acc / DT);
+      const speed = Math.hypot(v.vel.x, v.vel.y, v.vel.z);
+      for (const [key, p] of [['steps', v.pos], ['drawn', drawn.truck.pos]]) {
+        const q = was[key]; was[key] = { ...p };
+        if (!q || speed < 15 || v.hit > 0 || v.impact > 0.5) continue;
+        const moved = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+        worst[key] = Math.max(worst[key], Math.abs(moved / (speed * dt) - 1));
+        if (key === 'drawn') { n++; if (moved < 0.2 * speed * dt) still++; }
+      }
+      for (let i = 0; i < 4; i++) { const w = drawn.truck.wheels[i]; if (w.contact) stray = Math.max(stray, Math.hypot(w.cx - drawn.truck.pos.x, w.cz - drawn.truck.pos.z)); }
+    }
+    return { v, worst, still, n, stray };
+  };
+  for (const scale of [1, 0.25]) {
+    const d = drive(scale, true);
+    report(d.n > 500 && d.worst.drawn < 0.05 && d.still === 0, `${scale === 1 ? 'full speed' : 'slow motion'}: from one frame to the next the drawn truck moves within ${(100 * d.worst.drawn).toFixed(1)}% of its speed (expect < 5; the bare steps: ${(100 * d.worst.steps).toFixed(0)}%)`);
+    if (scale < 1) continue;
+    const bare = drive(1, false).v;
+    report(['pos', 'vel', 'quat'].every((k) => Object.keys(bare[k]).every((c) => bare[k][c] === d.v[k][c])), 'the physics goes exactly as it does with nobody looking');
+    report(d.stray < 3.5, `tyres touch the ground under the truck, also on landing (within ${d.stray.toFixed(1)} m of its middle)`);
+  }
+  const v = new Vehicle(terrain), drawn = new DrawnTruck(v), s = {};
+  track.sample(400, s); v.reset(s.x, s.z, 0, 30); drawn.beforeStep(); v.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+  track.sample(900, s); v.reset(s.x, s.z, 1, 0); drawn.update(0.5);
+  report(drawn.truck.pos.x === v.pos.x && drawn.truck.pos.z === v.pos.z && Math.abs(drawn.truck.heading - v.heading) < 1e-9, 'put back on the track, it is drawn there at once');
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');

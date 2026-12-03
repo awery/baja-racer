@@ -9,7 +9,7 @@ Pick the checks by what you touched. All commands run from the repo root.
 
 | You changed | Run |
 |---|---|
-| `vehicle.js`, `terrain.js`, `track.js`, `stamps.js`, `autopilot.js`, `race.js`, `noise.js` | `node tools/dev/check.mjs` |
+| `vehicle.js`, `terrain.js`, `track.js`, `stamps.js`, `autopilot.js`, `race.js`, `noise.js`, `drawnTruck.js` | `node tools/dev/check.mjs` |
 | anything drawn (shaders, materials, scenery, HUD, CSS) | screenshots (run-game skill), on the courses and lighting presets it can affect, night included |
 | shaders, geometry counts, textures, lights, particles | frame-time comparison (below) |
 | `audio.js`, `engineWorklet.js` | `node tools/dev/audio-check.mjs [prefix]` |
@@ -17,7 +17,7 @@ Pick the checks by what you touched. All commands run from the repo root.
 ## Physics and terrain: `node tools/dev/check.mjs`
 
 About two minutes, no browser. Groups can be named: `hash ground laps tarmac obstacles banks soft climb
-dunes setup articulation`.
+dunes setup articulation frames`.
 
 - **hash**: Mesa Loop's terrain must match the reference; players' stored ghost laps replay on it.
   A slight change made on purpose is allowed (the road keeps its heights, the ground beside it
@@ -43,6 +43,9 @@ dunes setup articulation`.
 - **articulation**: crawled at walking pace, the articulation lane must stop open differentials
   on full throttle, stop the stock limited-slip ones on a light throttle but let them through
   on half, and let locked ones through on a light throttle.
+
+- **frames**: fed frame times as Firefox has them, the drawn truck must move evenly (within 5% of
+  its speed from frame to frame, in slow motion too) and the physics must not notice it is there.
 
 If you change physics or a course on purpose, update the reference values at the top of
 `tools/dev/check.mjs` in the same commit and say so in the message. The user should be told

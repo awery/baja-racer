@@ -316,6 +316,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites; on tarmac the road markings, signs, guard rail, telegraph poles and billboard |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
+| `js/drawnTruck.js`    | The truck as it is drawn: between two physics steps, so it moves evenly at any frame rate |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade, wind) |
 | `js/sky.js`, `js/lighting.js` | Painted sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading, shared detail noise |
 | `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain (including sand, mud and water) |
@@ -328,8 +329,8 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/touch.js`         | On-screen controls for touch screens: steering thumb, pedals, command buttons |
 | `manifest.webmanifest`, `assets/icons/` | What a phone needs to put the game on its home screen: name, icon, full screen, landscape |
 
-`track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js` and `race.js` have no DOM or three.js
-dependencies, so the physics and race logic can be exercised from node.
+`track.js`, `terrain.js`, `stamps.js`, `vehicle.js`, `autopilot.js`, `race.js` and
+`drawnTruck.js` have no DOM or three.js dependencies, so the physics and race logic can be exercised from node.
 
 URL flags: `?track=mesa` / `?track=ridge` / `?track=wash` / `?track=highway` / `?track=pass` / `?track=peak` / `?track=proving` (course), `?light=golden` / `?light=midday` / `?light=night` / `?light=storm` (time of day), `?fps` (show the FPS overlay), `?nomenu` (start
 racing immediately), `?touch` (show the touch controls without a touch screen), `?auto` (autopilot drives), `?s=1200` (start at that distance along the lap),

@@ -92,7 +92,9 @@ export class Race {
 
   emit(type, data) { this.events.push({ type, ...data }); }
 
-  update(dt, v) {
+  // `seen`: the truck as it is drawn, if that is not quite where the physics has it (the clock goes
+  // by the physics, a ghost is something to look at)
+  update(dt, v, seen = v) {
     const tr = this.track;
     const near = tr.nearest(v.pos.x, v.pos.z, this.hint, this._near);
     this.hint = near.i; this.s = near.s; this.lateral = near.d;
@@ -119,7 +121,7 @@ export class Race {
     this.recAcc += dt;
     if (this.recAcc >= 1 / GHOST_HZ) {
       this.recAcc -= 1 / GHOST_HZ;
-      this.rec.push(this.lapTime, v.pos.x, v.pos.y, v.pos.z, v.quat.x, v.quat.y, v.quat.z, v.quat.w);
+      this.rec.push(this.lapTime, seen.pos.x, seen.pos.y, seen.pos.z, seen.quat.x, seen.quat.y, seen.quat.z, seen.quat.w);
     }
 
     // checkpoints, in order; the start line (cp 0) closes the lap
@@ -127,7 +129,7 @@ export class Race {
     let ds = near.s - cp;
     if (!tr.open) { if (ds > tr.length / 2) ds -= tr.length; else if (ds < -tr.length / 2) ds += tr.length; }
     if (ds >= 0 && ds < 45 && near.dist < 45 && along > 0) {
-      if (this.nextCp === 0) this._finishLap(v);
+      if (this.nextCp === 0) this._finishLap(seen);
       else {
         this.splits.push(this.lapTime); this.lastSplit = this.lapTime;
         const ref = this.bestSplits ? this.bestSplits[this.nextCp - 1] : null;
@@ -137,12 +139,12 @@ export class Race {
     }
   }
 
-  _finishLap(v) {
+  _finishLap(seen) {
     const t = this.lapTime;
     this.lapTimes.push(t);
     const prevBest = this.bestLap;
     const isBest = prevBest == null || t < prevBest;
-    this.rec.push(t, v.pos.x, v.pos.y, v.pos.z, v.quat.x, v.quat.y, v.quat.z, v.quat.w);
+    this.rec.push(t, seen.pos.x, seen.pos.y, seen.pos.z, seen.quat.x, seen.quat.y, seen.quat.z, seen.quat.w);
     if (isBest) {
       this.bestLap = t; this.bestSplits = this.splits.slice();
       this.ghost = new Float32Array(this.rec);

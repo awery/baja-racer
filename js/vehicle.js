@@ -127,6 +127,7 @@ export class Vehicle {
     this.upsideDownTime = 0;
     this.surfaceOff = 0;
     this.surfacePaved = 0;        // share of the wheels on the ground that are on tarmac
+    this.resets = 0;              // times it was put somewhere: the drawn truck does not glide there
     this._n = { x: 0, y: 1, z: 0 };
     this._surf = { lat: 0, off: 0, playa: 0 };
     this._updateBasis();
@@ -190,6 +191,7 @@ export class Vehicle {
   }
 
   reset(x, z, heading, speed = 0) {
+    this.resets++;
     const y = this.terrain.heightAt(x, z) + SPEC.cgHeight + 0.06 + this.setup.rideHeight;
     this.pos.x = x; this.pos.y = y; this.pos.z = z;
     // align with the ground slope
