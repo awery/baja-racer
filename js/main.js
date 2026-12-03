@@ -4,6 +4,7 @@ import { Track, TRACKS, trackById } from './track.js';
 import { Terrain } from './terrain.js';
 import { Vehicle, SPEC, STOCK_SETUP } from './vehicle.js';
 import { DrawnTruck } from './drawnTruck.js';
+import { warmUp } from './warmUp.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
 import { setupSky } from './sky.js';
@@ -673,6 +674,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'race') { mode = 'paused'; hud.show('pause'); }
 });
 
+await warmUp(renderer, scene, camera);
 syncTouch(); syncToggles();
 toMenu();
 if (DEBUG.nomenu) startRace();

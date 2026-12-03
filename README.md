@@ -317,6 +317,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
 | `js/particles.js`     | Dust |
 | `js/drawnTruck.js`    | The truck as it is drawn: between two physics steps, so it moves evenly at any frame rate |
+| `js/warmUp.js`        | Draws everything once behind the loading screen, so nothing is built during a race |
 | `js/presets.js`       | Lighting presets (sun direction and colour, ambient, fog, colour grade, wind) |
 | `js/sky.js`, `js/lighting.js` | Painted sky, sun + real-time shadows, sun glare; sky ambient, baked terrain shadows / occlusion, colour grading, shared detail noise |
 | `js/stamps.js`        | Proving-ground obstacle shapes, pressed into the terrain (including sand, mud and water) |
@@ -452,6 +453,8 @@ glow a reflector seems to have.
 
 The renderer lowers its internal resolution automatically if the frame rate drops, so it stays
 playable on integrated graphics. `?aa=0` turns off multisampling for a little extra headroom.
+Every shader, texture and model is drawn once while the loading screen is still up, which takes
+a fraction of a second there and saves the first lap its stutters.
 On a phone or tablet it never goes below 40% of the screen's own pixel density: a phone saving
 power draws 30 frames a second whatever it is given, and lowering further would only blur it.
 

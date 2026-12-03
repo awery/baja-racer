@@ -64,6 +64,10 @@ dust, marks, HUD) reads `seen`; controls, the autopilot, the clock and `reset` u
 field of a wheel or the body that moves and is drawn goes into that module's list, or it moves
 unevenly beside the rest.
 
+Everything in the scene is drawn once behind the loading screen (`js/warmUp.js`), so add an object
+to the scene while loading, hidden if need be, not when it is first wanted: what is added later is
+built in the middle of a race, which shows as a stutter.
+
 The wind has one direction everywhere, towards (+0.93, +0.37) in x, z: the dust drift in
 `particles.js`, `WIND` in `scenery.js` (windsocks) and the dunes' slip faces (which face +x) all
 assume it. Change them together.

@@ -73,6 +73,11 @@ git worktree remove --force "$SCRATCH/base"
 On Vulture Pass (`track=pass`, a map four times the area) try `s=4000` and `s=6200`: draw calls
 and triangles there should stay near Mesa Loop's (about 550 and 0.75 M), which is what the
 scenery's draw distances are for.
+Stutters are another matter than frame time: a shader built or a texture handed over in the middle
+of a race. `renderer.info.programs.length` must not grow after the menu has appeared (wrap
+`game.renderer.render` in the evaluated script, start a race with `auto` and watch it for half a
+minute; `js/warmUp.js` is what keeps it still).
+
 Report differences under about 1 ms as "not measurable", not as zero. To find what costs time,
 hide things in the evaluated script (`object.visible = false`) and measure again.
 
