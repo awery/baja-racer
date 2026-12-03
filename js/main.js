@@ -4,6 +4,7 @@ import { Track, TRACKS, trackById } from './track.js';
 import { Terrain } from './terrain.js';
 import { Vehicle, SPEC, STOCK_SETUP } from './vehicle.js';
 import { DrawnTruck } from './drawnTruck.js';
+import { Resolution } from './resolution.js';
 import { warmUp } from './warmUp.js';
 import { Autopilot } from './autopilot.js';
 import { createTerrainMesh } from './terrainMesh.js';
@@ -50,11 +51,25 @@ try {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-const maxPixelRatio = pixelRatio;
+const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+// How far the resolution may be lowered. On a phone or tablet not below 40% of the screen's own
+// pixel density: where the browser holds the frame rate down (a phone saving power draws 30
+// frames a second whatever it is given), lowering never brings the frames back, and without
+// that floor the picture would end up a blur a third as sharp for nothing.
+const MIN_PIXEL_RATIO = matchMedia('(pointer: coarse)').matches ? Math.min(maxPixelRatio, Math.max(0.55, 0.4 * (window.devicePixelRatio || 1))) : 0.55;
+// Changing course or time of day reloads the page: start with as many pixels as this machine was
+// found to manage, if it did not manage them all.
+const pixelBudget = () => { try { return Number(localStorage.getItem('bajadust.pixels')) || Infinity; } catch { return Infinity; } };
+const resolution = new Resolution(maxPixelRatio, MIN_PIXEL_RATIO, Math.sqrt(pixelBudget() / (window.innerWidth * window.innerHeight)));
+function keepPixelBudget() {
+  try {
+    if (resolution.ratio >= maxPixelRatio) localStorage.removeItem('bajadust.pixels');
+    else localStorage.setItem('bajadust.pixels', String(Math.round(window.innerWidth * window.innerHeight * resolution.ratio ** 2)));
+  } catch { /* storage unavailable */ }
+}
 function resize() {
   document.documentElement.style.setProperty('--ui-scale', Math.min(1.7, Math.max(0.7, Math.min(window.innerHeight / 760, window.innerWidth / 1180))).toFixed(3));
-  renderer.setPixelRatio(pixelRatio);
+  renderer.setPixelRatio(resolution.ratio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   // An upright screen (a phone or tablet held that way) gets a wider lens, or the truck would
@@ -534,12 +549,6 @@ function safety() {
 // loop
 // ---------------------------------------------------------------------------------------
 let last = performance.now(), acc = 0;
-let ftAvg = 16, ftTimer = 0, resHold = 0;
-// How far the resolution may be lowered. On a phone or tablet not below 40% of the screen's own
-// pixel density: where the browser holds the frame rate down (a phone saving power draws 30
-// frames a second whatever it is given), lowering never brings the frames back, and without
-// that floor the picture would end up a blur a third as sharp for nothing.
-const MIN_PIXEL_RATIO = matchMedia('(pointer: coarse)').matches ? Math.min(maxPixelRatio, Math.max(0.55, 0.4 * (window.devicePixelRatio || 1))) : 0.55;
 const camFocus = new THREE.Vector3();
 
 function debugCamera() {
@@ -644,21 +653,11 @@ function frame(now) {
   input.endFrame();
   {
     const ri = renderer.info.render;
-    perf.sample(rawDt * 1000, { pixelRatio, width: canvas.width, height: canvas.height, calls: ri.calls, triangles: ri.triangles });
+    perf.sample(rawDt * 1000, { pixelRatio: resolution.ratio, width: canvas.width, height: canvas.height, calls: ri.calls, triangles: ri.triangles });
   }
 
-  // dynamic resolution: keep the frame rate up on slower GPUs. A frame that spans a hidden tab
-  // (or another long stall) says nothing about the GPU, so it is left out of the average.
-  resHold -= rawDt;
-  if (rawDt < 0.25) { ftAvg += (rawDt * 1000 - ftAvg) * 0.05; ftTimer += rawDt; }
-  if (ftTimer > 2 && document.hasFocus() && mode !== 'paused') {
-    ftTimer = 0;
-    if (ftAvg > 19.5 && pixelRatio > MIN_PIXEL_RATIO) {
-      pixelRatio = Math.max(MIN_PIXEL_RATIO, pixelRatio * (ftAvg > 26 ? 0.8 : 0.9)); resHold = 25; resDirty = true;
-    } else if (ftAvg < 17.2 && pixelRatio < maxPixelRatio && resHold <= 0) {
-      pixelRatio = Math.min(maxPixelRatio, pixelRatio * 1.06); resHold = 6; resDirty = true;
-    }
-  }
+  // dynamic resolution (applied just before the next frame is drawn)
+  if (resolution.frame(rawDt, document.hasFocus() && mode !== 'paused')) { resDirty = true; keepPixelBudget(); }
   window.__frames = (window.__frames || 0) + 1;
 }
 
@@ -683,6 +682,6 @@ for (let i = 0; i < DEBUG.ff * 240; i++) {
   if (mode !== 'menu') { race.update(PHYS_DT, vehicle); handleRaceEvents(); }
   vehicle.step(PHYS_DT, race.state === 'countdown' ? IDLE : inp);
 }
-window.game = { input, touch, perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, seen, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
+window.game = { input, touch, perf, telemetry, setupPanel, audio, heli, train, devils, vultures, blowing, truck, vehicle, seen, resolution, track, terrain, camera, renderer, scene, scenery, race, chase, dust, autopilot, startRace, toMenu, debug: DEBUG };
 window.__ready = true;
 requestAnimationFrame(frame);

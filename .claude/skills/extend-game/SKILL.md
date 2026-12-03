@@ -74,7 +74,8 @@ assume it. Change them together.
 
 Browser storage keys: `bajadust.v1` (Mesa Loop records and ghost), `bajadust.v1.<course>` (a
 stage's ghost is the whole run: about 140 kB for Vulture Pass),
-`bajadust.jump.<course>`, `bajadust.setup`, `bajadust.track`, `bajadust.light`, `bajadust.fps`.
+`bajadust.jump.<course>`, `bajadust.setup`, `bajadust.track`, `bajadust.light`, `bajadust.fps`,
+`bajadust.pixels` (how many pixels this machine manages; absent while it manages them all).
 
 ## Touch screens and small screens
 

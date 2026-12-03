@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, banks, soft, climb, dunes, setup, articulation, frames
+//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, banks, soft, climb, dunes, setup, articulation, frames, resolution
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it;
@@ -40,6 +40,9 @@
 //              get through on half, locked ones get through on a light throttle
 //   frames     the truck is drawn moving evenly whatever the frames' lengths (js/drawnTruck.js), in
 //              slow motion too, without the physics noticing; put somewhere else, it is there at once
+//   resolution the dynamic resolution (js/resolution.js) leaves a fast GPU alone, settles on a slow
+//              one instead of trying the same thing again and again, and comes back up when whatever
+//              else the GPU was busy with is over
 // If you change the physics or a course on purpose, update the reference values below in the
 // same commit and say so in its message.
 import { createHash } from 'crypto';
@@ -50,6 +53,7 @@ import { Autopilot } from '../../js/autopilot.js';
 import { Race } from '../../js/race.js';
 import { stampBounds } from '../../js/stamps.js';
 import { DrawnTruck } from '../../js/drawnTruck.js';
+import { Resolution } from '../../js/resolution.js';
 
 const REF = {
   mesaHash: '2a79cd5808e8c8b8435bf4b92069c3e0955a8342',
@@ -442,6 +446,35 @@ if (on('frames')) {
   track.sample(400, s); v.reset(s.x, s.z, 0, 30); drawn.beforeStep(); v.step(DT, { throttle: 1, brake: 0, steer: 0, handbrake: false });
   track.sample(900, s); v.reset(s.x, s.z, 1, 0); drawn.update(0.5);
   report(drawn.truck.pos.x === v.pos.x && drawn.truck.pos.z === v.pos.z && Math.abs(drawn.truck.heading - v.heading) < 1e-9, 'put back on the track, it is drawn there at once');
+}
+
+if (on('resolution')) {
+  console.log('resolution');
+  // a GPU that takes `fixed` ms a frame and `full` more for all the pixels, on a 60 Hz screen: a
+  // frame that is not ready in time is shown one refresh later
+  const play = (minutes, cost, start) => {
+    const r = new Resolution(1, 0.55, start); let t = 0, changes = 0, late = 0, slow = 0, seed = 3;
+    while (t < minutes * 60) {
+      seed = (seed * 16807) % 2147483647;
+      const dt = Math.max(1, Math.ceil((cost(t, r.ratio) * (0.95 + 0.1 * (seed / 2147483647)) * 60) / 1000)) / 60;
+      t += dt; if (dt > 0.0195) slow += dt;
+      if (r.frame(dt, true)) { changes++; if (t > minutes * 30) late++; }
+    }
+    return { ratio: r.ratio, changes, late, slow: (100 * slow) / t };
+  };
+  const gpu = (fixed, full) => (t, r) => fixed + full * r * r;
+  const fast = play(20, gpu(4, 9));
+  report(fast.changes === 0 && fast.ratio === 1, 'a fast GPU keeps every pixel');
+  const mid = play(20, gpu(5, 20));                  // just manages 16.7 ms at 0.76
+  report(mid.ratio > 0.68 && mid.ratio < 0.86 && mid.late <= 6 && mid.slow < 4, `a slower one settles at ${mid.ratio.toFixed(2)} (expect 0.68-0.86): ${mid.changes} changes in 20 minutes, ${mid.late} in the last 10 (expect at most 6), slow ${mid.slow.toFixed(1)}% of the time (expect < 4)`);
+  const laps = play(20, (t, r) => 5 + (t % 90 < 30 ? 24 : 17) * r * r);
+  report(laps.late <= 12 && laps.slow < 4, `with a third of every lap heavier than the rest: ${laps.changes} changes in 20 minutes, ${laps.late} in the last 10 (expect at most 12), slow ${laps.slow.toFixed(1)}% of the time (expect < 4)`);
+  const again = play(5, gpu(5, 20), mid.ratio);
+  report(again.slow < 4, `and starts there the next time: slow ${again.slow.toFixed(1)}% of the first 5 minutes (expect < 4)`);
+  const busy = play(15, (t, r) => (t < 180 ? 8 + 26 * r * r : 4 + 9 * r * r));
+  report(busy.ratio === 1, `after three minutes of something else keeping the GPU busy it comes back to ${busy.ratio.toFixed(2)} (expect 1.00)`);
+  const floor = play(5, () => 33);
+  report(floor.ratio === 0.55, 'and it never goes below the floor');
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
