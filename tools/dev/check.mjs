@@ -1,7 +1,7 @@
 // Physics and terrain regression checks. No browser, no DOM: about a minute.
 //
 //   node tools/dev/check.mjs            everything
-//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, soft, climb, dunes, setup, articulation
+//   node tools/dev/check.mjs laps       only the named groups: hash, ground, laps, tarmac, obstacles, banks, soft, climb, dunes, setup, articulation
 //
 // What must hold:
 //   hash       Mesa Loop's terrain is bit-identical to the reference (stored ghost laps depend on it;
@@ -17,6 +17,9 @@
 //              is thrown from lock to lock at 160 km/h, and is on dirt again one lane off the road
 //   obstacles  the truck gets over every Proving Ground obstacle at 8 / 16 / 26 / 36 m/s
 //              (flipping on the big whoops at the two higher speeds is the known, accepted outcome)
+//   banks      the Proving Ground's banked turns are as steep as their boards say, join the road without
+//              a step, and can be crawled round; the 30 degree one holds the truck on the road at 140 km/h,
+//              where the corner left flat does not
 //   soft       sand, mud and water slow the truck the way they are meant to, and it can pull away
 //              from rest in each on full throttle
 //   climb      a line threading the rock climb's boulders reaches the top at 5 and 8 m/s
@@ -146,7 +149,7 @@ if (on('obstacles')) {
   console.log('obstacles');
   const { def, terrain } = await proving();
   for (const st of def.terrain.stamps) {
-    if (st.type === 'ring' || ['sandpit', 'mudbog', 'ford', 'rockclimb', 'dunes'].includes(st.type)) continue;
+    if (st.type === 'ring' || ['sandpit', 'mudbog', 'ford', 'rockclimb', 'dunes', 'bank'].includes(st.type)) continue;
     const b = stampBounds(st), res = [];
     let bad = false;
     for (const target of [8, 16, 26, 36]) {
@@ -159,6 +162,43 @@ if (on('obstacles')) {
     }
     report(!bad, `${(st.label || st.type).padEnd(16)} ${res.join(' | ')}`);
   }
+}
+
+if (on('banks')) {
+  console.log('banks');
+  const { def, track, terrain } = await proving();
+  const p = {}, a = {}, near = {};
+  // round the corner whose middle is at lap distance `mid`, aiming along the centreline: how far out it ran
+  const round = (mid, speed) => {
+    const v = new Vehicle(terrain); track.sample(mid - 125, p); v.reset(p.x, p.z, Math.atan2(p.tx, p.tz), speed);
+    let hint = -1, wide = 0;
+    for (let t = 0; t < 60; t += DT) {
+      track.nearest(v.pos.x, v.pos.z, hint, near); hint = near.i;
+      if (near.s > mid + 110) return wide;
+      wide = Math.max(wide, near.dist);
+      if (v.upY < 0.2 || near.dist > 40) return 99;
+      track.sample(near.s + 7 + 0.45 * v.speed, a);
+      let err = Math.atan2(a.x - v.pos.x, a.z - v.pos.z) - Math.atan2(v.R[2], v.R[8]);
+      while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
+      v.step(DT, { throttle: v.speed < speed ? 1 : 0, brake: 0, steer: Math.max(-1, Math.min(1, err * 3)), handbrake: false });
+    }
+    return 99;
+  };
+  const banks = def.terrain.stamps.filter((s) => s.type === 'bank');
+  for (const st of banks) {
+    const mid = st.s0 + st.len / 2;
+    let sum = 0, n = 0, step = 0;
+    for (let s = mid - 25; s <= mid + 25; s += 5) { track.sample(s, p); const h = (o) => terrain.heightAt(p.x - p.tz * o, p.z + p.tx * o); sum += Math.atan((h(6) - h(0)) / 6) * 57.3; n++; }
+    // along the road, 5 m out: the steepest it gets over 2 m
+    for (let s = st.s0 - 10, last = null; s < st.s0 + st.len + 10; s += 2) { track.sample(s, p); const h = terrain.heightAt(p.x - p.tz * 5, p.z + p.tx * 5); if (last !== null) step = Math.max(step, Math.abs(h - last) / 2); last = h; }
+    const slow = round(mid, 5), fast = round(mid, 30);
+    report(Math.abs(sum / n - st.angle) < 2 && step < 0.25 && slow < 3 && fast < 3, `${st.label}: ${(sum / n).toFixed(1)} degrees, grade along it up to ${(step * 100).toFixed(0)}% (expect < 25), at 18 / 108 km/h ${slow.toFixed(1)} / ${fast.toFixed(1)} m off the centreline (expect < 3)`);
+  }
+  // the corner without a bank: the tightest bend away from all of them
+  let flat = 0, tight = 0;
+  for (let s = 0; s < track.length; s += 5) if (!banks.some((b) => s > b.s0 - 20 && s < b.s0 + b.len + 20)) { const c = Math.abs(track.sample(s, p).curv); if (c > tight) { tight = c; flat = s; } }
+  const steep = banks.find((b) => b.angle === 30), on30 = round(steep.s0 + steep.len / 2, 39), onFlat = round(flat, 39);
+  report(on30 < track.halfWidth && onFlat > track.halfWidth + 3, `at 140 km/h the truck runs ${on30.toFixed(1)} m wide on the 30 degree bank (expect on the road, < 7.5) and ${onFlat > 90 ? 'right off' : onFlat.toFixed(1) + ' m'} in the flat corner (expect > 10.5)`);
 }
 
 if (on('soft')) {

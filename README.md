@@ -169,6 +169,12 @@ name board at its entry and an orange mark on the minimap:
 | 7 | Soft sand pit; rock climb (a 12 m ridge that rises in benches, pitches up to about 45%, over a rock garden, two washouts and changing side slope, with boulders to thread between); mud bog; water splash (0.3 m, then 0.8 m deep) |
 | East | Skid pad: two marked circles on open ground. Beyond it, a dune field about 160 m by 290 m: dunes up to 7 m high in rows across the wind, with long windward slopes and slip faces of about 35° |
 
+The road round the outside has four corners. Three are banked, at 15°, 20° and 30° (orange on the
+minimap, with a name board before each); the fourth is flat, to compare. The banking steepens over
+its first few metres from the inside edge, so a fast truck rides high and a slow one can stay low.
+The 30° turn can be taken at about 140 km/h, where the flat corner throws the truck off the road.
+Behind each crest a slope leads back down, which can be driven too.
+
 The whole lake bed counts as a driving surface, so there is no off-track drag. The boulders on
 the rock climb are solid; the small stones and the lumps in its surface are there to drive over. The read-out at the
 bottom left has one bar per wheel showing how far its suspension is compressed (the tick is the

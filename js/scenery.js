@@ -1407,7 +1407,8 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     }
   }
 
-  // proving ground: a name board at the entry of each obstacle (lanes run towards +x)
+  // proving ground: a name board at the entry of each obstacle (lanes run towards +x; a banked
+  // turn's stands inside the road, square to it)
   const stamps = (track.def.terrain.stamps || []).filter((st) => st.label);
   if (stamps.length) {
     const ROW = 96, W = 512;
@@ -1425,23 +1426,28 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     const postMat = lambert({ color: 0x6b5a45 });
     const BW = 3.6, BH = BW * (ROW / W), postGeo2 = new THREE.BoxGeometry(0.07, 2.1, 0.07);
     stamps.forEach((st, i) => {
-      const b = stampBounds(st);
-      const x = st.sign ? st.sign[0] : st.type === 'ring' ? st.cx - st.r - 6 : b.x0 - 5;
-      const z = st.sign ? st.sign[1] : st.type === 'ring' ? st.cz : st.z - st.w / 2 - 4.5;
+      let x, z, fx = 1, fz = 0;                  // where it stands, and the way the lane runs
+      if (st.s0 !== undefined) { sidePoint(st.s0 + 5, edge + 4.5, P); x = P.x; z = P.z; fx = smp.tx; fz = smp.tz; }
+      else {
+        const b = stampBounds(st);
+        x = st.sign ? st.sign[0] : st.type === 'ring' ? st.cx - st.r - 6 : b.x0 - 5;
+        z = st.sign ? st.sign[1] : st.type === 'ring' ? st.cz : st.z - st.w / 2 - 4.5;
+      }
       const y = terrain.heightAt(x, z);
       const geo = new THREE.PlaneGeometry(BW, BH);
       const uv = geo.attributes.uv, v0 = 1 - (i + 1) / stamps.length, v1 = 1 - i / stamps.length;
       for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) > 0.5 ? v1 : v0);
-      for (const [ry, dx] of [[-Math.PI / 2, -0.04], [Math.PI / 2, 0.04]]) {       // readable from both directions
+      const along = Math.atan2(fx, fz);
+      for (const [ry, dx] of [[along + Math.PI, -0.04], [along, 0.04]]) {       // readable from both directions
         const m = new THREE.Mesh(geo, signMat);
-        m.position.set(x + dx, y + 1.75, z); m.rotation.y = ry; m.castShadow = true;
+        m.position.set(x + fx * dx, y + 1.75, z + fz * dx); m.rotation.y = ry; m.castShadow = true;
         group.add(m);
       }
       for (const dz of [-BW / 2 + 0.2, BW / 2 - 0.2]) {
         const p = new THREE.Mesh(postGeo2, postMat);
-        p.position.set(x, y + 1.0, z + dz); p.castShadow = true;
+        p.position.set(x - fz * dz, y + 1.0, z + fx * dz); p.rotation.y = along; p.castShadow = true;
         group.add(p);
-        colliders.add({ x, z: z + dz, r: 0.16, top: y + 2.1 });
+        colliders.add({ x: x - fz * dz, z: z + fx * dz, r: 0.16, top: y + 2.1 });
       }
     });
   }

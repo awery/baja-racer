@@ -322,9 +322,11 @@ export const TRACKS = [
     spawn: [-205, 30, 90],
     // a perimeter road round the lake (the autopilot laps it in the menu); the obstacles are inside
     points: [
-      [-60, 170], [60, 170], [190, 170], [360, 170], [409.5, 149.5], [430, 100], [430, 0], [430, -75],
-      [430, -150], [409.5, -199.5], [360, -220], [190, -220], [60, -220], [-60, -220], [-190, -220],
-      [-239.5, -199.5], [-260, -150], [-260, -75], [-260, 0], [-260, 100], [-239.5, 149.5], [-190, 170],
+      // (three corners are banked, see the stamps: those are even arcs of 70 m, a point every 27 m)
+      [-60, 170], [60, 170], [190, 170], [332.5, 170], [360, 170], [386.8, 164.7], [409.5, 149.5], [424.7, 126.8], [430, 100], [430, 72.5],
+      [430, 0], [430, -75], [430, -150], [409.5, -199.5], [360, -220], [190, -220], [60, -220], [-60, -220],
+      [-162.5, -220], [-190, -220], [-216.8, -214.7], [-239.5, -199.5], [-254.7, -176.8], [-260, -150], [-260, -122.5],
+      [-260, -75], [-260, 0], [-260, 72.5], [-260, 100], [-254.7, 126.8], [-239.5, 149.5], [-216.8, 164.7], [-190, 170], [-162.5, 170],
     ],
     features: [],
     autopilot: { aLat: 7.5, vMax: 34 },
@@ -374,6 +376,10 @@ export const TRACKS = [
         { type: 'ford', label: 'WATER SPLASH', x0: 152, x1: 214, z: -160, w: 13, ramp: 11, shallow: 0.35, deep: 0.8 },
         // east end: a dune field, firmer than the sand pit (`soft`), the wind blowing towards +x
         { type: 'dunes', label: 'DUNES', x0: 236, x1: 394, z: -25, w: 290, h: 7.5, wl: 40, soft: 0.65, seed: 11, sign: [229, 52] },
+        // three corners of the perimeter road; the fourth (430, -220) stays flat, to compare
+        { type: 'bank', label: 'BANKED TURN 20°', s0: 380, len: 190, w: 15, angle: 20, ease: 50 },
+        { type: 'bank', label: 'BANKED TURN 30°', s0: 1400, len: 190, w: 15, angle: 30, ease: 50 },
+        { type: 'bank', label: 'BANKED TURN 15°', s0: 1760, len: 190, w: 15, angle: 15, ease: 50 },
         { type: 'ring', label: 'SKID PAD', cx: 165, cz: 0, r: 38, t: 1.6 },
         { type: 'ring', cx: 165, cz: 0, r: 15, t: 1.6 },
       ],

@@ -16,7 +16,7 @@ Pick the checks by what you touched. All commands run from the repo root.
 
 ## Physics and terrain: `node tools/dev/check.mjs`
 
-About two minutes, no browser. Groups can be named: `hash ground laps tarmac obstacles soft climb
+About two minutes, no browser. Groups can be named: `hash ground laps tarmac obstacles banks soft climb
 dunes setup articulation`.
 
 - **hash**: Mesa Loop's terrain must match the reference; players' stored ghost laps replay on it.
@@ -35,6 +35,8 @@ dunes setup articulation`.
 - **tarmac**: only Ghost Highway has any. There the truck must stop 8 to 30% shorter from
   160 km/h than on the same ground with the tarmac taken away, roll freer, stay on its wheels
   when thrown from lock to lock at 160 km/h, and be on dirt again on the shoulder.
+- **banks**: the Proving Ground's banked turns have the angle on their boards and no step along
+  them, and the 30° one holds the truck on the road at 140 km/h where the flat corner does not.
 - **obstacles / soft / climb**: the truck must get over every Proving Ground obstacle, be slowed
   by sand, mud and water within the expected ranges, pull away from rest in each, and be able
   to thread the rock climb.

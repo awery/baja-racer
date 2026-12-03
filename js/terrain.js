@@ -5,7 +5,7 @@
 //   info   : Uint8Array(N*N*4)  r,g = surface normal x,z (packed), b = lateral distance to the
 //            track centreline (0..LAT_RANGE m), a = dry-lake (playa) mask
 import { Noise2D, clamp, lerp, smoothstep } from './noise.js';
-import { stampAt, stampBounds, stampSurface, stampLength } from './stamps.js';
+import { stampAt, stampBounds, stampSurface, stampLength, stampReach } from './stamps.js';
 import { PAVED_HALF_WIDTH } from './track.js';
 
 export const N = 2048;
@@ -453,14 +453,16 @@ export class Terrain {
     // A stamp with `worn` is cut down where the course runs through it, to that fraction of its
     // height, rising to full height over the 24 m either side that `lat` covers (a line driven
     // through a dune field, its crests knocked down). Distances are taken before stamps mark `lat`.
+    // A banked turn is the road itself, tilted: that keeps its ruts and its middle, and the earth
+    // behind it is marked like the road's edge.
     const lat0 = (P.stamps || []).some((st) => st.worn !== undefined) ? lat.slice() : null;
     for (const st of P.stamps || []) {
-      const kind = stampSurface(st);
+      const kind = stampSurface(st), latMin = st.type === 'bank' ? 5.5 : 0;
       this._eachStampCell(st, (ix, iz, dh, w) => {
         const o = iz * N + ix;
         if (st.worn !== undefined) dh *= lerp(st.worn, 1, smoothstep(halfW + 1, LAT_RANGE, lat0[o]));
         H[o] += dh;
-        lat[o] = Math.min(lat[o], LAT_RANGE * (1 - w));
+        lat[o] = Math.min(lat[o], latMin + LAT_RANGE * (1 - w));
         if (kind === 'sand' || kind === 'mud') {
           const k = ((iz * SN / N) | 0) * SN + ((ix * SN / N) | 0), c = kind === 'sand' ? 0 : 1;
           this.surf[k * 4 + c] = Math.max(this.surf[k * 4 + c], Math.round(255 * w * (st.soft ?? 1)));
@@ -525,7 +527,7 @@ export class Terrain {
       const tr = this.track;
       local = { ...st, x0: 0, x1: st.len, z: 0 };
       const i0 = Math.max(0, Math.floor(st.s0 / tr.step) - 6), i1 = Math.min(tr.count - 1, Math.ceil((st.s0 + stampLength(local)) / tr.step) + 6);
-      const pad = st.w / 2 + 12;
+      const pad = stampReach(st);
       box = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
       for (let i = i0; i <= i1; i++) {
         box.x0 = Math.min(box.x0, tr.px[i] - pad); box.x1 = Math.max(box.x1, tr.px[i] + pad);

@@ -62,6 +62,14 @@ function patch(st, x, z, L, soft) {
   return 1 - smoothstep(1 - soft, 1, r + 0.42 * n * smoothstep(0.3, 0.9, r));
 }
 
+// a banked turn's cross-section: slope of its face, height of its crest, and how far out from the
+// centreline the flat top ends and the slope behind it reaches the ground
+const BANK_EASE = 5, ROAD_LEAN = 0.093;
+function bankShape(st) {
+  const slope = Math.tan((st.angle * Math.PI) / 180) - ROAD_LEAN, h = slope * (st.w + 1.5 - BANK_EASE / 2), top = st.w / 2 + 5;
+  return { slope, h, top, foot: top + 2.6 * h };
+}
+
 const TYPES = {
   // rollers; with `stagger` the left and right halves are half a wavelength apart
   whoops: {
@@ -161,6 +169,32 @@ const TYPES = {
       out.w = v > -0.5 && v < st.w + st.back + 0.5 ? 1 : 0;
       const f = v <= 0 ? 0 : v < st.w ? v / st.w : 1 - smoothstep(0, 1, (v - st.w) / st.back);
       return crest * f * ends(st, x, 16);
+    },
+  },
+  // banked turn, laid along the course (`s0`, `len`) round a left-hand bend: the road tilts up from
+  // its inside edge, easing into `angle` degrees over the first few metres (a fast truck rides high,
+  // where it is steepest), to a flat crest, and a slope leads back down behind it. It grows and
+  // fades over `ease` metres at either end. The road's own lean in a bend (5 degrees at a radius of
+  // 70 m, see terrain.js) is part of the angle.
+  bank: {
+    len: (st) => st.x1 - st.x0,
+    reach: (st) => bankShape(st).foot + 4,
+    at(st, x, z, out) {
+      const b = bankShape(st), o = st.z - z;                   // metres out from the centreline
+      const a = ends(st, x, st.ease);
+      if (a <= 0) return 0;
+      // the slope behind is as steep at the ends as in the middle, so its foot comes in as the crest
+      // comes down, and the built-up earth narrows to the road
+      const foot = b.top + (b.foot - b.top) * a, edge = st.w / 2 + (foot - st.w / 2) * smoothstep(0, 0.3, a);
+      // (never quite 0 where there is height to add: a cell without coverage is skipped)
+      out.w = Math.max(o < foot ? 1e-4 : 0, smoothstep(0, 0.12, a) * smoothstep(-st.w / 2 - 1, -st.w / 2 + 2, o) * (1 - smoothstep(edge, edge + 4, o)));
+      const t = o + st.w / 2 - 0.5;                            // and out from the inside edge
+      if (t <= 0) return 0;
+      const rise = b.slope * (t < BANK_EASE ? (t * t) / (2 * BANK_EASE) : t - BANK_EASE / 2);
+      // (the two meet in a rounded shoulder, 2 m across)
+      const k = Math.max(0, 1 - Math.abs(rise - b.h) / (b.slope * 2));
+      const up = Math.min(rise, b.h) - b.slope * 0.5 * k * k;
+      return a * up * (1 - smoothstep(b.top, foot, o));
     },
   },
   // climb at a steady grade to a flat top, then a slope back down
@@ -280,6 +314,9 @@ export function stampBounds(st) {
 
 // length along the lane (or along the course)
 export const stampLength = (st) => TYPES[st.type].len(st);
+
+// how far to either side of the course's centreline a stamp laid along it can reach
+export const stampReach = (st) => (TYPES[st.type].reach ? TYPES[st.type].reach(st) : st.w / 2 + 12);
 
 // 'sand', 'mud', 'water' or undefined
 export const stampSurface = (st) => TYPES[st.type].surface;

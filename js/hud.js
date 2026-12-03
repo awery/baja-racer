@@ -380,11 +380,11 @@ export class Hud {
         if (on && (!p || i === tr.count)) { ctx.stroke(); on = false; }
       }
     }
-    // soft ground along the course: sand yellow, mud brown, water blue
+    // soft ground along the course: sand yellow, mud brown, water blue; a banked turn in the obstacles' orange
     for (const st of this.stamps) {
       if (st.s0 === undefined) continue;
       const kind = stampSurface(st);
-      ctx.strokeStyle = kind === 'water' ? '#3d9bff' : kind === 'mud' ? '#a0693c' : '#e9b64f';
+      ctx.strokeStyle = st.type === 'bank' ? '#ff7a1a' : kind === 'water' ? '#3d9bff' : kind === 'mud' ? '#a0693c' : '#e9b64f';
       ctx.lineWidth = 5.5; ctx.lineCap = 'butt';
       ctx.beginPath();
       const i0 = Math.round(st.s0 / tr.step), i1 = Math.round((st.s0 + stampLength({ ...st, x0: 0, x1: st.len, z: 0 })) / tr.step);
