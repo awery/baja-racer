@@ -4,6 +4,15 @@ import * as THREE from 'three';
 
 const MAX = 1100;
 
+// The truck's lamps, which light the puffs at night: the two rear lamps (tail, brake and reverse
+// light come out of the same two places) and the headlights' beam. main.js keeps them up to date.
+export const lampUniforms = {
+  uRear: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+  uRearDir: { value: new THREE.Vector3(0, 0, -1) }, uRearColor: { value: new THREE.Color(0, 0, 0) },
+  uBeam: { value: new THREE.Vector3() }, uBeamDir: { value: new THREE.Vector3(0, 0, 1) },
+  uBeamCos: { value: 0.8 }, uBeamColor: { value: new THREE.Color(0, 0, 0) },
+};
+
 export function puffTexture() {
   const S = 128;
   const c = document.createElement('canvas');
@@ -33,6 +42,7 @@ export class Dust {
   // opts.fall   downward acceleration (m/s2); dust has none and drifts up slightly instead
   // opts.drag   how fast a particle loses its speed (1/s)
   // opts.wind   whether the particles drift with the breeze
+  // opts.lamps  whether the truck's lamps light them
   constructor(scene, opts = {}) {
     this.fall = opts.fall ?? -0.12; this.drag = opts.drag ?? 1.6; this.wind = opts.wind ?? true;
     this.windK = 1;            // how hard the wind carries the dust off (a dust storm sets more)
@@ -59,32 +69,63 @@ export class Dust {
       vertexShader: /* glsl */`
         attribute vec4 aPos; attribute vec4 aData;
         varying vec2 vUv; varying float vAlpha; varying float vTint; varying float vLit;
+        #ifdef LAMPS
+          uniform vec3 uRear[2]; uniform vec3 uRearDir; uniform vec3 uRearColor;
+          uniform vec3 uBeam; uniform vec3 uBeamDir; uniform float uBeamCos; uniform vec3 uBeamColor;
+          varying vec3 vLamp;
+          // what reaches a point of the puff: worked out at its corners, so it costs next to nothing
+          vec3 lampLight(vec3 p) {
+            vec3 sum = vec3(0.0);
+            for (int i = 0; i < 2; i++) {
+              vec3 d = p - uRear[i]; float d2 = dot(d, d);
+              sum += uRearColor * smoothstep(-0.35, 0.8, dot(d, uRearDir) / sqrt(d2 + 0.04)) / (1.0 + 0.5 * d2);
+            }
+            vec3 b = p - uBeam; float bd = length(b) + 0.01;
+            return sum + min(uBeamColor * smoothstep(uBeamCos, 1.0, dot(b, uBeamDir) / bd) / pow(bd, 1.2), vec3(0.7));
+          }
+        #endif
         #include <fog_pars_vertex>
         void main() {
           vUv = uv; vAlpha = aData.z; vTint = aData.w; vLit = aPos.w;
           float c = cos(aData.y), s = sin(aData.y);
           vec2 corner = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aData.x;
           vec4 mvPosition = viewMatrix * vec4(aPos.xyz, 1.0);
+          // a puff the camera is about to go through thins out instead of filling the picture and
+          // being cut off (and one that has gone costs nothing: all its corners are in one place)
+          vAlpha *= smoothstep(NEAR_GONE, NEAR_FULL, -mvPosition.z);
+          if (vAlpha <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           mvPosition.xy += corner;
           gl_Position = projectionMatrix * mvPosition;
+          #ifdef LAMPS
+            // (half way out to the corner: the middle of the puff, where most of it is, counts most)
+            vLamp = lampLight(aPos.xyz + 0.5 * (transpose(mat3(viewMatrix)) * vec3(corner, 0.0)));
+          #endif
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D uMap; uniform vec3 uColor; uniform vec3 uColorPale; uniform vec3 uColorShade;
         varying vec2 vUv; varying float vAlpha; varying float vTint; varying float vLit;
+        #ifdef LAMPS
+          varying vec3 vLamp;
+        #endif
         #include <fog_pars_fragment>
         void main() {
           float a = texture2D(uMap, vUv).a * vAlpha;
           if (a < 0.004) discard;
           // slightly brighter towards the top of each puff
           vec3 col = mix(uColorShade, mix(uColor, uColorPale, vTint), vLit) * (0.86 + 0.24 * vUv.y);
+          #ifdef LAMPS
+            col += vLamp * vec3(0.8, 0.68, 0.54);
+          #endif
           gl_FragColor = vec4(col, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
       transparent: true, depthWrite: false, fog: true,
+      defines: { NEAR_GONE: '0.7', NEAR_FULL: '3.0', ...(opts.lamps ? { LAMPS: 1 } : {}) },
     });
+    if (opts.lamps) Object.assign(this.material.uniforms, lampUniforms);
     this.material.uniforms.uMap.value = puffTexture();
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.frustumCulled = false;
@@ -194,8 +235,8 @@ export class Dust {
   }
 
   // A particle system for water spray (tint 1) and mud (tint 0): the particles fall
-  static splash(scene, lit) {
-    const d = new Dust(scene, { fall: 9, drag: 0.55, wind: false });
+  static splash(scene, lit, lamps = false) {
+    const d = new Dust(scene, { fall: 9, drag: 0.55, wind: false, lamps });
     const u = d.material.uniforms;
     u.uColor.value.setRGB(0.2 * lit, 0.14 * lit, 0.09 * lit);          // mud
     u.uColorPale.value.setRGB(0.86 * lit, 0.9 * lit, 0.95 * lit);      // water

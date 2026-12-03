@@ -122,6 +122,8 @@ stage's ghost is the whole run: about 140 kB for Vulture Pass),
 - Resizing the canvas wipes it. Change the size or pixel ratio only through `resDirty` in
   `main.js`, which applies it just before the next render; Firefox presents a canvas resized
   after the last draw as a black frame.
+- The truck's lamps reach the dust through `lampUniforms` in `js/particles.js` (night only), worked
+  out per corner of a puff, not per pixel: dust covers much of the screen several times over.
 
 ## Working habits that have paid off here
 

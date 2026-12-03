@@ -14,7 +14,7 @@ import { lightUniforms, installGrading } from './lighting.js';
 import { createTruck } from './truckModel.js';
 import { createScenery } from './scenery.js';
 import { loadProps } from './props.js';
-import { Dust } from './particles.js';
+import { Dust, lampUniforms } from './particles.js';
 import { TyreTracks } from './tyreTracks.js';
 import { ChaseCamera } from './chaseCamera.js';
 import { Input } from './input.js';
@@ -245,16 +245,31 @@ function updateRearGlow(dt) {
   rearGlow.material.opacity = (0.2 + 0.55 * rearGlowLevel) * near;
   rearGlow.scale.setScalar(5.5 + 2.5 * rearGlowLevel);
 }
+// The truck's lamps light the dust and the spray it throws up (js/particles.js): at night only, by
+// day they would not show.
+function updateLampLight() {
+  const u = lampUniforms, R = seen.R, L = truck.rearLights;
+  seen.localToWorld(L.lampX, L.lampY, L.lampZ, u.uRear.value[0]);
+  seen.localToWorld(-L.lampX, L.lampY, L.lampZ, u.uRear.value[1]);
+  u.uRearDir.value.set(-R[2], -R[5], -R[8]);
+  // red, swelling with the brakes as the pool on the ground does, and the white of the reverse lamps
+  const red = 0.3 + 1.1 * rearGlowLevel, white = vehicle.gear < 0 ? 0.9 : 0;
+  u.uRearColor.value.setRGB(red + white, red * 0.07 + white * 0.9, red * 0.02 + white * 0.72);
+  beam.getWorldPosition(u.uBeam.value);
+  u.uBeamDir.value.copy(beam.target.getWorldPosition(_gv)).sub(u.uBeam.value).normalize();
+  u.uBeamCos.value = Math.cos(beam.angle);
+  u.uBeamColor.value.copy(beam.color).multiplyScalar(beam.intensity * 0.012);
+}
 scene.add(truck.group);
 const ghostTruck = createTruck({ ghost: true, materials: truck.materials });
 ghostTruck.group.visible = false;
 scene.add(ghostTruck.group);
-const dust = new Dust(scene);
+const dust = new Dust(scene, { lamps: lightDef.night });
 dust.sunVis = (x, z) => terrain.sunVisAt(x, z);
 // soft ground: water sheets, spray and thrown mud
 const water = createWater(terrain, terrainView.surfTex, lightDef);
 if (water) scene.add(water.group);
-const splash = terrain.surf ? Dust.splash(scene, lightDef.night ? 0.22 : 1) : null;
+const splash = terrain.surf ? Dust.splash(scene, lightDef.night ? 0.22 : 1, lightDef.night) : null;
 if (splash) splash.sunVis = dust.sunVis;
 const softState = {};
 let mudLevel = 0, rippleTimer = 0;
@@ -586,7 +601,7 @@ function frame(now) {
   } else { input.update(dt); drawn.update(acc / PHYS_DT); }
 
   truck.update(seen, mode === 'paused' || DEBUG.freeze ? 0 : dt * timeScale);
-  if (rearGlow) updateRearGlow(dt);
+  if (rearGlow) { updateRearGlow(dt); updateLampLight(); }
   // the truck dims when it drives into a mesa's baked shadow
   {
     const vis = terrain.sunVisAt(seen.pos.x, seen.pos.z);

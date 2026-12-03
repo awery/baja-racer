@@ -1154,5 +1154,5 @@ export function createTruck(opts = {}) {
   update(null);
 
   const setCameraOnNose = (b) => { if (b !== onNose) { onNose = b; setHeadlights(lampLevel); } };
-  return { group: root, update, materials: mats, setHeadlights, setCameraOnNose, setDust: (level, mud = 0) => { dustUniform.value = Math.min(1, Math.max(0, level)); mudUniform.value = Math.min(1, Math.max(0, mud)); } };
+  return { group: root, update, materials: mats, rearLights: rl, setHeadlights, setCameraOnNose, setDust: (level, mud = 0) => { dustUniform.value = Math.min(1, Math.max(0, level)); mudUniform.value = Math.min(1, Math.max(0, mud)); } };
 }

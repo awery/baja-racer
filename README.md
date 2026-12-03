@@ -315,7 +315,7 @@ draws the water. Courses without such stamps pay nothing for any of it.
 | `js/blowingDust.js`   | Sheets of dust streaming past in a dust storm |
 | `js/scenery.js`       | Rocks, cacti, scrub, trees, course markers, start gantry and paddock, windsocks and checkpoint flags in the wind, wreck sites; on tarmac the road markings, signs, guard rail, telegraph poles and billboard |
 | `js/props.js`         | Loads the scanned props (boulders, shrub atlas, trees, paddock and wreck clutter) |
-| `js/particles.js`     | Dust |
+| `js/particles.js`     | Dust, spray and mud; at night the truck's lamps light them |
 | `js/drawnTruck.js`    | The truck as it is drawn: between two physics steps, so it moves evenly at any frame rate |
 | `js/resolution.js`    | Dynamic resolution: how many pixels this machine manages |
 | `js/warmUp.js`        | Draws everything once behind the loading screen, so nothing is built during a race |
@@ -449,6 +449,9 @@ glow a reflector seems to have.
 - The truck picks up a film of dust as it covers ground (thicker low down and at the tail), on
   top of the dust painted into its livery. It is reset at each start.
 - The sky is dithered, which removes the banding an 8-bit gradient shows at night.
+- At night the dust and spray behind the truck glow in its tail, brake and reverse lamps, and dust
+  in front of it in the headlights.
+- Dust the camera is about to pass through thins out instead of filling the picture.
 
 ## Performance
 
