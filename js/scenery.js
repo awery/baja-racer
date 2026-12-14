@@ -541,7 +541,7 @@ function buildRoadMarkings(terrain, track) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.setAttribute('aRoad', new THREE.Float32BufferAttribute(R, 2));
   g.setIndex(I); g.computeVertexNormals();
-  const mat = lambert({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, { retro: 5 });
+  const mat = lambert({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }, { retro: 5, ground: true });
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (shader, renderer) => {
     prev(shader, renderer);

@@ -71,6 +71,8 @@ function lightLoops(wrap) {
   return local + '\nlocalDiffuse = reflectedLight.directDiffuse; localSpecular = reflectedLight.directSpecular;\n' + src.slice(i);
 }
 const LOOPS_WRAPPED = lightLoops(0.6), LOOPS_PLAIN = lightLoops(0);
+// The sun's shadow without the bias that keeps a surface from shading itself (see addSkyAmbient's `ground`)
+const unbiased = (src) => src && src.replaceAll('directionalLightShadow.shadowBias', '0.0').replaceAll('directionalLightShadows[ i ].shadowNormalBias', '0.0');
 const LOCAL_DECL = 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 ), retroLight = vec3( 0.0 );\n';
 const splitLights = (fs, loops) => (loops
   ? fs.replace('#include <lights_fragment_begin>', LOCAL_DECL + loops)
@@ -79,15 +81,19 @@ const splitLights = (fs, loops) => (loops
 // opts.detail     fine world-space grain on top of the colour map (scanned boulders seen close up)
 // opts.upNormal   light as if facing the sky (foliage cards)
 // opts.noLightMap skip the baked light map (geometry outside the height map)
+// opts.ground     receives shadows but never casts any, so it needs no shadow bias. The bias moves a
+//                 shadow half a metre or more away from what casts it when the sun is low, and
+//                 the truck then seems to float above the road.
 // opts.retro      retroreflective (signs, reflector bands): how much more of the headlights it sends
 //                 back towards them than a matt surface of its colour would scatter that way
 export function addSkyAmbient(material, opts = {}) {
   const prev = material.onBeforeCompile;
-  const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sky' + (opts.upNormal ? 'U' : '') + (opts.noLightMap ? 'N' : '') + (opts.detail ? 'D' : '') + (opts.retro ? 'R' + opts.retro : '');
+  const key = (material.customProgramCacheKey ? material.customProgramCacheKey() : '') + '|sky' + (opts.upNormal ? 'U' : '') + (opts.noLightMap ? 'N' : '') + (opts.detail ? 'D' : '') + (opts.ground ? 'G' : '') + (opts.retro ? 'R' + opts.retro : '');
   material.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
     Object.assign(shader.uniforms, lightUniforms);
     if (opts.detail) shader.uniforms.uDetailTex = { value: detailNoise() };
+    if (opts.ground) shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', unbiased(THREE.ShaderChunk.shadowmap_vertex));
     if (!opts.noLightMap) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vLightUv; varying vec3 vDetailPos;')
@@ -132,7 +138,7 @@ export function addSkyAmbient(material, opts = {}) {
           reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * 1.6 * ( 1.0 - exp( - retroLight * ( RETRO / 1.6 ) ) );
         #endif
       }`);
-    shader.fragmentShader = splitLights(fs, LOOPS_WRAPPED);
+    shader.fragmentShader = splitLights(fs, opts.ground ? unbiased(LOOPS_WRAPPED) : LOOPS_WRAPPED);
   };
   material.customProgramCacheKey = () => key;
   return material;

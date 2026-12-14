@@ -232,19 +232,21 @@ function terrainMaterial(uniforms, far, surfaces, paved) {
       .replace('#include <common>', '#include <common>\n' + COMMON_FRAG_PARS)
       .replace('#include <map_fragment>', colorFrag(HALF))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);')
-      // wet ground shines: a sun glint and a sheen of sky towards grazing angles
+      // wet ground shines: a sun glint and a sheen of sky towards grazing angles. No glint in
+      // the shade: three.js's light loop leaves the sun's colour in directLight, already dimmed by
+      // the shadow map (the sun is the last light it goes through); the baked shade is added here.
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
         #if defined( SURFACES ) && NUM_DIR_LIGHTS > 0
         if (tWet > 0.01) {
           vec3 hv = normalize(directionalLights[0].direction + geometryViewDir);
           float glint = pow(max(dot(normal, hv), 0.0), 220.0) * 1.1;
           float sheen = pow(1.0 - max(dot(normal, geometryViewDir), 0.0), 4.0);
-          reflectedLight.indirectDiffuse += tWet * (directionalLights[0].color * glint + uSkyAmb * (0.04 + 0.32 * sheen));
+          reflectedLight.indirectDiffuse += tWet * (directLight.color * texture2D(uLightTex, vLightUv).r * glint + uSkyAmb * (0.04 + 0.32 * sheen));
         }
         #endif`);
   };
   mat.customProgramCacheKey = () => (far ? 'terrain-far' : surfaces ? (paved ? 'terrain-near-paved' : 'terrain-near-surf') : 'terrain-near');
-  return addSkyAmbient(mat, { noLightMap: far });
+  return addSkyAmbient(mat, { noLightMap: far, ground: true });
 }
 
 export function createTerrainMesh(terrain, tex, renderer) {
