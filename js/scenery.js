@@ -505,7 +505,7 @@ function buildRoadMarkings(terrain, track) {
     for (const e of [lat - w / 2, lat + w / 2]) {
       const x = smp.x + smp.tz * e, z = smp.z - smp.tx * e;
       terrain.surfaceAt(x, z, sf);
-      P.push(x, terrain.heightAt(x, z) + 0.02, z); C.push(...col); R.push(Math.abs(e), shown * (1 - smoothstep(0.1, 0.3, sf.sand)));
+      P.push(x, terrain.heightAt(x, z) + 0.02, z); C.push(...col); R.push(e, shown * (1 - smoothstep(0.1, 0.3, sf.sand)));
     }
     return P.length / 3 - 2;
   };
@@ -558,7 +558,7 @@ function buildRoadMarkings(terrain, track) {
           // chipped (more where the wheels have worn it, less elsewhere), and gone under the sand
           float worn = smoothstep(0.3, 0.75, nz3.r * 0.6 + nz1.a * 0.4);
           diffuseColor.a *= smoothstep(0.1 + 0.19 * worn, 0.3 + 0.19 * worn, gr.b * 0.7 + gr.g * 0.3) * (1.0 - 0.15 * worn);
-          diffuseColor.a *= 1.0 - smoothstep(0.25, 0.7, ${tarmacSand('vRoad.x')});
+          diffuseColor.a *= 1.0 - smoothstep(0.25, 0.7, ${tarmacSand('abs(vRoad.x)')});
           diffuseColor.a *= smoothstep(0.5, 1.0, vRoad.y) * (1.0 - smoothstep(300.0, 430.0, length(vViewPosition)));
           if (diffuseColor.a < 0.01) discard;
         }`);
