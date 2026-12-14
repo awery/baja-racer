@@ -101,9 +101,12 @@ stage's ghost is the whole run: about 140 kB for Vulture Pass),
 
 ## Shader hooks (three.js r187)
 
-- `addSkyAmbient(material, { upNormal, noLightMap, detail, retro })` in `js/lighting.js` adds the
-  hemisphere ambient, the baked terrain shadow / occlusion map and, optionally, close-up grain.
-  Use it (via `lambert(...)` in `scenery.js`) for anything standing in the world. `retro` makes a
+- `addSkyAmbient(material, { upNormal, noLightMap, detail, ground, retro })` in `js/lighting.js` adds
+  the hemisphere ambient, the baked terrain shadow / occlusion map and, optionally, close-up grain.
+  Use it (via `lambert(...)` in `scenery.js`) for anything standing in the world. `ground` takes the
+  shadow bias away: set it on what lies on the ground and receives shadows but never casts any
+  (paint, small stones), or shadows on it start half a metre away from the tyres while those on the
+  terrain around it do not. On something that casts shadows it would make it shade itself. `retro` makes a
   surface retroreflective (signs, reflector posts: the local lights come back towards the lamp);
   give such an object a glint too (`buildGlints` in `scenery.js`), or it hardly shows: the sign
   itself cannot get brighter than its colour.

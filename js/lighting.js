@@ -71,8 +71,15 @@ function lightLoops(wrap) {
   return local + '\nlocalDiffuse = reflectedLight.directDiffuse; localSpecular = reflectedLight.directSpecular;\n' + src.slice(i);
 }
 const LOOPS_WRAPPED = lightLoops(0.6), LOOPS_PLAIN = lightLoops(0);
-// The sun's shadow without the bias that keeps a surface from shading itself (see addSkyAmbient's `ground`)
-const unbiased = (src) => src && src.replaceAll('directionalLightShadow.shadowBias', '0.0').replaceAll('directionalLightShadows[ i ].shadowNormalBias', '0.0');
+// The sun's shadow without the bias that keeps a surface from shading itself (see addSkyAmbient's
+// `ground`). Says so if a newer three.js has renamed the bias: nothing else would, the truck would
+// just float again.
+const unbiased = (src, bias) => {
+  if (!src.includes(bias)) console.warn(`lighting.js: no "${bias}" in three.js's shaders, shadows on the ground keep their bias`);
+  return src.replaceAll(bias, '0.0');
+};
+const LOOPS_GROUND = unbiased(LOOPS_WRAPPED || THREE.ShaderChunk.lights_fragment_begin, 'directionalLightShadow.shadowBias');
+const SHADOW_VERTEX_GROUND = unbiased(THREE.ShaderChunk.shadowmap_vertex, 'directionalLightShadows[ i ].shadowNormalBias');
 const LOCAL_DECL = 'vec3 localDiffuse = vec3( 0.0 ), localSpecular = vec3( 0.0 ), retroLight = vec3( 0.0 );\n';
 const splitLights = (fs, loops) => (loops
   ? fs.replace('#include <lights_fragment_begin>', LOCAL_DECL + loops)
@@ -93,7 +100,7 @@ export function addSkyAmbient(material, opts = {}) {
     if (prev) prev(shader, renderer);
     Object.assign(shader.uniforms, lightUniforms);
     if (opts.detail) shader.uniforms.uDetailTex = { value: detailNoise() };
-    if (opts.ground) shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', unbiased(THREE.ShaderChunk.shadowmap_vertex));
+    if (opts.ground) shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', SHADOW_VERTEX_GROUND);
     if (!opts.noLightMap) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vLightUv; varying vec3 vDetailPos;')
@@ -124,12 +131,13 @@ export function addSkyAmbient(material, opts = {}) {
     if (opts.upNormal) {
       fs = fs.replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
     }
+    // (bakedLight, r = sun and g = sky, stays in scope for what a material adds after this: the terrain's glint)
     fs = fs.replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
+      vec2 bakedLight = ${opts.noLightMap ? 'vec2(1.0)' : 'texture2D(uLightTex, vLightUv).rg'};
       {
-        ${opts.noLightMap ? 'vec2 baked = vec2(1.0);' : 'vec2 baked = texture2D(uLightTex, vLightUv).rg;'}
-        reflectedLight.directDiffuse = localDiffuse + ( reflectedLight.directDiffuse - localDiffuse ) * baked.r;
+        reflectedLight.directDiffuse = localDiffuse + ( reflectedLight.directDiffuse - localDiffuse ) * bakedLight.r;
         float hemi = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-        reflectedLight.indirectDiffuse += mix(uGroundAmb, uSkyAmb, hemi) * baked.g * BRDF_Lambert(diffuseColor.rgb);
+        reflectedLight.indirectDiffuse += mix(uGroundAmb, uSkyAmb, hemi) * bakedLight.g * BRDF_Lambert(diffuseColor.rgb);
         #ifdef RETRO
           // The light crosses the sheeting's coloured layer twice, in and out, so it comes back in
           // the colour squared: deeper, and it keeps its hue through the tone mapping, which
@@ -138,7 +146,7 @@ export function addSkyAmbient(material, opts = {}) {
           reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * 1.6 * ( 1.0 - exp( - retroLight * ( RETRO / 1.6 ) ) );
         #endif
       }`);
-    shader.fragmentShader = splitLights(fs, opts.ground ? unbiased(LOOPS_WRAPPED) : LOOPS_WRAPPED);
+    shader.fragmentShader = splitLights(fs, opts.ground ? LOOPS_GROUND : LOOPS_WRAPPED);
   };
   material.customProgramCacheKey = () => key;
   return material;

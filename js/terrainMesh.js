@@ -234,14 +234,15 @@ function terrainMaterial(uniforms, far, surfaces, paved) {
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(tNormalW, 0.0)).xyz);')
       // wet ground shines: a sun glint and a sheen of sky towards grazing angles. No glint in
       // the shade: three.js's light loop leaves the sun's colour in directLight, already dimmed by
-      // the shadow map (the sun is the last light it goes through); the baked shade is added here.
+      // the shadow map (the sun is the last light it goes through); the baked shade is added here
+      // (bakedLight: addSkyAmbient has read it just before).
       .replace('#include <lights_fragment_end>', /* glsl */`#include <lights_fragment_end>
         #if defined( SURFACES ) && NUM_DIR_LIGHTS > 0
         if (tWet > 0.01) {
           vec3 hv = normalize(directionalLights[0].direction + geometryViewDir);
           float glint = pow(max(dot(normal, hv), 0.0), 220.0) * 1.1;
           float sheen = pow(1.0 - max(dot(normal, geometryViewDir), 0.0), 4.0);
-          reflectedLight.indirectDiffuse += tWet * (directLight.color * texture2D(uLightTex, vLightUv).r * glint + uSkyAmb * (0.04 + 0.32 * sheen));
+          reflectedLight.indirectDiffuse += tWet * (directLight.color * bakedLight.r * glint + uSkyAmb * (0.04 + 0.32 * sheen));
         }
         #endif`);
   };

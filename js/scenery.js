@@ -793,7 +793,7 @@ export function createScenery(terrain, track, tex, checkpoints, sky, props) {
     return { m: props.models[name], set: new TiledInstances(group, props.geo[name], mat, { far: 1000, lod: { geometry: props.geo[name + '_lo'], list: lods } }) };
   });
   const smallRocks = ['a', 'b', 'c', 'd', 'e', 'f'].map((k) => (
-    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], lambert({ map: props.tex['rock_' + k] }, { detail: true }), { castShadow: false, far: 350 }) }));
+    { m: props.models['rock_' + k], set: new TiledInstances(group, props.geo['rock_' + k], lambert({ map: props.tex['rock_' + k] }, { detail: true, ground: true }), { castShadow: false, far: 350 }) }));
   const tintC = new THREE.Color();
   let placed = 0;
   for (let i = 0; i < 26000 * AREA && placed < 2100 * AREA; i++) {
